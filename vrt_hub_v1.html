@@ -7,7 +7,7 @@
 <script src="vrt-deploy-config.js?v=4.25.0"></script>
 <script src="vrt-platform-v40.js?v=4.51.7"></script>
 <script>/* 先套主題，免得閃一下 */(function(){var t='';try{t=localStorage.getItem('vrt_theme')||''}catch(e){}if(!t)t=(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';document.documentElement.setAttribute('data-theme',t)})();</script>
-<script src="vrt-theme-v1.js?v=4.52.0"></script>
+<script src="vrt-theme-v1.js?v=4.56.0"></script>
 <script src="vrt-item-photos-v1.js?v=4.53.0"></script>
 <script src="vrt-photo-import-v1.js?v=4.45.1"></script>
 <script src="vrt-ui-fx-v1.js?v=4.46.0"></script>
@@ -357,7 +357,7 @@ const SHEET=(()=>{let list=[],i=0,tabI=1,el,stack=[];
  function contInit(B,tabName){if(CIO){CIO.disconnect();CIO=null}if(!contOn()||tabI===-1||list.length<2)return;let last=i;
   B.insertAdjacentHTML('beforeend','<div class="sh-more"></div>');const more=B.querySelector('.sh-more');
   const label=()=>{const nx=list[last+1];more.innerHTML=nx?`⬇ 繼續往下捲：下一個 Keep scrolling — next：<b>${E(nx.title)}</b>`:'— 已經是最後一個 That was the last one —'};
-  const add=()=>{if(!list[last+1])return false;more.insertAdjacentHTML('beforebegin',contSec(last+1,tabName));last++;label();return true};
+  const add=()=>{if(!list[last+1])return false;more.insertAdjacentHTML('beforebegin',contSec(last+1,tabName));last++;label();try{hrPhFill(B);empFill(B)}catch(_){}return true};
   const near=()=>more.getBoundingClientRect().top<B.getBoundingClientRect().bottom+500;const fill=()=>{let n=0;while(near()&&n++<3&&add());};
   label();more.onclick=()=>add();
   if(window.IntersectionObserver){CIO=new IntersectionObserver(es=>{if(!more.isConnected){CIO&&CIO.disconnect();return}if(es.some(x=>x.isIntersecting))fill()},{root:B,rootMargin:'0px 0px 500px 0px'});CIO.observe(more)}
@@ -381,7 +381,7 @@ const SHEET=(()=>{let list=[],i=0,tabI=1,el,stack=[];
   else{const body=tabI===0?secs.map(s=>`<h4>${s[0]}</h4>${s[1]}`).join(''):tabs[tabI][1];
    const hr=hero(g,ps,tabI,kp);const ab=(window.VRTAnomaly?VRTAnomaly.banner(g.key,g.title):'')+(window.VRTSample&&g.photo&&g.photo.domain==='style'?VRTSample.block(g.key,g.title):'');B.innerHTML=(hr||kp)+ab+pre+body+(hasPh&&tabI===0?'<h4>'+PH+'</h4><div id="shPh"></div>':'')+(nx&&!contOn()?`<button class="btn sh-next" data-a="next">下一個 Next：${E(nx.title)} ▶</button>`:'');
    if(hasPh&&tabI===0)VRTPhotos.mount(B.querySelector('#shPh'),Object.assign({},g.photo))}
-  const hp=B.querySelector('#hrPh');if(hp)hrPhoto(hp.dataset.pid).then(d=>{if(d&&hp.isConnected)hp.innerHTML=`<img src="${d}" alt="" style="width:96px;height:120px;object-fit:cover;border-radius:12px;border:2px solid var(--line)">`}).catch(()=>{});
+  hrPhFill(B);empFill(B);
   BI.apply(B);B.scrollTop=0;base=i;contInit(B,tabI===-1?null:(tabI===0?null:tabs[tabI][0]));
   const a=Math.max(0,i-4),b=Math.min(list.length,i+12);
   el.querySelector('.sh-rel').innerHTML=`<span class="sh-rl">其他${E(g.kind||'項目')}：</span>`+list.slice(a,b).map((x,k)=>`<button data-jump="${a+k}" class="${a+k===i?'on':''}">${E(x.title)}${x.chip?` <i>${x.chip}</i>`:''}</button>`).join('');
@@ -589,6 +589,44 @@ function sewerGroups(){return once('sewer',async()=>{const db=await hrIdb();cons
       <h4>這條線近 30 天（車縫日報；個人產量要有個人計件資料才算得出來）</h4>${ls.length?CH.bars(dailySeries(ls,days,x=>x.pieces,b=>effW(b)),{v2:true,v2Unit:'%',legend:'長條＝這條線每天件數，橘線＝效率'}):'<p class="note">近 30 天沒有這條線的車縫日報。</p>'}
       <p class="note">完整個人檔案（出勤、請假、薪資、照片）在 PSJHR：<a href="https://saintdou-weng.github.io/psjhr/#emp" target="_blank" rel="noopener">打開 PSJHR 員工頁 ↗</a></p>`}});
   return out.sort((a,b)=>String(a.line).localeCompare(String(b.line),'en',{numeric:true})||a.title.localeCompare(b.title))})}
+/* v4.56（Paul 11/29）每一位員工都是一張卡（不只車工）：出勤、效率（🧪 模擬）、多能工、停工／支援，
+   而且每一段都能再點下去 → 線別 → 款式 → 這條線的人 → 回到員工（循環）；同組同事、組長也能點。資料只讀 PSJHR 與平台雲端，不虛構。 */
+function empGroups(){return once('emp',async()=>{await loadJs('vrt-people-v1.js?v=1.1.1');const VP=window.VRTPeople;if(!VP)throw new Error('人員模組載入失敗');
+  const h=await VP.loadHR();if(h.none||!h.people.length){const e=new Error('這台還沒有 PSJHR 員工資料。請先在這台打開一次 PSJHR（會自動下載），再回來這裡。');e.hr=true;throw e}
+  await VP.loadCloud().catch(()=>{});const map=VP.groupMap(),today=ymdToday();
+  const {rows:sw}=await loadTool('sewing',keepMonths(2)).catch(()=>({rows:[]}));const days=lastDays(sw,30,r=>r.date),D=new Set(days);
+  const lnum=v=>{const m=String(v||'').match(/(\d{1,2})\s*$/);return m?String(+m[1]):''};const byLine=groupBy(sw.filter(r=>D.has(r.date)),r=>lnum(r.lineNo||r.line));
+  const lineKey=L=>{const a=byLine.get(lnum(L));return a&&a.length?lineName(a[0]):''};
+  const ppl=h.people.filter(p=>VP.activeOn(p,today)).map(p=>Object.assign({},p,{d:VP.deptOf(p,map),role:VP.roleOf(p),line:VP.lineOf(p)}));
+  const byGrp=groupBy(ppl,p=>(p.grp||p.dept||'—'));const dn=k=>{const x=VP.DEPTS.find(d=>d[0]===k);return x?x[1]+' '+x[2]:'❔ 未分類'};
+  const rn=k=>{const x=VP.ROLE.find(r=>r[0]===k);return x?x[1]:'組員'};const fac=effW(sw.filter(r=>D.has(r.date)));
+  return ppl.map(p=>{const ls=byLine.get(lnum(p.line))||[],le=effW(ls),lk=p.line?lineKey(p.line):'';const sim=ls.length?le:(p.d==='sew'||p.line)?fac:null;
+   return {key:String(p.id),kind:'員工',title:p.name||p.en||p.id,alt:p.en||'',sub:E([p.id,p.grp||p.dept,p.pos].filter(Boolean).join(' · ')),line:p.line||'',chip:dn(p.d).split(' ')[1]||'',search:[p.id,p.name,p.en,p.grp,p.dept,p.pos,dn(p.d)].join(' '),pid:VP.pid(p.id),
+    badge:`<span class="tag">${E(rn(p.role))}</span>`,
+    kpis:[[E(dn(p.d)),'部門'],[E(p.line||p.grp||'—'),'線別／組別'],[sim!=null?P(sim):'—','🧪 個人效率（模擬）',effCls(sim)],[E(tenure(p.join)||'—'),'年資']],
+    detail:()=>{const mates=(byGrp.get(p.grp||p.dept||'—')||[]).filter(x=>x.id!==p.id),heads=mates.filter(x=>x.role!=='member');
+     const st=[...groupBy(ls,r=>r.styleNo)].map(([s,b])=>[s,sum(b,r=>r.pieces)]).sort((a,b)=>b[1]-a[1]).slice(0,8);const mv=VP.moves().filter(m=>VP.pid(m.emp)===VP.pid(p.id)).slice(-10).reverse();
+     const chip=x=>link('emp',x.id,(x.name||x.en||x.id)+(x.role!=='member'?' · '+rn(x.role):''));
+     return `<div class="hrPh" data-pid="${E(VP.pid(p.id))}" style="float:right;margin:0 0 8px 10px"></div><h4>基本資料</h4>${kv([['工號 Emp No.',p.id],['姓名 Name',p.name],['英文 EN',p.en],['部門（平台）',dn(p.d)],['組別 Group',p.grp||p.dept],['職稱 Position',p.pos],['角色',rn(p.role)],['到職 Join',p.join],['年資',tenure(p.join)]])}
+      <h4>🔗 往下連</h4><p>${lk?'🧵 線別 '+link('line',lk,p.line||lk)+' · ':''}${st.length?'👕 這條線近 30 天的款：'+st.map(([s,n])=>link('style',styleK(s),s)+' <small class="note">'+F(n)+'</small>').join('、'):''}</p>
+      ${heads.length?`<p>👑 組長／助理：${heads.map(chip).join('、')}</p>`:''}${mates.length?`<details><summary>👥 同組同事 ${mates.length} 人（點了看他們的卡）</summary><p style="line-height:2">${mates.slice(0,80).map(chip).join('、')}</p></details>`:''}
+      <h4>📈 效率</h4>${kv([['🧪 個人效率（模擬）',sim!=null?P(sim)+(ls.length?'（依所在線近 30 天）':'（依全廠車縫平均）'):'—'],['所在線近 30 天',ls.length?P(le):'—'],['所在線近 30 天件數',ls.length?F(sum(ls,r=>r.pieces)):'—']])}<p class="note">🧪 模擬值：還沒有個人計件資料，先用所在線（或全廠）效率代入；只供參考，不能拿來算績效或獎金。</p>
+      ${ls.length?CH.bars(dailySeries(ls,days,x=>x.pieces,b=>effW(b)),{v2:true,v2Unit:'%',legend:'長條＝所在線每天件數，橘線＝效率'}):''}
+      <h4>🧩 多能工</h4><div class="empSk" data-pid="${E(VP.pid(p.id))}"><p class="note">⏳</p></div>
+      <h4>📅 近 30 天出勤（PSJHR）</h4><div class="empAt" data-id="${E(p.id)}"><p class="note">⏳</p></div>
+      <h4>🔁 停工／支援／調動</h4>${mv.length?table([['日期',m=>E(m.date)],['類型',m=>E(m.type)],['從',m=>E(m.fromGrp||'')],['到',m=>E(m.toGrp||'')],['原因',m=>E(m.reason||'')]],mv):'<p class="note">沒有紀錄（在「👥 人員」分頁新增）。</p>'}
+      <p class="note"><a href="vrt_people_v1.html" target="_blank" rel="noopener">👥 部門人員頁 ↗</a> · <a href="https://saintdou-weng.github.io/psjhr/#empno-${encodeURIComponent(p.id)}" target="_blank" rel="noopener">PSJHR 完整檔案 ↗</a></p>`}}})
+   .sort((a,b)=>String(a.line||'~').localeCompare(String(b.line||'~'),'en',{numeric:true})||a.title.localeCompare(b.title))})}
+async function empFill(B){
+  B.querySelectorAll('.lineStaff:not([data-done])').forEach(async el=>{el.dataset.done=1;try{const l=await empGroups();const n=(String(el.dataset.line).match(/(\d{1,2})\s*$/)||[])[1];const a=n?l.filter(g=>g.line==='L'+(+n)):[];if(!el.isConnected)return;
+   el.innerHTML=a.length?`<p class="note">${a.length} 人</p><p style="line-height:2">${a.map(g=>link('emp',g.key,g.title)).join('、')}</p>`:'<p class="note">PSJHR 組別裡找不到這條線的人（組別名稱要有 L3／LINE 3 之類）。</p>'}catch(e){el.innerHTML='<p class="note">'+E(e.message||e)+'</p>'}});
+  const VP=window.VRTPeople;if(!VP)return;
+  B.querySelectorAll('.empAt:not([data-done])').forEach(async el=>{el.dataset.done=1;const to=ymdToday(),from=new Date(Date.now()-29*864e5).toISOString().slice(0,10);const rs=await VP.attRange(el.dataset.id,from,to).catch(()=>[]);if(!el.isConnected)return;
+   el.innerHTML=rs.length?CH.bars(rs.map(([d,a])=>({label:d.slice(5),v:+a.hrs||(a.tin||a.tout?8:0)})),{legend:'每天工時（小時）'})+`<p class="note">有出勤 ${rs.filter(([d,a])=>a.tin||a.tout||+a.hrs).length} / ${rs.length} 天（這台裝置上的 PSJHR 出勤）</p>`:'<p class="note">這段期間這台裝置沒有他的出勤資料。</p>'});
+  B.querySelectorAll('.empSk:not([data-done])').forEach(async el=>{el.dataset.done=1;const M=await VP.skills().catch(()=>new Map());const a=M.get(el.dataset.pid)||[];if(!el.isConnected)return;const LV=['','⊕','◔','◑','◕','●'];
+   el.innerHTML=a.length?`<p><b>${a.filter(x=>+x.level>=4).length>=3?'✅ 多能工':'單能／培訓中'}</b>（◕ 以上 ${a.filter(x=>+x.level>=4).length} 項）</p><p>${a.map(x=>`<span class="tag">${LV[+x.level]||''} ${E(x.op||x.opName||'')}</span>`).join(' ')}</p>`:'<p class="note">PSJHR 技能矩陣還沒有他的評定（⊕◔◑◕● 矩陣建好後自動出現）。</p>'})}
+function hrPhFill(B){B.querySelectorAll('#hrPh,.hrPh').forEach(hp=>{if(hp.dataset.done)return;hp.dataset.done=1;hrPhoto(hp.dataset.pid).then(d=>{if(!d||!hp.isConnected)return;const u=typeof d==='string'?d:(d.data||'');if(!u)return;hp.innerHTML=`<img src="${u}" alt="" title="點了放大" style="width:110px;height:138px;object-fit:cover;border-radius:12px;border:2px solid var(--line);cursor:zoom-in">`;
+  hp.querySelector('img').onclick=()=>{const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out';o.innerHTML=`<img src="${u}" style="max-width:94vw;max-height:90vh;border-radius:14px;image-rendering:auto">`;o.onclick=()=>o.remove();document.body.appendChild(o)}}).catch(()=>{})})}
 async function hrPhoto(pid){const db=await hrIdb();return db?await hrGet(db,'photo|'+pid):null}
 
 /* v4.54（Paul 11/27「照妳的」）輔料 ↔ 款式：平台 BOM 的副料沒有料號，改讀這台裝置 PSJERP 已下載的 ERP 資料（同網站、唯讀、不上傳）：
@@ -640,7 +678,7 @@ const SPECS={
     const groups=[...L].map(([k,a])=>{const n=sum(a,r=>r.pieces),e=effW(a);const ld=lastDays(a,1,r=>r.date)[0]||'';return {key:k,title:k,n,e,search:[...new Set(a.map(r=>r.styleNo+' '+r.po))].join(' '),sub:'最後 '+ld.slice(5),
       kpis:[[F(n),'件（30 天）'],[P(e),'效率',effCls(e)],[F(sum(a.filter(r=>r.date===last),r=>r.pieces)),last.slice(5)+' 件']],spark:dailySeries(a,days,r=>r.pieces).map(x=>x.v),
       detail:()=>{const st=[...groupBy(a,r=>r.styleNo)].map(([s,b])=>({s,n:sum(b,r=>r.pieces),e:effW(b),smv:b.find(r=>+r.smv>0)?.smv,po:[...new Set(b.map(r=>r.po))].join(' '),d:lastDays(b,1,r=>r.date)[0]})).sort((x,y)=>y.n-x.n);
-        return `<h4>每天件數（長條）＋效率（折線）</h4>${CH.bars(dailySeries(a,days,r=>r.pieces,b=>effW(b)),{v2:true,v2Unit:'%'})}<h4>做了哪些款</h4>${table([['款號',x=>E(x.s)],['件數',x=>F(x.n),1],['效率',x=>`<b class="${effCls(x.e)}">${P(x.e)}</b>`,1],['SMV',x=>F(x.smv,2),1],['PO',x=>`<span class="small">${E(x.po)}</span>`],['最後',x=>E((x.d||'').slice(5))]],st)}
+        return `<h4>每天件數（長條）＋效率（折線）</h4>${CH.bars(dailySeries(a,days,r=>r.pieces,b=>effW(b)),{v2:true,v2Unit:'%'})}<h4>👥 這條線的人員（PSJHR，點了看員工卡）</h4><div class="lineStaff" data-line="${E(k)}"><p class="note">⏳</p></div><h4>做了哪些款</h4>${table([['款號',x=>E(x.s)],['件數',x=>F(x.n),1],['效率',x=>`<b class="${effCls(x.e)}">${P(x.e)}</b>`,1],['SMV',x=>F(x.smv,2),1],['PO',x=>`<span class="small">${E(x.po)}</span>`],['最後',x=>E((x.d||'').slice(5))]],st)}
         <h4>每天明細</h4>${table([['日期',r=>E(r.date)],['款號',r=>E(r.styleNo)],['PO',r=>E(r.po)],['顏色',r=>E(r.color)],['件數',r=>F(r.pieces),1],['人數',r=>F(r.workers,1),1],['效率',r=>P(+r.efficiency),1],['加班件',r=>F(r.otPcs),1]],a.slice().sort((x,y)=>y.date.localeCompare(x.date)))}`}}});
     const tot=sum(rs,r=>r.pieces);return {groups,top:`<div class="kpis"><div class="kpi"><div class="v">${F(tot)}</div><div class="l">近 30 個生產日 件數</div></div><div class="kpi"><div class="v ${effCls(effW(rs))}">${P(effW(rs))}</div><div class="l">平均效率（依人數加權）</div></div><div class="kpi"><div class="v">${E(last)}</div><div class="l">最新車縫日</div></div><div class="kpi"><div class="v">${L.size}</div><div class="l">條線</div></div></div><p class="note">點任何一張卡片：每天件數＋效率圖、做了哪些款、每天明細。雲端更新：${E((updatedAt||'').slice(0,16).replace('T',' '))}</p>`}}},
   {label:'✂️ 裁剪（每條線）',photo:'line',photoKey:g=>g.key,sorts:[['近 30 天件數',(a,b)=>b.n-a.n],['用布多→少',(a,b)=>b.y-a.y]],
@@ -650,6 +688,7 @@ const SPECS={
       detail:()=>`<h4>每天裁剪件數＋效率</h4>${CH.bars(dailySeries(a,days,r=>r.pieces,b=>effW(b)),{v2:true,v2Unit:'%'})}<h4>用哪些布</h4>${CH.hbars([...groupBy(a,r=>r.fabricItem||r.fabricType)].map(([f,b])=>({label:f,v:Math.round(sum(b,r=>r.totalYds))})).sort((x,y)=>y.v-x.v).slice(0,12))}
        <h4>明細</h4>${table([['日期',r=>E(r.date)],['款號',r=>E(r.styleNo)],['PO',r=>E(r.po)],['布料',r=>E(r.fabricItem)],['顏色',r=>E(r.color)],['件數',r=>F(r.pieces),1],['碼/件',r=>F(r.ydsPerPcs,3),1],['總碼',r=>F(r.totalYds,1),1]],a.slice().sort((x,y)=>y.date.localeCompare(x.date)))}`}});
     return {groups,top:`<div class="kpis"><div class="kpi"><div class="v">${F(sum(rs,r=>r.pieces))}</div><div class="l">近 30 個裁剪日 件數</div></div><div class="kpi"><div class="v">${F(sum(rs,r=>r.totalYds))}</div><div class="l">碼布</div></div><div class="kpi"><div class="v">${E(days[days.length-1]||'—')}</div><div class="l">最新裁剪日</div></div></div>`}}},
+  {label:'👤 全部員工（PSJHR）',sorts:[['線別／組別',(a,b)=>String(a.line||'~').localeCompare(String(b.line||'~'),'en',{numeric:true})||a.title.localeCompare(b.title)],['部門',(a,b)=>String(a.chip).localeCompare(String(b.chip))||a.title.localeCompare(b.title)],['姓名',(a,b)=>a.title.localeCompare(b.title)]],build:async()=>{try{const l=await empGroups();const C=groupBy(l,g=>g.chip||'未分類');return {groups:l,top:`<div class="kpis"><div class="kpi"><div class="v">${l.length}</div><div class="l">位在職員工</div></div>${[...C].sort((a,b)=>b[1].length-a[1].length).map(([k,v])=>`<div class="kpi"><div class="v">${v.length}</div><div class="l">${E(k)}</div></div>`).join('')}</div><p class="note">點卡片：照片（點了放大）、效率（🧪 模擬）、多能工、近 30 天出勤圖、停工／支援；線別、款式、組長、同組同事都能再點下去，再點回員工。</p>`}}catch(e){return {groups:[],top:`<p class="note">${E(e.message||e)}</p>`}}}},
   {label:'👥 車工／組別（PSJHR 員工）',sorts:[['線別',(a,b)=>String(a.line).localeCompare(String(b.line),'en',{numeric:true})||a.title.localeCompare(b.title)],['姓名',(a,b)=>a.title.localeCompare(b.title)]],build:async()=>{try{const l=await sewerGroups();const L=groupBy(l,g=>g.line);return {groups:l,top:`<div class="kpis"><div class="kpi"><div class="v">${l.length}</div><div class="l">位車縫相關員工（在職）</div></div>${[...L].sort((a,b)=>String(a[0]).localeCompare(String(b[0]),'en',{numeric:true})).slice(0,12).map(([k,v])=>`<div class="kpi"><div class="v">${v.length}</div><div class="l">${E(k)} 人</div></div>`).join('')}</div><p class="note">員工資料、照片讀這台 PSJHR 已下載的清冊（不重新下載）。搜尋可打線別（L3）、工號、姓名。</p>`}}catch(e){return {groups:[],top:`<div class="lead">${E(e.message)} <a href="https://saintdou-weng.github.io/psjhr/" target="_blank" rel="noopener">打開 PSJHR ↗</a></div>`}}}},
   {label:'🔍 品管瑕疵（依類別）',photo:'defect',photoTip:'放這種瑕疵的標準範例照（大家才知道什麼叫這個瑕疵）；當月看到不一樣的放每月異常。',sorts:[['近 30 天件數',(a,b)=>b.n30-a.n30],['近 3 個月件數',(a,b)=>b.n-a.n],['名稱',(a,b)=>a.title.localeCompare(b.title)]],build:async()=>({groups:await defectGroups(),top:'<p class="note">近 6 個月 Final QC 與車縫 KPI 的瑕疵，依瑕疵名稱分。每一種都可以放標準範例照。</p>'})},
   {label:'📦 裝箱（每條線）',photo:'line',sorts:[['件數',(a,b)=>b.n-a.n]],
@@ -817,7 +856,7 @@ const SPECS={
 
 /* ══ v4.34 點了就連：每一種東西去哪裡找（找不到就換下一種）══ */
 const segBuild=(hub,re)=>{const s=SPECS[hub]&&SPECS[hub].segments.find(x=>re.test(x.label));return s?()=>once('seg|'+hub+'|'+s.label,async()=>{const r=await s.build();const l=r.groups||[];if(s.photo)l.forEach(g=>{if(!g.photo)g.photo={domain:s.photo,key:s.photoKey?s.photoKey(g):(g.photoKey||g.key),name:g.title}});return l}):null};
-const CHAIN={style:['style','bom'],line:['line'],customer:['customer','custstyle','shipcust'],po:['po','pdfpo','popro'],date:['date'],item:['parts','fabric','fabtype','accessory','machine'],fabric:['fabric','fabtype','accessory'],fabtype:['fabtype','fabric'],parts:['parts'],part:['parts'],machine:['machine'],needle:['needle'],defect:['defect'],accessory:['accessory'],bom:['bom']};
+const CHAIN={emp:['emp'],style:['style','bom'],line:['line'],customer:['customer','custstyle','shipcust'],po:['po','pdfpo','popro'],date:['date'],item:['parts','fabric','fabtype','accessory','machine'],fabric:['fabric','fabtype','accessory'],fabtype:['fabtype','fabric'],parts:['parts'],part:['parts'],machine:['machine'],needle:['needle'],defect:['defect'],accessory:['accessory'],bom:['bom']};
 const normK=s=>String(s==null?'':s).toUpperCase().replace(/[^A-Z0-9\u3400-\u9fff]+/g,'');
 const custWords=t=>String(t||'').toUpperCase().replace(/\(.*?\)/g,'').replace(/[^A-Z ]/g,' ').split(/\s+/).filter(Boolean);
 const custAb=t=>{const w=custWords(t);return [w.map(x=>x[0]).join(''),w.filter(x=>!/^(INC|LTD|PTE|CO|LLC|CORP)$/.test(x)).map(x=>x[0]).join('')]};
@@ -833,7 +872,7 @@ function matchIdx(l,kind,key){const K=String(key).toUpperCase().trim(),N=normK(k
   /* v4.44 機修：換零件紀錄的名稱常常只寫英文或少幾個字 → 名稱互相包含也算 */
   if(i<0&&N.length>=6&&(kind==='parts'||kind==='needle'))i=l.findIndex(x=>{const a=normK(x.key);return a.length>=6&&(a.indexOf(N)>=0||N.indexOf(a)>=0)});return i}
 async function findRef(kind,key){for(const k of (CHAIN[kind]||[kind])){const f=REF[k];if(!f)continue;let l;try{l=await f()}catch(_){continue}if(!l||!l.length)continue;const idx=matchIdx(l,k,key);if(idx>=0)return {list:l,idx,k}}return null}
-REF.style=segBuild('style',/近 3 個月車縫/);REF.line=segBuild('output',/車縫/);REF.customer=segBuild('orders',/每個客戶/);REF.shipcust=segBuild('ship',/每個客戶/);REF.pdfpo=segBuild('orders',/PDF/);
+REF.emp=()=>empGroups();REF.style=segBuild('style',/近 3 個月車縫/);REF.line=segBuild('output',/車縫/);REF.customer=segBuild('orders',/每個客戶/);REF.shipcust=segBuild('ship',/每個客戶/);REF.pdfpo=segBuild('orders',/PDF/);
 /* v4.53（Paul 11/27：按客戶要列出下單、數量、生產、圖表）每個客戶的款式與生產：從款式總表（IE＋BOM＋車縫日報＋排單）依客戶彙整 */
 function custStyleGroups(){return once('custstyle',async()=>{const sm=await styleMaster();const M=new Map();sm.forEach(g=>{const c=String(g.cust||'').trim();if(!c)return;let k=[...M.keys()].find(x=>custSame(x,c));if(!k){k=c;M.set(k,[])}M.get(k).push(g)});
   return [...M].map(([k,a])=>{const sew=a.flatMap(g=>g.sew||[]),plan=a.flatMap(g=>(g.plan||[]).map(r=>Object.assign({_s:g.title},r)));const today=ymdToday(),pcs6=sum(a,g=>g.pcs6||0),nb=a.filter(g=>g.bom).length,np=plan.filter(r=>String(r.endDate||r.startDate||'')>=today);
