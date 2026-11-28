@@ -65,8 +65,16 @@ function smartSync(){return new Promise((res,rej)=>{if(g.VRTSmartSync)return res
 async function save(rows){rows=rows.map(r=>Object.assign({},r,{_smartBucket:r.kind==='map'?'people_map':'people_'+String(r.date||'0000').slice(0,4)}));const S=await smartSync();
   const res=await S.push({tool:TOOL,records:rows,meta:{kind:'people',count:rows.length},onStatus:()=>{}});if(res&&res.ok===false)throw new Error(res.error||res.message||'上傳失敗');ROWS=rows;await iset('rows',{rows,h:{},b:{}});LIS.forEach(f=>{try{f()}catch(_){}});return res}
 const groupMap=()=>{const o={};ROWS.filter(r=>r.kind==='map'&&!r.deleted).forEach(r=>o[r.grp]=r.dept);return o};
+/* v1.2（Paul 11/29）負責工作＋負責線別：品管、機修要連車組；驗布、驗裁片等也要連。
+   先依 PSJHR 職位／組別自動判斷（標「自動」），可在人員頁手動指定（存雲端，標「手動」，手動優先）。 */
+const JOBS=[['inline','巡線品管','Inline QC','QC តាមខ្សែ',/INLINE|IN-LINE|ROVING|巡線|巡檢/i],['endline','終檢／尾查','End-line QC','QC ចុងខ្សែ',/END.?LINE|FINAL|AUDIT|尾查|終檢|成品檢/i],['fabricqc','驗布','Fabric inspection','ពិនិត្យក្រណាត់',/FABRIC.*(INSPECT|QC|CHECK)|驗布|ពិនិត្យក្រណាត់/i],['panelqc','驗裁片','Cut-panel inspection','ពិនិត្យបន្ទះកាត់',/PANEL|CUT.*(INSPECT|QC|CHECK)|裁片|驗片/i],['mechanic','機修','Mechanic','ជាងជួសជុល',/MECHANIC|TECHNICIAN|機修|技工|保全|MAINT/i],['qc','品管','QC','QC',/\bQC\b|QUALITY|INSPECT|品管|品檢/i]];
+const LINE_RE=/(?:LINE|L|第)\s*0*(\d{1,2})(?:\s*線)?/gi;
+function autoJob(p){const t=[p.pos,p.grp,p.dept].join(' ');for(const j of JOBS)if(j[4].test(t))return j[0];return ''}
+function autoLines(p){const out=new Set();const t=[p.grp,p.dept].join(' ').toUpperCase();let m;LINE_RE.lastIndex=0;while((m=LINE_RE.exec(t)))if(+m[1]>=1&&+m[1]<=20)out.add('L'+(+m[1]));return [...out]}
+const assigns=()=>{const o={};ROWS.filter(r=>r.kind==='assign'&&!r.deleted).forEach(r=>o[pid(r.emp)]=r);return o};
+function assignOf(p){const a=assigns()[pid(p.id)];const aj=autoJob(p),al=autoLines(p);if(a)return {job:a.job||aj,lines:String(a.lines||'').split(/[\s,，、]+/).filter(Boolean).map(x=>'L'+(+String(x).replace(/\D/g,''))).filter(x=>x!=='L0'),src:'manual',rec:a};return {job:aj,lines:al,src:'auto'}}
 const moves=()=>ROWS.filter(r=>r.kind==='move'&&!r.deleted).sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.updatedAt).localeCompare(String(a.updatedAt)));
-function upsert(rec){const rows=ROWS.slice(),now=new Date().toISOString();rec=Object.assign({},rec,{updatedAt:now});if(!rec.id)rec.id=(rec.kind==='map'?'M_'+N(rec.grp).replace(/[^A-Z0-9]+/g,'_'):'MV'+Date.now().toString(36)+Math.random().toString(36).slice(2,5));const i=rows.findIndex(r=>r.id===rec.id);if(i>=0)rows[i]=Object.assign({},rows[i],rec,{history:(rows[i].history||[]).concat([{at:now,before:Object.fromEntries(Object.entries(rows[i]).filter(([k])=>!/^(history|_smartBucket)$/.test(k)))}]).slice(-20)});else rows.push(Object.assign({createdAt:now},rec));return rows}
+function upsert(rec){const rows=ROWS.slice(),now=new Date().toISOString();rec=Object.assign({},rec,{updatedAt:now});if(!rec.id)rec.id=(rec.kind==='map'?'M_'+N(rec.grp).replace(/[^A-Z0-9]+/g,'_'):rec.kind==='assign'?'A_'+pid(rec.emp):'MV'+Date.now().toString(36)+Math.random().toString(36).slice(2,5));const i=rows.findIndex(r=>r.id===rec.id);if(i>=0)rows[i]=Object.assign({},rows[i],rec,{history:(rows[i].history||[]).concat([{at:now,before:Object.fromEntries(Object.entries(rows[i]).filter(([k])=>!/^(history|_smartBucket)$/.test(k)))}]).slice(-20)});else rows.push(Object.assign({createdAt:now},rec));return rows}
 
 /* ── 對照來源（v1.1）：BEST 指紋原始打卡（ERP，工廠電腦每日自動上傳到 HRA 雲端）、生產日報人數、線別效率 ── */
 const RP_URL='https://script.google.com/macros/s/AKfycbya4jZG7YixRmumt9vKA-5Cv92jP8fi_o4toiU-8J2exQCYBhBsLOtN4kX9hoKqzp12/exec';
@@ -89,5 +97,5 @@ async function production(date){const mo=date.slice(0,7);const [sw,ct]=await Pro
 let SKP=null;function skills(){return SKP||(SKP=(async()=>{const G=gas();if(!G)return new Map();try{const m=await fetch(G+'?action=smartManifest&tool=skills&t='+Date.now(),{redirect:'follow',cache:'no-store'}).then(r=>r.json());const H=(m.data||m).hashes||{};const ks=Object.keys(H);
   const bs=await Promise.all(ks.map(x=>fetch(G+'?action=smartBucket&tool=skills&bucket='+encodeURIComponent(x)+'&hash='+encodeURIComponent(H[x]),{redirect:'follow'}).then(r=>r.json()).then(j=>((j.data&&j.data.records)||[]).map(r=>r._vrtValue||r)).catch(()=>[])));const M=new Map();
   bs.flat().filter(r=>r&&r.emp&&!r.deleted&&r.kind!=='op').forEach(r=>{const k=pid(r.emp);if(!M.has(k))M.set(k,[]);M.get(k).push(r)});return M}catch(_){return new Map()}})())}
-g.VRTPeople={version:'1.1.0',rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
+g.VRTPeople={version:'1.2.0',JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
 })(window);
