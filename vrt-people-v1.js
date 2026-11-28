@@ -37,7 +37,11 @@ const activeOn=(p,d)=>!(p.join&&p.join.slice(0,10)>d)&&!(p.exit&&p.exit.slice(0,
 let HR=null;
 async function loadHR(){if(HR)return HR;const db=await hrGet('db_v1');if(!db||!Array.isArray(db.emp)||!db.emp.length){HR={none:true,people:[],files:[]};return HR}
   const files=(db.hrfiles||[]).filter(f=>f.rep==='att').map(f=>{let r=f.range;try{if(typeof r==='string')r=JSON.parse(r)}catch(_){r=null}return Object.assign({},f,{r})}).filter(f=>f.r&&f.r[0]);
-  HR={people:roster(db),files,through:files.map(f=>T(f.r[1]||f.r[0])).sort().pop()||''};return HR}
+  const people=roster(db);
+  /* PSJHR 員工頁的「組別／職稱」來自 HRA-PAY（hp_v1.org，例如 Line 2、車工）；BEST 組別（L2）只當參考 → 有 HRA-PAY 就用它 */
+  try{const hp=await hrGet('hp_v1');const O=(hp&&hp.org&&hp.org.rows)||{},OH=(hp&&hp.orgHist&&hp.orgHist.rows)||{};people.forEach(p=>{const r=O[p.id]||O[pid(p.id)];const h=OH[p.id]||OH[pid(p.id)];
+    const sec=r?T(r.s):h?T(h[2]):'',dep=r?T(r.d):h?T(h[1]):'',pos=r?T(r.p):h?T(h[3]):'';p.bestGrp=p.grp;p.bestPos=p.pos;if(sec&&!/^[—\-]$/.test(sec))p.grp=sec;if(dep)p.dept=dep;if(pos)p.pos=pos;if(r||h)p.orgSrc=r?'HRA-PAY':'HRA-PAY（歷史）'})}catch(_){}
+  HR={people,files,through:files.map(f=>T(f.r[1]||f.r[0])).sort().pop()||''};return HR}
 const BAT=new Map();
 async function attendance(date){const h=await loadHR();const fs=h.files.filter(f=>f.r[0]<=date&&(f.r[1]||f.r[0])>=date).sort((a,b)=>T(a.at).localeCompare(T(b.at)));const out=new Map();let missing=0;
   for(const f of fs){if(!BAT.has(f.key))BAT.set(f.key,hrGet('bat|'+f.key));const b=await BAT.get(f.key);if(!b){missing++;continue}
@@ -70,7 +74,7 @@ const groupMap=()=>{const o={};ROWS.filter(r=>r.kind==='map'&&!r.deleted).forEac
 const JOBS=[['inline','巡線品管','Inline QC','QC តាមខ្សែ',/INLINE|IN-LINE|ROVING|巡線|巡檢/i],['endline','終檢／尾查','End-line QC','QC ចុងខ្សែ',/END.?LINE|FINAL|AUDIT|尾查|終檢|成品檢/i],['fabricqc','驗布','Fabric inspection','ពិនិត្យក្រណាត់',/FABRIC.*(INSPECT|QC|CHECK)|驗布|ពិនិត្យក្រណាត់/i],['panelqc','驗裁片','Cut-panel inspection','ពិនិត្យបន្ទះកាត់',/PANEL|CUT.*(INSPECT|QC|CHECK)|裁片|驗片/i],['mechanic','機修','Mechanic','ជាងជួសជុល',/MECHANIC|TECHNICIAN|機修|技工|保全|MAINT/i],['qc','品管','QC','QC',/\bQC\b|QUALITY|INSPECT|品管|品檢/i]];
 const LINE_RE=/(?:LINE|L|第)\s*0*(\d{1,2})(?:\s*線)?/gi;
 function autoJob(p){const t=[p.pos,p.grp,p.dept].join(' ');for(const j of JOBS)if(j[4].test(t))return j[0];return ''}
-function autoLines(p){const out=new Set();const t=[p.grp,p.dept].join(' ').toUpperCase();let m;LINE_RE.lastIndex=0;while((m=LINE_RE.exec(t)))if(+m[1]>=1&&+m[1]<=20)out.add('L'+(+m[1]));return [...out]}
+function autoLines(p){const out=new Set();const t=[p.grp,p.dept,p.bestGrp].join(' ').toUpperCase();let m;LINE_RE.lastIndex=0;while((m=LINE_RE.exec(t)))if(+m[1]>=1&&+m[1]<=20)out.add('L'+(+m[1]));return [...out]}
 const assigns=()=>{const o={};ROWS.filter(r=>r.kind==='assign'&&!r.deleted).forEach(r=>o[pid(r.emp)]=r);return o};
 function assignOf(p){const a=assigns()[pid(p.id)];const aj=autoJob(p),al=autoLines(p);if(a)return {job:a.job||aj,lines:String(a.lines||'').split(/[\s,，、]+/).filter(Boolean).map(x=>'L'+(+String(x).replace(/\D/g,''))).filter(x=>x!=='L0'),src:'manual',rec:a};return {job:aj,lines:al,src:'auto'}}
 const moves=()=>ROWS.filter(r=>r.kind==='move'&&!r.deleted).sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.updatedAt).localeCompare(String(a.updatedAt)));
@@ -82,7 +86,7 @@ let RPP=null;function rpAll(){return RPP||(RPP=fetch(RP_URL+'?action=pull&tool=r
 async function rawpunch(date){const D=await rpAll();const out={map:new Map(),ok:false,yymm:'',last:'',emp:new Map()};if(!D||!D.yymm)return out;out.yymm=D.yymm;out.last=D.yymm.slice(0,4)+'-'+D.yymm.slice(4,6)+'-'+String(D.lastDay||'').padStart(2,'0');
   (D.emp||[]).forEach(e=>out.emp.set(pid(e.id),e));if(date.slice(0,7).replace('-','')!==D.yymm||date>out.last)return out;out.ok=true;const dd=date.slice(8,10);
   (D.att||[]).forEach(a=>{if(String(a.d).padStart(2,'0')!==dd)return;out.map.set(pid(a.id),{tin:T(a.i),tout:T(a.o),present:!!T(a.i)||!!T(a.o),abs:+a.hh||0,late:+a.lt||0})});return out}
-const lineOf=p=>{const s=N([p.grp,p.dept].join(' '));const m=s.match(/LINE\s*0*(\d{1,2})\b/)||s.match(/(?:^|\s)L\s*0*(\d{1,2})\b/)||s.match(/第\s*0*(\d{1,2})\s*線/)||s.match(/(?:SEW|縫|車)[^0-9]{0,8}0*(\d{1,2})\b/);return m?'L'+(+m[1]):''};
+const lineOf=p=>{const s=N([p.grp,p.dept,p.bestGrp].join(' '));const m=s.match(/LINE\s*0*(\d{1,2})\b/)||s.match(/(?:^|\s)L\s*0*(\d{1,2})\b/)||s.match(/第\s*0*(\d{1,2})\s*線/)||s.match(/(?:SEW|縫|車)[^0-9]{0,8}0*(\d{1,2})\b/);return m?'L'+(+m[1]):''};
 const PT={};
 async function prodTool(tool,month){const k=tool+month;if(PT[k])return PT[k];return PT[k]=(async()=>{const G=gas();if(!G)return [];try{const m=await fetch(G+'?action=smartManifest&tool='+tool+'&t='+Date.now(),{redirect:'follow',cache:'no-store'}).then(r=>r.json());const H=(m.data||m).hashes||{};
   const ks=Object.keys(H).filter(x=>x.indexOf(month)>=0);const bs=await Promise.all(ks.map(x=>fetch(G+'?action=smartBucket&tool='+tool+'&bucket='+encodeURIComponent(x)+'&hash='+encodeURIComponent(H[x]),{redirect:'follow'}).then(r=>r.json()).then(j=>((j.data&&j.data.records)||[]).map(r=>r._vrtValue||r)).catch(()=>[])));return bs.flat()}catch(_){return []}})()}
@@ -97,5 +101,5 @@ async function production(date){const mo=date.slice(0,7);const [sw,ct]=await Pro
 let SKP=null;function skills(){return SKP||(SKP=(async()=>{const G=gas();if(!G)return new Map();try{const m=await fetch(G+'?action=smartManifest&tool=skills&t='+Date.now(),{redirect:'follow',cache:'no-store'}).then(r=>r.json());const H=(m.data||m).hashes||{};const ks=Object.keys(H);
   const bs=await Promise.all(ks.map(x=>fetch(G+'?action=smartBucket&tool=skills&bucket='+encodeURIComponent(x)+'&hash='+encodeURIComponent(H[x]),{redirect:'follow'}).then(r=>r.json()).then(j=>((j.data&&j.data.records)||[]).map(r=>r._vrtValue||r)).catch(()=>[])));const M=new Map();
   bs.flat().filter(r=>r&&r.emp&&!r.deleted&&r.kind!=='op').forEach(r=>{const k=pid(r.emp);if(!M.has(k))M.set(k,[]);M.get(k).push(r)});return M}catch(_){return new Map()}})())}
-g.VRTPeople={version:'1.2.0',JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
+g.VRTPeople={version:'1.3.0',JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
 })(window);

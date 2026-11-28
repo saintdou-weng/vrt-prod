@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>VRT 生產平台</title>
 <script src="vrt-deploy-config.js?v=4.25.0"></script>
-<script src="vrt-platform-v40.js?v=4.56.2"></script>
+<script src="vrt-platform-v40.js?v=4.57.0"></script>
 <script>/* 先套主題，免得閃一下 */(function(){var t='';try{t=localStorage.getItem('vrt_theme')||''}catch(e){}if(!t)t=(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';document.documentElement.setAttribute('data-theme',t)})();</script>
 <script src="vrt-theme-v1.js?v=4.56.0"></script>
 <script src="vrt-item-photos-v1.js?v=4.53.0"></script>
@@ -574,7 +574,9 @@ function hrIdb(){return new Promise(res=>{try{const q=indexedDB.open('psjhr',1);
 async function hrGet(db,k){return new Promise(res=>{try{const r=db.transaction('kv').objectStore('kv').get(k);r.onsuccess=()=>res(r.result||null);r.onerror=()=>res(null)}catch(_){res(null)}})}
 const lineOfDept=d=>{const s=String(d||'').toUpperCase();let m=s.match(/LINE\s*0*(\d{1,2})\b/)||s.match(/^L\s*0*(\d{1,2})\b/)||s.match(/第\s*0*(\d{1,2})\s*線/)||s.match(/(?:SEW|縫|車)[^0-9]{0,8}0*(\d{1,2})\b/);return m?'L'+(+m[1]):''};
 const tenure=d=>{if(!d)return '';const m=Math.floor((new Date(ymdToday())-new Date(String(d).slice(0,10)))/(30.44*864e5));return m<0?'':m<12?m+' 個月':(m/12).toFixed(1)+' 年'};
-function sewerGroups(){return once('sewer',async()=>{const db=await hrIdb();const d=db&&await hrGet(db,'db_v1');if(!d||!Array.isArray(d.emp)||!d.emp.length){const e=new Error('這台還沒有 PSJHR 員工資料。請先在這台打開一次 PSJHR（會自動下載），再回來這裡。');e.hr=true;throw e}
+/* v4.57 車工／組別改用完整員工卡（組別依 PSJHR 員工頁：HRA-PAY 的 Line 2 等，其次 BEST 組別） */
+function sewerGroups(){return once('sewer2',async()=>{const l=await empGroups();return l.filter(g=>g.line||/SEW|車縫|縫製|OPERATOR|車工/i.test(g.search))})}
+function sewerGroupsOld(){return once('sewer',async()=>{const db=await hrIdb();const d=db&&await hrGet(db,'db_v1');if(!d||!Array.isArray(d.emp)||!d.emp.length){const e=new Error('這台還沒有 PSJHR 員工資料。請先在這台打開一次 PSJHR（會自動下載），再回來這裡。');e.hr=true;throw e}
   const dept={},title={},jc={};(d.jobcode||[]).forEach(j=>jc[j.code]=j.desc);[...(d.basepay||[]),...(d.contact||[])].forEach(r=>{if(r.dept&&!dept[r.emp_no]&&!/^\d{3}$/.test(r.dept))dept[r.emp_no]=r.dept;if(r.title&&!title[r.emp_no])title[r.emp_no]=r.title});
   const left=new Set((d.joinleave||[]).filter(r=>r.leave_date).map(r=>r.emp_no));
   const {rows:sw}=await loadTool('sewing',keepMonths(2)).catch(()=>({rows:[]}));const days=lastDays(sw,30,r=>r.date),D=new Set(days);const SL=groupBy(sw.filter(r=>D.has(r.date)),r=>'L'+String(r.lineNo||r.line||'').replace(/^Line\s*/i,'').replace(/^L/i,''));
@@ -591,7 +593,7 @@ function sewerGroups(){return once('sewer',async()=>{const db=await hrIdb();cons
   return out.sort((a,b)=>String(a.line).localeCompare(String(b.line),'en',{numeric:true})||a.title.localeCompare(b.title))})}
 /* v4.56（Paul 11/29）每一位員工都是一張卡（不只車工）：出勤、效率（🧪 模擬）、多能工、停工／支援，
    而且每一段都能再點下去 → 線別 → 款式 → 這條線的人 → 回到員工（循環）；同組同事、組長也能點。資料只讀 PSJHR 與平台雲端，不虛構。 */
-function empGroups(){return once('emp',async()=>{await loadJs('vrt-people-v1.js?v=1.2.0');const VP=window.VRTPeople;if(!VP)throw new Error('人員模組載入失敗');
+function empGroups(){return once('emp',async()=>{await loadJs('vrt-people-v1.js?v=1.3.0');const VP=window.VRTPeople;if(!VP)throw new Error('人員模組載入失敗');
   const h=await VP.loadHR();if(h.none||!h.people.length){const e=new Error('這台還沒有 PSJHR 員工資料。請先在這台打開一次 PSJHR（會自動下載），再回來這裡。');e.hr=true;throw e}
   await VP.loadCloud().catch(()=>{});const map=VP.groupMap(),today=ymdToday();
   const {rows:sw}=await loadTool('sewing',keepMonths(2)).catch(()=>({rows:[]}));const days=lastDays(sw,30,r=>r.date),D=new Set(days);
