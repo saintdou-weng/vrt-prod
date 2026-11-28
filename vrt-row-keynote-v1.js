@@ -77,7 +77,7 @@ let IDX=null;
 function dbIdx(db){if(IDX&&IDX.db===db&&IDX.n===db.length)return IDX;const by=new Map();let mx='';db.forEach(x=>{if(x.tSrc!=null&&x.tSrc!=='norm')return;const d=String(x.date||'').slice(0,10);if(!/^20\d\d-\d\d-\d\d$/.test(d))return;let a=by.get(d);if(!a)by.set(d,a=[]);a.push(x);if(d>mx)mx=d});return IDX={db,n:db.length,by,yr:mx?+mx.slice(0,4):new Date().getFullYear()}}
 function daysIn(a,b){const out=[];const d=new Date(a+'T00:00:00'),e=new Date(b+'T00:00:00');for(let k=0;d<=e&&k<400;k++){out.push(ymd(d));d.setDate(d.getDate()+1)}return out}
 /* ── v1.2（2026-11-23 Paul）PSJ 生產連動：這一列有日期／期間（和線別）→ 接 PSJHR 那段時間的出勤人員（這條線的車工、組長；全廠品管、包裝、裁剪），由 PSJERP/psj-links.js 畫卡 ── */
-function psjLoad(){if(g.PSJLinks||document.getElementById('psjLinksJs'))return;const s=document.createElement('script');s.id='psjLinksJs';s.src='https://saintdou-weng.github.io/PSJERP/psj-links.js?v=5';s.async=true;(document.head||document.documentElement).appendChild(s)}
+function psjLoad(){if(g.PSJLinks||document.getElementById('psjLinksJs'))return;const s=document.createElement('script');s.id='psjLinksJs';s.src='https://saintdou-weng.github.io/PSJERP/psj-links.js?v=6';s.async=true;(document.head||document.documentElement).appendChild(s)}
 setTimeout(function(){try{psjLoad()}catch(_){}},0);   /* 頁面一開就先載，第一張卡才不會少那一段 */
 function staffHtml(M,r){try{psjLoad();if(!g.PSJLinks)return '';const cells=[...r.cells];const db=pageDB();const yr=db?dbIdx(db).yr:new Date().getFullYear();let pr=null;
   const ci=M.cols.filter(c=>/期間|日期|date|週|week|月份|month|年|year/i.test(c.h)).map(c=>c.i);for(const i of ci.concat([0])){if(cells[i]&&(pr=periodOf(txt(cells[i]),yr)))break}
@@ -114,7 +114,11 @@ function paint(){const B=el.querySelector('.vk-bd');base=cur;last=cur;B.innerHTM
   let tk=0;B.onscroll=()=>{if(tk)return;tk=setTimeout(()=>{tk=0;let c=base;for(const s of B.querySelectorAll('.vk-sec')){if(s.offsetTop<=B.scrollTop+60)c=+s.dataset.i;else break}if(c!==cur){cur=c;head()}},90)}}
 function go(d){const n=cur+d;if(!M||n<0||n>=M.rows.length)return;cur=n;paint()}
 /* 2026-11-29 頁面被嵌在別的平台（例如 PSJERP 車縫分頁，上面還有報告卡）時，底部彈出的卡會在螢幕外 → 先把整個框捲進畫面 */
-function frameIntoView(){try{const f=g.frameElement;if(!f)return;const r=f.getBoundingClientRect(),vh=g.parent.innerHeight;if(r.top<0||r.bottom>vh+2)f.scrollIntoView({block:r.height<=vh?'end':'start',behavior:'instant'})}catch(_){}}
+/* 嵌入頁可能被外層撐得很高（框高＝整頁內容），fixed 的卡片會跑到框的最下面、在螢幕外 → 把遮罩對齊「框在螢幕上看得到的那一段」 */
+let fitOn=false;function fitVisible(){try{const f=g.frameElement;if(!f||!el)return;const r=f.getBoundingClientRect(),vh=g.parent.innerHeight,top=Math.max(0,-r.top),vis=Math.min(vh,r.bottom)-Math.max(0,r.top);if(vis<120)return;
+  el.style.top=top+'px';el.style.bottom='auto';el.style.height=vis+'px';const bx=el.querySelector('.vk-bx');if(bx)bx.style.height=Math.min(900,Math.round(vis*.92))+'px';
+  if(!fitOn){fitOn=true;const re=()=>{if(el&&el.classList.contains('on'))fitVisible()};g.parent.addEventListener('scroll',re,{passive:true});g.parent.addEventListener('resize',re);try{let n=g.parent.document.scrollingElement;g.parent.document.addEventListener('scroll',re,{passive:true,capture:true})}catch(_){}}}catch(_){}}
+function frameIntoView(){try{const f=g.frameElement;if(!f)return;const r=f.getBoundingClientRect(),vh=g.parent.innerHeight;if(r.height<=vh&&(r.top<0||r.bottom>vh+2))f.scrollIntoView({block:'end',behavior:'instant'})}catch(_){}fitVisible()}
 function open(table,tr){const m=model(table);if(!m)return;const i=m.rows.indexOf(tr);if(i<0)return;M=m;cur=i;ensure();frameIntoView();el.classList.add('on');document.addEventListener('keydown',key);paint()}
 
 /* ── 點列 ── */
