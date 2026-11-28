@@ -1,0 +1,132 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>👥 生產人員 · VRT 生產平台</title>
+<script src="vrt-deploy-config.js?v=4.25.0"></script>
+<script src="vrt-platform-v40.js?v=4.51.7"></script>
+<script src="vrt-theme-v1.js?v=4.52.0"></script>
+<script src="vrt-smart-sync-v3.js?v=4.19.0"></script>
+<script src="vrt-people-v1.js?v=1.0.0"></script>
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--ink:#0f172a;--mut:#5b6678;--line:#e2e8f0;--acc:#4f46e5;--acc2:#eef2ff;--ok:#047857;--warn:#b45309;--crit:#b91c1c;--chip:#f1f5f9}
+[data-theme=dark]{--bg:#0f1626;--card:#16213a;--ink:#f1f5f9;--mut:#a3adbd;--line:#25324f;--acc:#818cf8;--acc2:#1e2a4a;--ok:#34d399;--warn:#fbbf24;--crit:#f87171;--chip:#1e2a45}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:"Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif;font-size:14px}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:30px 12px 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+header h1{margin:0;font-size:16px;flex:1;min-width:150px}header a{color:var(--acc);font-weight:700;text-decoration:none}
+.lng button,.tabs button,.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:7px 11px;font:inherit;cursor:pointer}
+.lng button.on,.tabs button.on,.btn.p{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.s{padding:5px 9px;font-size:12px}input,select,textarea{font:inherit;border:1px solid var(--line);border-radius:9px;padding:7px 9px;background:var(--card);color:var(--ink)}
+main{max-width:1180px;margin:0 auto;padding:12px}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:10px}.tabs button{white-space:nowrap}
+.note{font-size:12px;color:var(--mut);line-height:1.55;margin:6px 0 10px}.lead{background:var(--acc2);border:1px solid var(--acc);border-radius:12px;padding:10px 12px;margin-bottom:10px;line-height:1.6}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 1px 2px rgba(15,23,42,.07),0 8px 16px -8px rgba(15,23,42,.2)}
+.dc{cursor:pointer;transition:transform .15s}.dc:hover{transform:translateY(-1px)}.dc.on{outline:2px solid var(--acc)}
+.dc h3{margin:0 0 6px;font-size:16px}.dc .n{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.dc .n div{background:var(--chip);border-radius:10px;padding:6px;text-align:center;cursor:pointer}.dc .n b{display:block;font-size:20px}.dc .n small{font-size:11px;color:var(--mut)}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.crit{color:var(--crit)}
+.pl{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.pp{display:flex;gap:9px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:7px;cursor:pointer}.pp:hover{border-color:var(--acc)}
+.av{width:44px;height:52px;flex:none;border-radius:9px;background:var(--chip) center/cover no-repeat;display:grid;place-items:center;font-size:18px;color:var(--mut)}
+.pp .t{flex:1;min-width:0}.pp b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pp small{display:block;font-size:11.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tag{display:inline-block;font-size:11px;font-weight:700;border-radius:99px;padding:1px 7px;background:var(--chip);color:var(--mut);margin-right:3px}.tag.in{background:#dcfce7;color:#166534}.tag.out{background:#fee2e2;color:#991b1b}.tag.na{background:#fef3c7;color:#92400e}
+.org{display:flex;flex-direction:column;gap:10px}.org .lv{border-left:3px solid var(--acc);padding-left:10px}.org h4{margin:0 0 6px;font-size:13px}
+.grpb{margin:8px 0;border:1px dashed var(--line);border-radius:12px;padding:8px}.grpb>b{font-size:13px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;white-space:nowrap}th{background:var(--chip);position:sticky;top:0}.tw{overflow:auto;max-height:60vh;border:1px solid var(--line);border-radius:10px}
+.ov{position:fixed;inset:0;z-index:50;background:rgba(2,6,23,.55);display:flex;align-items:flex-start;justify-content:center;padding:12px;overflow:auto}.ov>div{background:var(--bg);border-radius:16px;max-width:760px;width:100%;padding:14px;border:1px solid var(--line)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px}.kv dt{color:var(--mut)}.kv dd{margin:0;font-weight:600}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:8px}.form label{font-size:12px;color:var(--mut);display:grid;gap:3px}.form .w{grid-column:1/-1}
+@media(max-width:560px){.form{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr}.dc .n b{font-size:17px}header h1 small{display:none}}
+</style></head><body>
+<header><a href="vrt_hub_v1.html#output">◀</a><h1>👥 <span data-t="title">生產人員</span> <small style="font-weight:400;color:var(--mut);font-size:12px">PSJHR × PROD</small></h1>
+<input type="date" id="day"><span class="lng"><button data-l="zh">中</button><button data-l="en">EN</button><button data-l="km">ខ្មែរ</button></span></header>
+<main><div class="tabs" id="tabs"></div><div id="msg"></div><div id="view"></div></main>
+<script src="vendor/xlsx.full.min.js"></script>
+<script>
+const P=VRTPeople,$=id=>document.getElementById(id),E=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let LG=(()=>{try{return localStorage.getItem('vrt_lang')||'zh'}catch(_){return 'zh'}})();if(!/^(zh|en|km)$/.test(LG))LG='zh';
+const T=(z,e,k)=>LG==='zh'?z:LG==='km'?(k||e):e;const L3=a=>LG==='zh'?a[2]:LG==='km'?a[4]:a[3];
+const today=()=>new Date(Date.now()+7*3600e3).toISOString().slice(0,10);
+let VIEW='dept',DAY='',SEL='',PICK=null,ATT=null,PEOPLE=[],LIST=[];
+const TABS=[['dept','🏭 部門','🏭 Departments','🏭 ផ្នែក'],['people','👤 人員名單','👤 People','👤 បុគ្គលិក'],['moves','🔁 停工／支援紀錄','🔁 Shutdown / support','🔁 ផ្អាក / ជួយ'],['map','🧩 未分類對照','🧩 Group mapping','🧩 ផ្គូផ្គងក្រុម']];
+function msg(t,bad){$('msg').innerHTML=t?`<div class="note" style="color:${bad?'var(--crit)':'var(--ok)'};font-weight:700">${t}</div>`:''}
+const dName=k=>{const d=P.DEPTS.find(x=>x[0]===k);return d?d[1]+' '+L3(d):'❔ '+T('未分類','Unclassified','មិនទាន់ចាត់ថ្នាក់')};
+const rName=k=>{const r=P.ROLE.find(x=>x[0]===k);return r?(LG==='zh'?r[1]:LG==='km'?r[3]:r[2]):T('組員','Member','សមាជិក')};
+const mName=k=>{const m=P.MOVE.find(x=>x[0]===k);return m?(LG==='zh'?m[1]:LG==='km'?m[3]:m[2]):k};
+const nm=p=>LG!=='zh'&&p.en?p.en:(p.name||p.en||p.id);
+function attTag(p){if(!ATT||!ATT.files)return `<span class="tag na">${T('沒有出勤資料','No attendance data','គ្មានទិន្នន័យ')}</span>`;const a=ATT.map.get(p.id);return a&&a.present?`<span class="tag in">✓ ${E(a.tin||'')}${a.tout?'–'+E(a.tout):''}</span>`:`<span class="tag out">${T('未打卡／缺勤','No punch / absent','អវត្តមាន')}</span>`}
+function ppCard(p,extra){return `<div class="pp" data-emp="${E(p.id)}"><div class="av" data-ph="${E(p.id)}">👤</div><div class="t"><b>${E(nm(p))}</b><small>${E(p.id)} · ${E(p.grp||p.dept||'—')}</small><small>${E(rName(p.role))}${p.pos?' · '+E(p.pos):''}</small><div>${attTag(p)}${extra||''}</div></div></div>`}
+async function paintPhotos(root){for(const el of root.querySelectorAll('[data-ph]')){if(el.dataset.done)continue;el.dataset.done=1;const d=await P.photo(el.dataset.ph);if(d&&el.isConnected){el.style.backgroundImage=`url("${d}")`;el.textContent=''}}}
+async function load(){msg(T('讀取 PSJHR 員工與出勤…','Reading PSJHR staff and attendance…','កំពុងអាន…'));const h=await P.loadHR();await P.loadCloud().catch(()=>{});
+  if(h.none){$('view').innerHTML=`<div class="lead">${T('這台裝置還沒有 PSJHR 員工資料。請先在這台打開一次 PSJHR（會自動下載），再回來重新整理。','This device has no PSJHR data yet. Open PSJHR once on this device, then reload.','ឧបករណ៍នេះមិនទាន់មានទិន្នន័យ PSJHR។')} <a href="https://saintdou-weng.github.io/psjhr/" target="_blank" rel="noopener">PSJHR ↗</a></div>`;msg('');return}
+  if(!DAY){DAY=h.through&&h.through<=today()?h.through:today();$('day').value=DAY}await refresh()}
+async function refresh(){const h=await P.loadHR(),map=P.groupMap();ATT=await P.attendance(DAY);
+  PEOPLE=h.people.filter(p=>P.activeOn(p,DAY)).map(p=>Object.assign({},p,{d:P.deptOf(p,map),role:P.roleOf(p)}));
+  msg(ATT.files?'':T(`${DAY} 沒有出勤資料（PSJHR 出勤目前到 ${h.through||'—'}）。人數仍依在職名單。`,`No attendance for ${DAY} (PSJHR attendance through ${h.through||'—'}). Headcount uses the active roster.`,'គ្មានវត្តមាន'),!ATT.files);render()}
+function deptView(){const mv=P.moves().filter(m=>m.date===DAY);
+  const card=k=>{const ps=PEOPLE.filter(p=>p.d===k),pr=ps.filter(p=>ATT.map.get(p.id)&&ATT.map.get(p.id).present).length,ab=ATT.files?ps.length-pr:null,m=mv.filter(x=>x.dept===k||x.toDept===k).length;
+    return `<div class="card dc ${SEL===k?'on':''}" data-d="${k}"><h3>${E(dName(k))}</h3><div class="n"><div data-pick="all"><b>${ps.length}</b><small>${T('在職','Active','សកម្ម')}</small></div><div data-pick="in"><b class="ok">${ATT.files?pr:'—'}</b><small>${T('今天出勤','Present','មានវត្តមាន')}</small></div><div data-pick="out"><b class="${ab?'crit':''}">${ab==null?'—':ab}</b><small>${T('未打卡','No punch','អវត្តមាន')}</small></div></div>${m?`<div class="note" style="margin:6px 0 0">🔁 ${T('今天停工／支援','Moves today','ការផ្លាស់ប្តូរថ្ងៃនេះ')} ${m}</div>`:''}</div>`};
+  let h=`<p class="note">${T('點部門卡片的數字：在職／出勤／未打卡名單，下面有組織圖（大組長→組長→助理→組員）和當天的停工、復工、支援紀錄。','Tap a number to list staff; below is the org chart and today\'s moves.','')}</p><div class="grid">${P.DEPTS.map(d=>card(d[0])).join('')}${card('')}</div><div id="dDet"></div>`;$('view').innerHTML=h;
+  document.querySelectorAll('.dc').forEach(c=>c.onclick=e=>{SEL=c.dataset.d;PICK=(e.target.closest('[data-pick]')||{}).dataset?.pick||'all';deptView();detDept()});if(SEL!==null&&document.querySelector(`.dc[data-d="${SEL}"]`)&&PICK)detDept()}
+function detDept(){const k=SEL,ps=PEOPLE.filter(p=>p.d===k);const isIn=p=>ATT.map.get(p.id)&&ATT.map.get(p.id).present;const list=PICK==='in'?ps.filter(isIn):PICK==='out'?ps.filter(p=>!isIn(p)):ps;LIST=list;
+  const G=new Map();list.forEach(p=>{const g=p.grp||p.dept||'—';if(!G.has(g))G.set(g,[]);G.get(g).push(p)});
+  const lv=r=>list.filter(p=>p.role===r);const mv=P.moves().filter(m=>m.date===DAY&&(m.dept===k||m.toDept===k));
+  $('dDet').innerHTML=`<div class="card" style="margin-top:12px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><h3 style="margin:0;flex:1">${E(dName(k))} · ${PICK==='in'?T('今天出勤','Present','មានវត្តមាន'):PICK==='out'?T('未打卡','No punch','អវត្តមាន'):T('在職','Active','សកម្ម')} ${list.length} ${T('人','people','នាក់')}</h3><button class="btn s" id="xl">⬇️ Excel</button></div>
+   <h4>🗂️ ${T('組織圖','Org chart','គំនូសតាងរចនាសម្ព័ន្ធ')}</h4><div class="org">${['sup','lead','asst'].map(r=>lv(r).length?`<div class="lv"><h4>${E(rName(r))}（${lv(r).length}）</h4><div class="pl">${lv(r).map(p=>ppCard(p)).join('')}</div></div>`:'').join('')}
+   <div class="lv"><h4>${T('依組別','By group','តាមក្រុម')}（${G.size}）</h4>${[...G].sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true})).map(([g,a])=>`<details class="grpb" ${G.size<=3?'open':''}><summary><b>${E(g)}</b> · ${a.length} ${T('人','','')}${a.filter(x=>x.role!=='member').length?' · '+a.filter(x=>x.role!=='member').map(x=>rName(x.role)+' '+nm(x)).join('、'):''}</summary><div class="pl" style="margin-top:6px">${a.map(p=>ppCard(p)).join('')}</div></details>`).join('')}</div></div>
+   <h4>🔁 ${T('當天停工／復工／支援','Moves on this day','')}</h4>${mv.length?moveTable(mv):`<p class="note">${T('沒有紀錄。到「停工／支援紀錄」分頁新增。','None. Add in the Moves tab.','')}</p>`}</div>`;
+  $('xl').onclick=()=>xlsx([['工號 ID','姓名 Name','英文 EN','組別 Group','職位 Position','角色 Role','上班 In','下班 Out','工時 Hrs']].concat(list.map(p=>{const a=ATT.map.get(p.id)||{};return [p.id,p.name,p.en,p.grp,p.pos,rName(p.role),a.tin,a.tout,a.hrs]})),'VRT_'+(k||'unclassified')+'_'+DAY+'.xlsx');
+  bindPeople($('dDet'));paintPhotos($('dDet'))}
+function peopleView(){let q='';const draw=()=>{const Q=q.trim().toUpperCase();LIST=PEOPLE.filter(p=>!Q||[p.id,p.name,p.en,p.grp,p.pos,p.dept,dName(p.d)].join(' ').toUpperCase().includes(Q)).slice(0,400);
+  $('pl').innerHTML=LIST.map(p=>ppCard(p,`<span class="tag">${E(dName(p.d))}</span>`)).join('')||`<p class="note">${T('沒有符合的人','No match','')}</p>`;$('pc').textContent=LIST.length+(LIST.length>=400?'+':'');bindPeople($('pl'));paintPhotos($('pl'))};
+  $('view').innerHTML=`<div style="display:flex;gap:8px;margin-bottom:8px"><input id="q" placeholder="🔍 ${T('工號、姓名、組別、職位、部門…','ID, name, group, position, dept…','ស្វែងរក…')}" style="flex:1"><span class="note" style="margin:auto 0"><b id="pc"></b> ${T('人','','')}</span></div><div class="pl" id="pl"></div>`;$('q').oninput=e=>{q=e.target.value;clearTimeout(window._qt);window._qt=setTimeout(draw,200)};draw()}
+function bindPeople(root){root.querySelectorAll('[data-emp]').forEach(el=>el.onclick=()=>empCard(el.dataset.emp))}
+async function empCard(id){const i=LIST.findIndex(p=>p.id===id),p=PEOPLE.find(x=>x.id===id)||LIST[i];if(!p)return;document.querySelector('.ov')?.remove();const ov=document.createElement('div');ov.className='ov';
+  const from=new Date(new Date(DAY).getTime()-29*864e5).toISOString().slice(0,10);const mv=P.moves().filter(m=>m.emp===id);
+  ov.innerHTML=`<div><div style="display:flex;gap:6px;align-items:center"><button class="btn s" id="pv" ${i<=0?'disabled':''}>◀</button><b style="flex:1;font-size:17px">${E(nm(p))} <small class="note">${i>=0?(i+1)+' / '+LIST.length:''}</small></b><button class="btn s" id="nx" ${i<0||i>=LIST.length-1?'disabled':''}>▶</button><button class="btn s" id="cx">✕</button></div>
+   <div style="display:flex;gap:12px;margin:10px 0"><div class="av" data-ph="${E(p.id)}" style="width:96px;height:120px;font-size:34px">👤</div><dl class="kv" style="flex:1">${[[T('工號','ID',''),p.id],[T('姓名','Name',''),p.name],['EN',p.en],[T('部門（平台）','Dept (platform)',''),dName(p.d)],[T('組別','Group',''),p.grp],[T('職位','Position',''),p.pos],[T('角色','Role',''),rName(p.role)],[T('到職','Joined',''),p.join],[T('今天','Today',''),'']].filter(x=>x[1]!==undefined).map(x=>`<dt>${E(x[0])}</dt><dd>${x[0]===T('今天','Today','')?attTag(p):E(x[1]||'—')}</dd>`).join('')}</dl></div>
+   <a class="btn s" href="https://saintdou-weng.github.io/psjhr/#empno-${encodeURIComponent(p.id)}" target="_blank" rel="noopener">PSJHR ↗</a> <button class="btn s" id="addmv">＋ ${T('停工／支援紀錄','Add move','')}</button>
+   <h4>📅 ${T('近 30 天出勤','Attendance, last 30 days','វត្តមាន 30 ថ្ងៃ')}</h4><div id="ar" class="note">⏳</div>
+   <h4>🔁 ${T('停工／支援／調動歷史','Move history','')}</h4>${mv.length?moveTable(mv):`<p class="note">${T('沒有紀錄','None','')}</p>`}</div>`;
+  document.body.appendChild(ov);ov.onclick=e=>{if(e.target===ov)ov.remove()};ov.querySelector('#cx').onclick=()=>ov.remove();ov.querySelector('#pv').onclick=()=>empCard(LIST[i-1].id);ov.querySelector('#nx').onclick=()=>empCard(LIST[i+1].id);ov.querySelector('#addmv').onclick=()=>{ov.remove();moveForm({emp:id,date:DAY,dept:p.d,fromGrp:p.grp})};
+  paintPhotos(ov);const rows=await P.attRange(id,from,DAY);if(!ov.isConnected)return;ov.querySelector('#ar').outerHTML=rows.length?`<div class="tw" style="max-height:260px"><table><tr><th>${T('日期','Date','')}</th><th>${T('上班','In','')}</th><th>${T('下班','Out','')}</th><th>${T('工時','Hrs','')}</th></tr>${rows.map(([d,a])=>`<tr><td>${E(d)}</td><td>${E(a.tin||'—')}</td><td>${E(a.tout||'—')}</td><td>${a.hrs||'—'}</td></tr>`).join('')}</table></div><p class="note">${T('出勤','Present','')} ${rows.filter(([d,a])=>a.tin||a.tout||a.hrs).length} / ${rows.length} ${T('天（有出勤資料的日子）','days with data','')}</p>`:`<p class="note">${T('這段期間這台裝置沒有他的出勤資料。','No attendance on this device for this period.','')}</p>`}
+const empName=id=>{const p=PEOPLE.find(x=>x.id===id);return p?nm(p):id};
+function moveTable(a){return `<div class="tw"><table><tr><th>${T('日期','Date','')}</th><th>${T('類型','Type','')}</th><th>${T('員工','Staff','')}</th><th>${T('從','From','')}</th><th>${T('到','To','')}</th><th>${T('時間','Time','')}</th><th>${T('原因','Reason','')}</th><th></th></tr>${a.map(m=>`<tr><td>${E(m.date)}</td><td><b style="color:${(P.MOVE.find(x=>x[0]===m.type)||[])[4]||'inherit'}">${E(mName(m.type))}</b></td><td><a href="javascript:void 0" data-emp="${E(m.emp)}">${E(empName(m.emp))}</a> <small class="note">${E(m.emp)}</small></td><td>${E(m.fromGrp||dName(m.dept))}</td><td>${E(m.toGrp||(m.toDept?dName(m.toDept):''))}</td><td>${E([m.from,m.to].filter(Boolean).join('–'))}${m.hrs?' ('+m.hrs+'h)':''}</td><td>${E(m.reason||'')}</td><td><button class="btn s" data-edit="${E(m.id)}">✏️</button></td></tr>`).join('')}</table></div>`}
+function bindMoves(root){root.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>moveForm(P.moves().find(m=>m.id===b.dataset.edit)));bindPeople(root)}
+function movesView(){const a=P.moves();$('view').innerHTML=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"><button class="btn p" id="nm">＋ ${T('新增紀錄','New','បន្ថែម')}</button><button class="btn" id="ex">⬇️ Excel</button><label class="btn">⬆️ ${T('匯入 Excel','Import Excel','')}<input type="file" id="im" accept=".xlsx,.xls,.csv" hidden></label></div><p class="note">${T('記錄停工、復工、跨組支援、調動：日期、工號、從哪一組到哪一組、時間、原因。存雲端，每次修改都留歷史。','Record shutdowns, resumes, cross-group support and transfers. Synced to cloud with edit history.','')}</p>${a.length?moveTable(a):`<p class="note">${T('還沒有紀錄','No records yet','')}</p>`}`;
+  $('nm').onclick=()=>moveForm({date:DAY});bindMoves($('view'));
+  $('ex').onclick=()=>xlsx([['日期 Date','類型 Type','工號 ID','姓名 Name','從組別 From group','到組別 To group','到部門 To dept','開始 From','結束 To','工時 Hrs','原因 Reason']].concat(a.map(m=>[m.date,mName(m.type),m.emp,empName(m.emp),m.fromGrp,m.toGrp,m.toDept?dName(m.toDept):'',m.from,m.to,m.hrs,m.reason])),'VRT_people_moves.xlsx');
+  $('im').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{raw:false,defval:''});let n=0,dup=0,rs=P.rows().slice();
+    const pick=(r,re)=>{const k=Object.keys(r).find(k=>re.test(k));return k?String(r[k]).trim():''};
+    rows.forEach(r=>{const emp=pick(r,/工號|^ID|emp/i),date=pick(r,/日期|date/i),tp=pick(r,/類型|type/i);if(!emp||!/^\d{4}-\d{2}-\d{2}/.test(date))return;const type=(P.MOVE.find(x=>x.slice(1,4).some(s=>s&&tp.toLowerCase()===String(s).toLowerCase()))||P.MOVE[0])[0];
+      const rec={kind:'move',type,emp,date:date.slice(0,10),fromGrp:pick(r,/從組別|from group/i),toGrp:pick(r,/到組別|to group/i),from:pick(r,/開始|^from$/i),to:pick(r,/結束|^to$/i),hrs:+pick(r,/工時|hrs/i)||'',reason:pick(r,/原因|reason/i)};
+      if(rs.some(x=>x.kind==='move'&&!x.deleted&&x.emp===rec.emp&&x.date===rec.date&&x.type===rec.type&&String(x.toGrp||'')===String(rec.toGrp||''))){dup++;return}const p=PEOPLE.find(x=>x.id===emp);if(p)rec.dept=p.d;
+      rs.push(Object.assign({id:'MV'+Date.now().toString(36)+n,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()},rec));n++});
+    if(!n){msg(T('沒有可匯入的列（重複 ','Nothing to import (duplicates ','')+dup+'）',true);return}await push(rs,T(`匯入 ${n} 筆，略過重複 ${dup} 筆 ✅`,`Imported ${n}, skipped ${dup} duplicates ✅`,''))}catch(x){msg(x.message||String(x),true)}}}
+function moveForm(m){m=Object.assign({kind:'move',type:'support'},m||{});document.querySelector('.ov')?.remove();const ov=document.createElement('div');ov.className='ov';
+  const grps=[...new Set(PEOPLE.map(p=>p.grp).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  ov.innerHTML=`<div><b style="font-size:16px">${m.id?'✏️':'＋'} ${T('停工／支援紀錄','Move record','')}</b><div class="form" style="margin-top:10px">
+   <label>${T('日期','Date','')}<input type="date" id="fd" value="${E(m.date||DAY)}"></label><label>${T('類型','Type','')}<select id="ft">${P.MOVE.map(x=>`<option value="${x[0]}" ${m.type===x[0]?'selected':''}>${E(mName(x[0]))}</option>`).join('')}</select></label>
+   <label class="w">${T('員工（工號或姓名）','Staff (ID or name)','')}<input id="fe" list="el" value="${E(m.emp||'')}"><datalist id="el">${PEOPLE.slice(0,3000).map(p=>`<option value="${E(p.id)}">${E(p.id+' · '+nm(p)+' · '+(p.grp||''))}</option>`).join('')}</datalist></label>
+   <label>${T('從組別','From group','')}<input id="ff" list="gl" value="${E(m.fromGrp||'')}"></label><label>${T('到組別（支援／調動）','To group','')}<input id="fo" list="gl" value="${E(m.toGrp||'')}"><datalist id="gl">${grps.map(g=>`<option value="${E(g)}">`).join('')}</datalist></label>
+   <label>${T('到部門','To dept','')}<select id="fp"><option value="">—</option>${P.DEPTS.map(d=>`<option value="${d[0]}" ${m.toDept===d[0]?'selected':''}>${E(dName(d[0]))}</option>`).join('')}</select></label><label>${T('工時','Hours','')}<input type="number" step="0.5" id="fh" value="${E(m.hrs||'')}"></label>
+   <label>${T('開始','From','')}<input type="time" id="fa" value="${E(m.from||'')}"></label><label>${T('結束','To','')}<input type="time" id="fb" value="${E(m.to||'')}"></label>
+   <label class="w">${T('原因','Reason','')}<textarea id="fr" rows="2">${E(m.reason||'')}</textarea></label>
+   <div class="w" style="display:flex;gap:6px"><button class="btn" id="fc">${T('取消','Cancel','')}</button><button class="btn p" id="fs" style="flex:1">💾 ${T('儲存並上傳','Save & upload','')}</button>${m.id?`<button class="btn" id="fx" style="color:var(--crit)">${T('刪除','Delete','')}</button>`:''}</div></div>
+   ${m.history&&m.history.length?`<h4>🕘 ${T('修改歷史','Edit history','')}</h4><p class="note">${m.history.map(h=>E(h.at.slice(0,16).replace('T',' '))+'：'+E(mName(h.before.type))+' '+E(h.before.date)+' '+E(h.before.toGrp||'')).join('<br>')}</p>`:''}</div>`;
+  document.body.appendChild(ov);ov.querySelector('#fc').onclick=()=>ov.remove();
+  const col=()=>{let emp=ov.querySelector('#fe').value.trim();const hit=PEOPLE.find(p=>p.id===emp)||PEOPLE.find(p=>[p.name,p.en].some(s=>s&&s.toUpperCase()===emp.toUpperCase()));if(hit)emp=hit.id;return Object.assign({},m,{date:ov.querySelector('#fd').value,type:ov.querySelector('#ft').value,emp,fromGrp:ov.querySelector('#ff').value.trim()||(hit&&hit.grp)||'',toGrp:ov.querySelector('#fo').value.trim(),toDept:ov.querySelector('#fp').value,hrs:+ov.querySelector('#fh').value||'',from:ov.querySelector('#fa').value,to:ov.querySelector('#fb').value,reason:ov.querySelector('#fr').value.trim(),dept:m.dept||(hit&&hit.d)||''})};
+  ov.querySelector('#fs').onclick=async()=>{const r=col();if(!r.emp||!r.date){alert(T('日期和員工要填','Date and staff are required',''));return}if(!PEOPLE.some(p=>p.id===r.emp)&&!confirm(T('PSJHR 找不到這個工號，還是要存？','This ID is not in PSJHR. Save anyway?','')))return;ov.remove();await push(P.upsert(r),T('已儲存 ✅','Saved ✅',''))};
+  if(ov.querySelector('#fx'))ov.querySelector('#fx').onclick=async()=>{if(!confirm(T('刪除這筆？（保留在歷史，不會真的消失）','Delete? (kept in history)','')))return;ov.remove();await push(P.upsert(Object.assign({},m,{deleted:true})),T('已刪除','Deleted',''))}}
+function mapView(){const un=PEOPLE.filter(p=>!p.d),G=new Map();PEOPLE.forEach(p=>{const g=(p.grp||p.dept||'—').toUpperCase().replace(/\s+/g,' ');if(!G.has(g))G.set(g,{n:0,un:0,d:new Map()});const o=G.get(g);o.n++;if(!p.d)o.un++;o.d.set(p.d,(o.d.get(p.d)||0)+1)});const map=P.groupMap();
+  $('view').innerHTML=`<p class="note">${T(`自動判斷不了部門的有 <b>${un.length}</b> 人。在這裡指定「這個組別屬於哪個部門」，存雲端，所有裝置一起用；自動判斷錯的也可以在這裡改。`,`${un.length} people could not be classified. Assign each group to a department here (saved to cloud).`,'')}</p><div class="tw"><table><tr><th>${T('組別／部門文字（PSJHR）','Group (PSJHR)','')}</th><th>${T('人數','People','')}</th><th>${T('目前歸到','Now in','')}</th><th>${T('指定為','Set to','')}</th></tr>${[...G].sort((a,b)=>b[1].un-a[1].un||b[1].n-a[1].n).map(([g,o])=>`<tr><td><b>${E(g)}</b></td><td>${o.n}${o.un?` <span class="tag out">${o.un} ${T('未分類','unclassified','')}</span>`:''}</td><td>${[...o.d].map(([d,n])=>E(dName(d))+' '+n).join('、')}</td><td><select data-g="${E(g)}"><option value="">${T('自動','Auto','')}</option>${P.DEPTS.map(d=>`<option value="${d[0]}" ${map[g]===d[0]?'selected':''}>${E(dName(d[0]))}</option>`).join('')}<option value="none" ${map[g]==='none'?'selected':''}>${T('不屬於這九個部門','Not one of the nine','')}</option></select></td></tr>`).join('')}</table></div>`;
+  document.querySelectorAll('[data-g]').forEach(s=>s.onchange=async()=>{const g=s.dataset.g,cur=P.rows().find(r=>r.kind==='map'&&r.grp===g);await push(P.upsert(Object.assign({},cur||{},{kind:'map',grp:g,dept:s.value,deleted:!s.value})),T('對照已儲存 ✅','Mapping saved ✅',''))})}
+async function push(rows,ok){msg(T('上傳雲端中…','Uploading…',''));try{await P.save(rows);msg(ok);await refresh()}catch(e){msg(T('上傳失敗：','Upload failed: ','')+(e.message||e),true)}}
+function xlsx(aoa,fn){const ws=XLSX.utils.aoa_to_sheet(aoa);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Sheet1');XLSX.writeFile(wb,fn)}
+function render(){$('tabs').innerHTML=TABS.map(t=>`<button data-v="${t[0]}" class="${VIEW===t[0]?'on':''}">${E(LG==='zh'?t[1]:LG==='km'?t[3]:t[2])}</button>`).join('');document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{VIEW=b.dataset.v;render()});
+  document.querySelector('[data-t=title]').textContent=T('生產人員','Production staff','បុគ្គលិកផលិតកម្ម');document.querySelectorAll('.lng button').forEach(b=>b.classList.toggle('on',b.dataset.l===LG));
+  if(!ATT)return;if(VIEW==='people')peopleView();else if(VIEW==='moves')movesView();else if(VIEW==='map')mapView();else deptView()}
+/* 手機左右滑換分頁 */
+(()=>{let x0=null,y0=null;document.addEventListener('touchstart',e=>{if(e.target.closest('.ov,.tw,input,select,textarea'))return;x0=e.touches[0].clientX;y0=e.touches[0].clientY},{passive:true});
+ document.addEventListener('touchend',e=>{if(x0==null)return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;x0=null;if(Math.abs(dx)<70||Math.abs(dy)>Math.abs(dx)*.6)return;const i=TABS.findIndex(t=>t[0]===VIEW),j=Math.max(0,Math.min(TABS.length-1,i+(dx<0?1:-1)));if(j!==i){VIEW=TABS[j][0];render();scrollTo(0,0)}},{passive:true})})();
+document.querySelectorAll('.lng button').forEach(b=>b.onclick=()=>{LG=b.dataset.l;try{localStorage.setItem('vrt_lang',LG)}catch(_){}render()});
+$('day').onchange=e=>{if(/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)){DAY=e.target.value;refresh()}};
+P.on(()=>{if(ATT)refresh()});render();load();
+</script></body></html>
