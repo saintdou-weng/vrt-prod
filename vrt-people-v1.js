@@ -67,5 +67,27 @@ async function save(rows){rows=rows.map(r=>Object.assign({},r,{_smartBucket:r.ki
 const groupMap=()=>{const o={};ROWS.filter(r=>r.kind==='map'&&!r.deleted).forEach(r=>o[r.grp]=r.dept);return o};
 const moves=()=>ROWS.filter(r=>r.kind==='move'&&!r.deleted).sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.updatedAt).localeCompare(String(a.updatedAt)));
 function upsert(rec){const rows=ROWS.slice(),now=new Date().toISOString();rec=Object.assign({},rec,{updatedAt:now});if(!rec.id)rec.id=(rec.kind==='map'?'M_'+N(rec.grp).replace(/[^A-Z0-9]+/g,'_'):'MV'+Date.now().toString(36)+Math.random().toString(36).slice(2,5));const i=rows.findIndex(r=>r.id===rec.id);if(i>=0)rows[i]=Object.assign({},rows[i],rec,{history:(rows[i].history||[]).concat([{at:now,before:Object.fromEntries(Object.entries(rows[i]).filter(([k])=>!/^(history|_smartBucket)$/.test(k)))}]).slice(-20)});else rows.push(Object.assign({createdAt:now},rec));return rows}
-g.VRTPeople={version:'1.0.0',DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
+
+/* ── 對照來源（v1.1）：BEST 指紋原始打卡（ERP，工廠電腦每日自動上傳到 HRA 雲端）、生產日報人數、線別效率 ── */
+const RP_URL='https://script.google.com/macros/s/AKfycbya4jZG7YixRmumt9vKA-5Cv92jP8fi_o4toiU-8J2exQCYBhBsLOtN4kX9hoKqzp12/exec';
+let RPP=null;function rpAll(){return RPP||(RPP=fetch(RP_URL+'?action=pull&tool=rawpunch&meta=1',{redirect:'follow'}).then(r=>r.json()).then(j=>{const d=(j&&j.data&&j.data.data)||{};return (d.records||[])[0]||null}).catch(()=>null))}
+async function rawpunch(date){const D=await rpAll();const out={map:new Map(),ok:false,yymm:'',last:'',emp:new Map()};if(!D||!D.yymm)return out;out.yymm=D.yymm;out.last=D.yymm.slice(0,4)+'-'+D.yymm.slice(4,6)+'-'+String(D.lastDay||'').padStart(2,'0');
+  (D.emp||[]).forEach(e=>out.emp.set(pid(e.id),e));if(date.slice(0,7).replace('-','')!==D.yymm||date>out.last)return out;out.ok=true;const dd=date.slice(8,10);
+  (D.att||[]).forEach(a=>{if(String(a.d).padStart(2,'0')!==dd)return;out.map.set(pid(a.id),{tin:T(a.i),tout:T(a.o),present:!!T(a.i)||!!T(a.o),abs:+a.hh||0,late:+a.lt||0})});return out}
+const lineOf=p=>{const s=N([p.grp,p.dept].join(' '));const m=s.match(/LINE\s*0*(\d{1,2})\b/)||s.match(/(?:^|\s)L\s*0*(\d{1,2})\b/)||s.match(/第\s*0*(\d{1,2})\s*線/)||s.match(/(?:SEW|縫|車)[^0-9]{0,8}0*(\d{1,2})\b/);return m?'L'+(+m[1]):''};
+const PT={};
+async function prodTool(tool,month){const k=tool+month;if(PT[k])return PT[k];return PT[k]=(async()=>{const G=gas();if(!G)return [];try{const m=await fetch(G+'?action=smartManifest&tool='+tool+'&t='+Date.now(),{redirect:'follow',cache:'no-store'}).then(r=>r.json());const H=(m.data||m).hashes||{};
+  const ks=Object.keys(H).filter(x=>x.indexOf(month)>=0);const bs=await Promise.all(ks.map(x=>fetch(G+'?action=smartBucket&tool='+tool+'&bucket='+encodeURIComponent(x)+'&hash='+encodeURIComponent(H[x]),{redirect:'follow'}).then(r=>r.json()).then(j=>((j.data&&j.data.records)||[]).map(r=>r._vrtValue||r)).catch(()=>[])));return bs.flat()}catch(_){return []}})()}
+const effW=rows=>{let a=0,b=0;rows.forEach(r=>{const w=+r.workers||0,e=+r.efficiency;if(e>0&&w>0){a+=e*w;b+=w}});return b?a/b:null};
+async function production(date){const mo=date.slice(0,7);const [sw,ct]=await Promise.all([prodTool('sewing',mo),prodTool('cutting',mo)]);const ln=r=>'L'+String(r.lineNo||r.line||'').replace(/^Line\s*/i,'').replace(/^L/i,'').replace(/^0+/,'');
+  const sd=sw.filter(r=>String(r.date).slice(0,10)===date),L=new Map();sd.forEach(r=>{const k=ln(r);if(!L.has(k))L.set(k,[]);L.get(k).push(r)});
+  const line=new Map();L.forEach((a,k)=>line.set(k,{workers:Math.max(...a.map(x=>+x.workers||0)),pieces:a.reduce((s,x)=>s+(+x.pieces||0),0),eff:effW(a)}));
+  const cd=ct.filter(r=>String(r.date).slice(0,10)===date);const from=new Date(new Date(date).getTime()-29*864e5).toISOString().slice(0,10);
+  const l30=new Map();sw.forEach(r=>{const d=String(r.date).slice(0,10);if(d<from||d>date)return;const k=ln(r);if(!l30.has(k))l30.set(k,[]);l30.get(k).push(r)});const eff30=new Map();l30.forEach((a,k)=>eff30.set(k,effW(a)));
+  return {line,sewDays:sd.length,cutWorkers:cd.length?Math.max(...cd.map(x=>+x.workers||0)):null,cutDays:cd.length,eff30}}
+/* 技能矩陣（PSJHR 多能工，模組 3 完成後由雲端工具 skills 提供；還沒有就回空） */
+let SKP=null;function skills(){return SKP||(SKP=(async()=>{const G=gas();if(!G)return new Map();try{const m=await fetch(G+'?action=smartManifest&tool=skills&t='+Date.now(),{redirect:'follow',cache:'no-store'}).then(r=>r.json());const H=(m.data||m).hashes||{};const ks=Object.keys(H);
+  const bs=await Promise.all(ks.map(x=>fetch(G+'?action=smartBucket&tool=skills&bucket='+encodeURIComponent(x)+'&hash='+encodeURIComponent(H[x]),{redirect:'follow'}).then(r=>r.json()).then(j=>((j.data&&j.data.records)||[]).map(r=>r._vrtValue||r)).catch(()=>[])));const M=new Map();
+  bs.flat().filter(r=>r&&r.emp&&!r.deleted&&r.kind!=='op').forEach(r=>{const k=pid(r.emp);if(!M.has(k))M.set(k,[]);M.get(k).push(r)});return M}catch(_){return new Map()}})())}
+g.VRTPeople={version:'1.1.0',rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
 })(window);
