@@ -89,3 +89,4 @@ Paul 11/26 22:36：「生產平台持續優化各項功能，有缺的改掉，�
 - 日報／週報：production_v4「📰 生產日報」（日報、排單週報、效率週報，中／英）＋ vrt_production_weekly_report_generator_v3。
 - 員工卡效率歷史（推算）已上線 v1.7（vrt_people_v1.html）。
 - 2026-11-29 補：smv_manager（kind ie，資料＝正式 SMV 快照）、FG 成品倉（新 kind fginv）也接上共用 ✈️；vrt-telegram v4.21（中文模式第二道清英文）。胚布／布料進倉是「需求規劃快照」，沒有日週月年意義，維持原 Telegram。GAS 機器人要重建才會有 fginv（build_gas.py 會自動帶入新版 vrt-tg-summary）。
+- 2026-11-29 照片匯入 v1.8：Excel 群組圖每張都讀、EMF 圖抽出內嵌點陣圖（款式辨識表 VRT_Garment_Style_One_Style_One_Unique_Photo_Identification.xlsx：之前 118 張 → 144 張、140 款）。照片加階段標籤（圖稿／實物／樣品／改款，白底線稿自動判成圖稿）；新的實物照自動當封面，圖稿留在「以前的標準照」。待 Chrome：重新匯入該檔補上 26 張（同張不重複）。檔在工作區 /home/claude/work/style/。
