@@ -1769,8 +1769,8 @@ window.VRT_LOCAL_READY=(async function init(){
 /* PROD v3.4 HRA-style automatic reconcile; manual cloud buttons and original business logic remain unchanged. */
 window.addEventListener('load',function(){setTimeout(function(){try{if(window.VRTProdAutoSync)VRTProdAutoSync.install({key:'spareparts',lockKey:'spareparts',pull:async function(){return await (window.cloudDownload&&window.cloudDownload(true));},push:async function(){return await (window.cloudUpload&&window.cloudUpload(true));},canSync:function(){return !!((window.SET&&SET.gasUrl)||VRTPlatform.getGasUrl());},startDelay:1200});}catch(e){console.warn('[VRT Auto spareparts]',e)}},0)},{once:true});
 </script>
-<script src="vrt-tg-summary-v1.js?v=4.28.0"></script>
-<script src="vrt-telegram-v1.js?v=4.20.0"></script>
+<script src="vrt-tg-summary-v1.js?v=4.29.0"></script>
+<script src="vrt-telegram-v1.js?v=4.21.0"></script>
 <script>
 /* v4.14 每頁獨立 Telegram 摘要（日／週／月／年，中英雙語，與機器人同一份文字） */
 try{VRTTelegram.init({kind:"spareparts",tool:"spareparts",getData:async()=>{const s=VRTParts39.getState();const m=s.maintenance||{};

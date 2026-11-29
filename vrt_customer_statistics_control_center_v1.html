@@ -169,8 +169,8 @@ async function vrtRestore413(file){try{const d=await VRTIO.readJSON(file);const 
   DATA=data;DATA.savedAt=new Date().toISOString();await save();renderAll();vrtIoMsg413('已還原 '+data.details.length+' 筆 / restored')}catch(e){alert('還原失敗 / Restore failed: '+e.message)}}
 vrtIoButtons413(document.querySelector('.header'),[...document.querySelectorAll('.header .hbtn')].pop(),'hbtn');
 </script>
-<script src="vrt-tg-summary-v1.js?v=4.19.0"></script>
-<script src="vrt-telegram-v1.js?v=4.20.0"></script>
+<script src="vrt-tg-summary-v1.js?v=4.21.0"></script>
+<script src="vrt-telegram-v1.js?v=4.21.0"></script>
 <script>
 /* v4.14 每頁獨立 Telegram 摘要（日／週／月／年，中英雙語，與機器人同一份文字） */
 try{VRTTelegram.init({kind:"custstats",tool:"custstats",getData:()=>DATA})}catch(e){console.warn("VRTTelegram init",e)}

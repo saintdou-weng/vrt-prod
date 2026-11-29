@@ -51,11 +51,12 @@
      只在網頁端改字，數字一個都不動；機器人 /day /week 仍是中英。 */
   const TL_KEY='vrt_tg_text_lang',CJ='㐀-鿿';
   const rxZh=new RegExp('(['+CJ+'）)])[  ]+([A-Za-z][A-Za-z &/.\'\\-]*?(?:\\s*\\([^)]*\\))?)(?=\\s*[:：·|<\\n）)]|\\s*$)','gm');
+  const rxZh2=new RegExp('(['+CJ+'])[ \u00a0]+[A-Za-z][A-Za-z\-]*(?=[ \u00a0]+[0-9（(])','g');
   const rxEn=new RegExp('['+CJ+'、／]+[  ]+(?=[A-Za-z])','g');
   const rxPair=new RegExp('(['+CJ+']['+CJ+'／、]*)[  ]+(?=[A-Za-z])','g');
   let KMD=null;
   async function langTx(t){const m=state.tl||'bi';if(!t||m==='bi')return t;t=String(t);
-    if(m==='zh')return t.replace(rxZh,'$1');
+    if(m==='zh')return t.replace(rxZh,'$1').replace(rxZh2,'$1');
     if(m==='en')return t.replace(rxEn,'');
     if(m==='km'){try{if(!KMD&&g.VRTI18n&&g.VRTI18n.load)KMD=await g.VRTI18n.load('km')}catch(_){}const ex=KMD&&KMD.exact;
       return t.replace(rxPair,(all,zh)=>{const k=zh.length>=2&&ex?ex.get(zh):'';return k?k+' ':''})}

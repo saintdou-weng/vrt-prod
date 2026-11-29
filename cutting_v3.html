@@ -3186,8 +3186,8 @@ async function scanAllFolders(silent=false){
 /* PROD v3.4 HRA-style automatic reconcile; manual cloud buttons and original business logic remain unchanged. */
 window.addEventListener('load',function(){setTimeout(function(){try{if(window.VRTProdAutoSync)VRTProdAutoSync.install({key:'cutting',lockKey:'cutting',pull:async function(){return await (window.vcPull&&window.vcPull());},push:async function(){return await (window.vcPush&&window.vcPush());},canSync:function(){return !!VRTPlatform.getGasUrl();},startDelay:1200});}catch(e){console.warn('[VRT Auto cutting]',e)}},0)},{once:true});
 </script>
-<script src="vrt-tg-summary-v1.js?v=4.19.0"></script>
-<script src="vrt-telegram-v1.js?v=4.20.0"></script>
+<script src="vrt-tg-summary-v1.js?v=4.21.0"></script>
+<script src="vrt-telegram-v1.js?v=4.21.0"></script>
 <script>
 /* v4.14 每頁獨立 Telegram 摘要（日／週／月／年，中英雙語，與機器人同一份文字） */
 try{VRTTelegram.init({kind:"cutting",tool:"cutting",getData:()=>CUT})}catch(e){console.warn("VRTTelegram init",e)}

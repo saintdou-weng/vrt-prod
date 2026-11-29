@@ -33,6 +33,7 @@
     fabricstock:{icon:'🧶',zh:'布料庫存',    en:'Fabric stock',          anchor:'today', tool:'fabricstock'},
     ie         :{icon:'📐',zh:'IE／SMV',     en:'IE / SMV updates',      anchor:'latest',tool:'smv'},
     erplink    :{icon:'🔗',zh:'ERP 對照',    en:'ERP link',              anchor:'latest',tool:'erplink'},   // v4.15: ERP export files ↔ PROD read-only comparison
+    fginv      :{icon:'📦',zh:'成品倉',      en:'FG warehouse',          anchor:'latest',tool:'fginventory'},   // 2026-11-29: FG 收貨／出貨／庫存
   };
   const REASON_ZH={changeover:'換款（計畫）',damage:'損壞',broken:'斷針／破損',lost:'遺失',other:'其他',unknown:'未填'};
   const REASON_EN={changeover:'Change style (planned)',damage:'Damaged',broken:'Broken',lost:'Lost',other:'Other',unknown:'Not filled'};
@@ -296,10 +297,27 @@
     L.push('（唯讀對照，不改任何一邊 read-only, neither side is changed）');
     return {text:L.join('\n'),stats:{orders:ord.length,ship:shp.length,compare:{orders:co.length,ship:cs.length},cust,bom:B&&B.summary||null}};
   }
-  const BUILDERS={sewing,cutting,qc,spareparts,prodplan,monthship,orders,shipping,custstats,fabricstock,ie,erplink};
+  /* ── 📦 FG warehouse (2026-11-29): rows {receiveDate,shipmentDate,pcs,carton,customer,po,styleNo}; 收貨＝receiveDate 在期間、出貨＝shipmentDate 在期間、期末庫存＝期末前收貨且期末前未出貨 ── */
+  const fgDate=r=>r&&(r.receiveDate||r.shipmentDate)||'';
+  function fginv(rows,P,prev){
+    rows=(rows||[]).filter(r=>r&&!r.deleted);const inP2=(d,Q)=>d&&d>=Q.start&&d<=Q.end;
+    const agg=Q=>{const o={inPcs:0,inCtn:0,outPcs:0,outCtn:0,bal:0,cust:{},po:{},ship:[]};rows.forEach(r=>{const p=Number(r.pcs)||0,c=Number(r.carton)||0,rd=String(r.receiveDate||'').slice(0,10),sd=String(r.shipmentDate||'').slice(0,10);
+      if(inP2(rd,Q)){o.inPcs+=p;o.inCtn+=c;if(r.customer)o.cust[String(r.customer)]=(o.cust[String(r.customer)]||0)+p}
+      if(inP2(sd,Q)){o.outPcs+=p;o.outCtn+=c;if(r.po)o.po[String(r.po)]=(o.po[String(r.po)]||0)+p}
+      if(rd&&rd<=Q.end&&(!sd||sd>Q.end))o.bal+=p});return o};
+    const c=agg(P);if(!c.inPcs&&!c.outPcs)return {text:noData(P),empty:true};const p=prev?agg(prev):null,L=[];
+    L.push('📥 收貨 Received: <b>'+N(c.inPcs)+'</b> pcs / '+N(c.inCtn)+' ctn'+(p?esc(delta(c.inPcs,p.inPcs)):''));
+    L.push('🚢 出貨 Shipped: <b>'+N(c.outPcs)+'</b> pcs / '+N(c.outCtn)+' ctn'+(p?esc(delta(c.outPcs,p.outPcs)):''));
+    L.push('📊 期末庫存 Balance at end: <b>'+N(c.bal)+'</b> pcs');
+    if(p)L.push('上期 Previous '+esc(prev.label)+': 收 in '+N(p.inPcs)+' · 出 out '+N(p.outPcs)+' · 庫存 bal '+N(p.bal));
+    if(Object.keys(c.cust).length){L.push('');L.push('👤 收貨客戶 Received by customer:');L.push(top(c.cust,5,(k,v)=>'• '+esc(k)+' '+N(v)))}
+    if(Object.keys(c.po).length){L.push('');L.push('🚢 出貨 PO Shipped by PO:');L.push(top(c.po,6,(k,v)=>'• '+esc(k)+' '+N(v)))}
+    return {text:L.join('\n'),stats:c};
+  }
+  const BUILDERS={sewing,cutting,qc,spareparts,prodplan,monthship,orders,shipping,custstats,fabricstock,ie,erplink,fginv};
   // date accessor used by periodOptions / latestDate per kind (rows or shape)
-  function rowsOf(kind,data){switch(kind){case 'qc':return (data&&data.records||[]).concat(data&&data.kpi||[]);case 'spareparts':return (data&&data.needle||[]).concat(data&&data.part||[],data&&data.txns||[]);case 'orders':return data&&data.lines||[];case 'custstats':return data&&data.details||[];case 'fabricstock':return (data&&data.old||[]).concat(data&&data.movements||[]);case 'ie':return data&&data.updates||[];case 'erplink':return (data&&data.orders||[]).concat(data&&data.ship||[]).filter(r=>!r.is_demo);default:return data||[]}}
-  function dateFnOf(kind){switch(kind){case 'monthship':return shipDate;case 'orders':return r=>anyDate(r.cancel_date||r.ship_date);case 'shipping':return r=>anyDate(r.etd);case 'custstats':return r=>anyDate(r.etd||r.poDate);case 'fabricstock':return r=>r.useDate||r.date;case 'ie':return ieDate;case 'erplink':return erpDate;default:return null}}
+  function rowsOf(kind,data){switch(kind){case 'fginv':return data||[];case 'qc':return (data&&data.records||[]).concat(data&&data.kpi||[]);case 'spareparts':return (data&&data.needle||[]).concat(data&&data.part||[],data&&data.txns||[]);case 'orders':return data&&data.lines||[];case 'custstats':return data&&data.details||[];case 'fabricstock':return (data&&data.old||[]).concat(data&&data.movements||[]);case 'ie':return data&&data.updates||[];case 'erplink':return (data&&data.orders||[]).concat(data&&data.ship||[]).filter(r=>!r.is_demo);default:return data||[]}}
+  function dateFnOf(kind){switch(kind){case 'fginv':return fgDate;case 'monthship':return shipDate;case 'orders':return r=>anyDate(r.cancel_date||r.ship_date);case 'shipping':return r=>anyDate(r.etd);case 'custstats':return r=>anyDate(r.etd||r.poDate);case 'fabricstock':return r=>r.useDate||r.date;case 'ie':return ieDate;case 'erplink':return erpDate;default:return null}}
   function header(kind,P,meta){const K=KINDS[kind]||{icon:'',zh:kind,en:''};meta=meta||{};
     return K.icon+' <b>'+esc(K.zh)+' '+esc(K.en)+'</b> · '+esc(PERIOD_LABEL[P.period].zh+' '+PERIOD_LABEL[P.period].en)+' <b>'+esc(P.label)+'</b>'+(meta.line?'\n'+meta.line:'')}
   /* build(kind, data, period, anchor, opts) → {text (full HTML message), head, body, P, prev, empty} */

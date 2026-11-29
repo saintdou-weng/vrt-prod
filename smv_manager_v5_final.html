@@ -1649,6 +1649,9 @@ async function vrtRestore413(file){try{const d=await VRTIO.readJSON(file);const 
   await dbReplaceAll(allSnaps.concat(add));allSnaps=await dbAll();allSnaps.sort((a,b)=>String(b.reportDate||'').localeCompare(String(a.reportDate||''))||String(b.importedAt||'').localeCompare(String(a.importedAt||'')));updateHeader();if(typeof renderScenario==='function')renderScenario();vrtIoMsg413('已新增 '+add.length+' 個版本 / restored')}catch(e){alert('還原失敗 / Restore failed: '+e.message)}}
 (function(){const h=document.querySelector('.hdr');if(!h)return;const box=document.createElement('div');box.style.cssText='display:flex;gap:6px;align-items:center;margin-left:8px';h.appendChild(box);vrtIoButtons413(box,null,'btn btn-b btn-sm')})();
 </script>
+<!-- 2026-11-29 Paul：SMV 也要日／週／月／年摘要，中英可切（跟 IE 頁同一套 ✈️ Telegram，資料＝正式 SMV 快照） -->
+<script src="vrt-tg-summary-v1.js?v=4.21.0"></script><script src="vrt-telegram-v1.js?v=4.21.0"></script>
+<script>try{VRTTelegram.init({kind:"ie",tool:"smv",getData:()=>{const ups=[],st={};(allSnaps||[]).forEach(sn=>(sn.items||[]).forEach(i=>{if(!i||!i.style)return;const d=String(sn.reportDate||'').slice(0,10);ups.push({style:i.style,customer:i.cust||'',testDate:d,effectiveDate:d,approval:'approved',previousSmv:i.origSMV,currentSmv:i.curSMV});st[String(i.style).toUpperCase()]={style:i.style,approval:'approved'}}));return {updates:ups,styles:Object.values(st)}}})}catch(e){console.warn("VRTTelegram init",e)}</script>
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
 <script src="vrt-smart-import-v1.js?v=4.45.1"></script>
 <script>/* v4.19 智慧匯入：本頁收哪些檔、交給哪個匯入器 */try{VRTSmartImport.init({module:'smv',inputs:{'msg eml':'#inp-msg','xlsx xls csv':'#inp-xlsx'}})}catch(e){console.warn('VRTSmartImport init',e)}</script>
