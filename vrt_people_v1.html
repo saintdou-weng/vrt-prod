@@ -39,13 +39,14 @@ table{border-collapse:collapse;width:100%;font-size:12.5px}th,td{border-bottom:1
 <input type="date" id="day"><select id="per"><option value="d">日</option><option value="w">週</option><option value="m">月</option><option value="y">年</option></select><span class="lng"><button data-l="zh">中</button><button data-l="en">EN</button><button data-l="km">ខ្មែរ</button></span></header>
 <main><div class="tabs" id="tabs"></div><div id="msg"></div><div id="view"></div></main>
 <script src="vendor/xlsx.full.min.js"></script>
+<script src="vrt-skill-v1.js?v=1.0.0"></script>
 <script>
 const P=VRTPeople,$=id=>document.getElementById(id),E=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let LG=(()=>{try{return localStorage.getItem('vrt_lang')||'zh'}catch(_){return 'zh'}})();if(!/^(zh|en|km)$/.test(LG))LG='zh';
 const T=(z,e,k)=>LG==='zh'?z:LG==='km'?(k||e):e;const L3=a=>LG==='zh'?a[2]:LG==='km'?a[4]:a[3];
 const today=()=>new Date(Date.now()+7*3600e3).toISOString().slice(0,10);
 let PER='d',FROM='',VIEW='dept',DAY='',SEL='',PICK=null,ATT=null,PEOPLE=[],LIST=[],PROD=null,SK=new Map();
-const TABS=[['dept','🏭 部門','🏭 Departments','🏭 ផ្នែក'],['people','👤 人員名單','👤 People','👤 បុគ្គលិក'],['cmp','📊 出勤對照','📊 Attendance check','📊 ផ្ទៀងផ្ទាត់វត្តមាន'],['moves','🔁 停工／支援紀錄','🔁 Shutdown / support','🔁 ផ្អាក / ជួយ'],['map','🧩 未分類對照','🧩 Group mapping','🧩 ផ្គូផ្គងក្រុម']];
+const TABS=[['dept','🏭 部門','🏭 Departments','🏭 ផ្នែក'],['people','👤 人員名單','👤 People','👤 បុគ្គលិក'],['cmp','📊 出勤對照','📊 Attendance check','📊 ផ្ទៀងផ្ទាត់វត្តមាន'],['moves','🔁 停工／支援紀錄','🔁 Shutdown / support','🔁 ផ្អាក / ជួយ'],['skill','🧠 多能工','🧠 Multi-skill','🧠 ជំនាញច្រើន'],['map','🧩 未分類對照','🧩 Group mapping','🧩 ផ្គូផ្គងក្រុម']];
 function msg(t,bad){$('msg').innerHTML=t?`<div class="note" style="color:${bad?'var(--crit)':'var(--ok)'};font-weight:700">${t}</div>`:''}
 const dName=k=>{const d=P.DEPTS.find(x=>x[0]===k);return d?d[1]+' '+L3(d):'❔ '+T('未分類','Unclassified','មិនទាន់ចាត់ថ្នាក់')};
 const rName=k=>{const r=P.ROLE.find(x=>x[0]===k);return r?(LG==='zh'?r[1]:LG==='km'?r[3]:r[2]):T('組員','Member','សមាជិក')};
@@ -175,6 +176,26 @@ function movesView(){const a=P.moves();$('view').innerHTML=`<div style="display:
       if(rs.some(x=>x.kind==='move'&&!x.deleted&&x.emp===rec.emp&&x.date===rec.date&&x.type===rec.type&&String(x.toGrp||'')===String(rec.toGrp||''))){dup++;return}const p=PEOPLE.find(x=>x.id===emp);if(p)rec.dept=p.d;
       rs.push(Object.assign({id:'MV'+Date.now().toString(36)+n,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()},rec));n++});
     if(!n){msg(T('沒有可匯入的列（重複 ','Nothing to import (duplicates ','')+dup+'）',true);return}await push(rs,T(`匯入 ${n} 筆，略過重複 ${dup} 筆 ✅`,`Imported ${n}, skipped ${dup} duplicates ✅`,''))}catch(x){msg(x.message||String(x),true)}}}
+/* 🧠 多能工（11/30）：匯入車縫多能工表 → 雲端 skills；各組每台機熟練（◕ 以上）人數，不到 2 人標紅 */
+function skillView(){const all=[...SK.values()].flat().filter(r=>!r.deleted&&+r.level>0);const by=new Map();all.forEach(r=>{const k=P.pid(r.emp);if(!by.has(k))by.set(k,[]);by.get(k).push(r)});
+  const ops=[...new Map(all.map(r=>[r.code||r.op,r.op||r.code])).entries()].sort((a,b)=>a[0].localeCompare(b[0]));
+  const lineOf=a=>(a[0]&&a[0].line)||'?';const lines=[...new Set([...by.values()].map(lineOf))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  const multi=a=>a.filter(x=>+x.level>=4).length>=3;const nMulti=[...by.values()].filter(multi).length;
+  let h=`<div class="card" style="margin-bottom:10px"><b>🧠 ${T('車縫多能工表','Sewing multi-skill matrix','')}</b><p class="note">${T('組長在 Excel 每人每台機選熟悉度（⊕ 學習中、◔ 會做慢、◑ 會做、◕ 熟練、● 師傅），匯入後員工卡和 AI 排工位都用這裡。◕ 熟練以上 3 台＝多能工。','Leaders rate each person per machine in Excel; ◕ or above on 3 machines = multi-skilled.','')}</p>
+   <div style="display:flex;gap:6px;flex-wrap:wrap"><label class="btn p">📥 ${T('匯入多能工表','Import matrix','')}<input type="file" id="skim" accept=".xlsx,.xls" hidden></label><button class="btn" id="skex">📤 ${T('匯出目前資料','Export current','')}</button></div>
+   <p class="note" style="margin-top:6px">${T('已評定','Rated','')} <b>${by.size}</b> ${T('人','people','')} · ${T('多能工','Multi-skilled','')} <b>${nMulti}</b> ${T('人','','')} · ${T('技能紀錄','records','')} ${all.length}</p></div>`;
+  if(!all.length){h+=`<div class="card"><p class="note">${T('還沒有匯入。用「匯入多能工表」選組長填好的 Excel。','Nothing imported yet.','')}</p></div>`;$('view').innerHTML=h;bindSk();return}
+  h+=`<div class="card tw" style="overflow:auto"><b>${T('各組每台機「熟練 ◕ 以上」人數','Per line: people at ◕ or above per machine','')}</b><table><tr><th>${T('組','Line','')}</th><th>${T('已評','Rated','')}</th><th>${T('多能工','Multi','')}</th>${ops.map(o=>`<th title="${E(o[1])}">${E(o[0])}<div style="font-weight:400;font-size:10px">${E(o[1])}</div></th>`).join('')}</tr>`+
+   lines.map(l=>{const ps=[...by.values()].filter(a=>lineOf(a)===l);return `<tr><td><b>${E(l)}</b></td><td>${ps.length}</td><td>${ps.filter(multi).length}</td>${ops.map(o=>{const n=ps.filter(a=>a.some(x=>(x.code||x.op)===o[0]&&+x.level>=4)).length;return `<td style="text-align:center;${n<2?'background:#fee2e2;color:#991b1b':''}">${n}</td>`}).join('')}</tr>`}).join('')+`</table><p class="note">${T('紅色＝熟練不到 2 人，請假或離職就會卡住，要優先培訓。','Red = fewer than 2 skilled people.','')}</p></div>`;
+  $('view').innerHTML=h;bindSk()}
+function bindSk(){const im=$('skim');if(im)im.onchange=async e=>{const f=e.target.files[0];if(!f)return;try{msg(T('讀取中…','Reading…',''));const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});const p=VRTSkill.parse(wb);
+    if(!p.people.length){msg(T('檔案裡沒有工號','No employee IDs found',''),true);return}
+    if(!confirm(T(`讀到 ${p.people.length} 人、${p.machines.length} 台機、已評 ${p.filled} 格。要上傳嗎？`,`${p.people.length} people, ${p.machines.length} machines, ${p.filled} ratings. Upload?`,'')))return;
+    const r=await VRTSkill.save(p,SK);const m=new Map();r.rows.filter(x=>!x.deleted).forEach(x=>{const k=P.pid(x.emp);if(!m.has(k))m.set(k,[]);m.get(k).push(x)});SK=m;
+    msg(T(`匯入完成：${p.filled} 筆技能（${p.people.length} 人）${r.del?'，空白改成不會 '+r.del+' 筆':''} ✅`,`Imported ${p.filled} ratings ✅`,''));skillView()}catch(x){msg(x.message||String(x),true)}};
+  const ex=$('skex');if(ex)ex.onclick=()=>{const all=[...SK.values()].flat().filter(r=>!r.deleted);const ops=[...new Map(all.map(r=>[r.code||r.op,r.op||r.code])).entries()];const emps=[...new Map(all.map(r=>[P.pid(r.emp),r])).values()];
+    const lvl=n=>['','1 ⊕ 學習中','2 ◔ 會做・慢','3 ◑ 會做','4 ◕ 熟練','5 ● 師傅'][+n]||'';
+    xlsx([['線別','工號','姓名','主要機台'].concat(ops.map(o=>o[0]+' '+o[1])).concat(['可支援線別','評定人','評定日'])].concat(emps.map(e=>{const a=SK.get(P.pid(e.emp))||[];return [e.line,e.emp,e.name,e.main].concat(ops.map(o=>lvl((a.find(x=>(x.code||x.op)===o[0])||{}).level))).concat([e.support,e.rater,e.ratedAt])})),'VRT_多能工_目前.xlsx')}}
 function moveForm(m){m=Object.assign({kind:'move',type:'support'},m||{});document.querySelector('.ov')?.remove();const ov=document.createElement('div');ov.className='ov';
   const grps=[...new Set(PEOPLE.map(p=>p.grp).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
   ov.innerHTML=`<div><b style="font-size:16px">${m.id?'✏️':'＋'} ${T('停工／支援紀錄','Move record','')}</b><div class="form" style="margin-top:10px">
@@ -205,7 +226,7 @@ async function push(rows,ok){msg(T('上傳雲端中…','Uploading…',''));try{
 function xlsx(aoa,fn){const ws=XLSX.utils.aoa_to_sheet(aoa);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Sheet1');XLSX.writeFile(wb,fn)}
 function render(){$('tabs').innerHTML=TABS.map(t=>`<button data-v="${t[0]}" class="${VIEW===t[0]?'on':''}">${E(LG==='zh'?t[1]:LG==='km'?t[3]:t[2])}</button>`).join('');document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{VIEW=b.dataset.v;render()});
   document.querySelector('[data-t=title]').textContent=T('生產人員','Production staff','បុគ្គលិកផលិតកម្ម');document.querySelectorAll('.lng button').forEach(b=>b.classList.toggle('on',b.dataset.l===LG));
-  if(!ATT)return;if(VIEW==='people')peopleView();else if(VIEW==='moves')movesView();else if(VIEW==='map')mapView();else if(VIEW==='cmp')cmpView();else deptView()}
+  if(!ATT)return;if(VIEW==='people')peopleView();else if(VIEW==='moves')movesView();else if(VIEW==='map')mapView();else if(VIEW==='skill')skillView();else if(VIEW==='cmp')cmpView();else deptView()}
 /* 手機左右滑換分頁 */
 (()=>{let x0=null,y0=null;document.addEventListener('touchstart',e=>{if(e.target.closest('.ov,.tw,input,select,textarea'))return;x0=e.touches[0].clientX;y0=e.touches[0].clientY},{passive:true});
  document.addEventListener('touchend',e=>{if(x0==null)return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;x0=null;if(Math.abs(dx)<70||Math.abs(dy)>Math.abs(dx)*.6)return;const i=TABS.findIndex(t=>t[0]===VIEW),j=Math.max(0,Math.min(TABS.length-1,i+(dx<0?1:-1)));if(j!==i){VIEW=TABS[j][0];render();scrollTo(0,0)}},{passive:true})})();
