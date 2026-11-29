@@ -21,6 +21,17 @@ async function unzip(buf){const dv=new DataView(buf);let eo=-1;for(let i=buf.byt
   for(let k=0;k<n;k++){if(dv.getUint32(p,true)!==0x02014b50)break;const m=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),el=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);F[td.decode(new Uint8Array(buf,p+46,nl))]={m,cs,lo};p+=46+nl+el+cl}
   const get=async name=>{const f=F[name];if(!f)return null;const a=dv.getUint16(f.lo+26,true),b=dv.getUint16(f.lo+28,true);const d=new Uint8Array(buf,f.lo+30+a+b,f.cs);if(f.m===0)return d.slice();const out=await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();return new Uint8Array(out)};
   return {names:Object.keys(F),get,text:async n=>{const u=await get(n);return u?td.decode(u):''}}}
+/* v1.8：Excel 裡的 EMF 圖（瀏覽器打不開）多半包著一張點陣圖（EMR_STRETCHDIBITS／STRETCHBLT），拿出來轉成 BMP／JPEG／PNG */
+function emfBitmap(u8){try{const dv=new DataView(u8.buffer,u8.byteOffset,u8.byteLength);let i=0,best=null;
+  while(i+8<=u8.length){const t=dv.getUint32(i,true),sz=dv.getUint32(i+4,true);if(sz<8||i+sz>u8.length)break;
+    let off=-1;if(t===81)off=48;else if(t===77)off=84;else if(t===80)off=48;/* STRETCHDIBITS / STRETCHBLT / SETDIBITSTODEVICE：offBmi 的位置 */
+    if(off>0&&i+off+16<=i+sz){const oB=dv.getUint32(i+off,true),cB=dv.getUint32(i+off+4,true),oX=dv.getUint32(i+off+8,true),cX=dv.getUint32(i+off+12,true);
+      if(cB>=40&&cX>0&&i+oB+cB<=u8.length&&i+oX+cX<=u8.length&&(!best||cX>best.cX))best={oB:i+oB,cB,oX:i+oX,cX}}
+    i+=sz}
+  if(!best)return null;const comp=dv.getUint32(best.oB+16,true),bits=u8.subarray(best.oX,best.oX+best.cX);
+  if(comp===4)return {bytes:bits.slice(),mime:'image/jpeg'};if(comp===5)return {bytes:bits.slice(),mime:'image/png'};
+  const total=14+best.cB+best.cX,out=new Uint8Array(total),o=new DataView(out.buffer);out[0]=66;out[1]=77;o.setUint32(2,total,true);o.setUint32(10,14+best.cB,true);
+  out.set(u8.subarray(best.oB,best.oB+best.cB),14);out.set(bits,14+best.cB);return {bytes:out,mime:'image/bmp'}}catch(e){return null}}
 const xml=s=>new DOMParser().parseFromString(s||'<x/>','application/xml');
 const byLocal=(node,name)=>[...node.getElementsByTagNameNS('*',name)];
 const resolve=(base,t)=>{if(t.startsWith('/'))return t.slice(1);const p=base.split('/');p.pop();t.split('/').forEach(s=>{if(s==='..')p.pop();else if(s!=='.')p.push(s)});return p.join('/')};
@@ -52,10 +63,10 @@ async function readXlsx(file,log){const z=await unzip(await file.arrayBuffer());
     const cellsOf=(r,skipCol)=>(rows.get(r)||[]).filter(x=>x[0]!==skipCol).sort((x,y)=>x[0]-y[0]);
     let imgs=[];const srel=await relsOf(z,path);
     for(const id of Object.keys(srel)){if(!/drawing$/.test(srel[id].type))continue;const dpath=srel[id].t,ddoc=xml(await z.text(dpath)),drel=await relsOf(z,dpath);
-      [...byLocal(ddoc,'twoCellAnchor'),...byLocal(ddoc,'oneCellAnchor')].forEach(a=>{const fr=byLocal(a,'from')[0],to=byLocal(a,'to')[0];const blip=byLocal(a,'blip')[0];if(!fr||!blip)return;const rid=rAttr(blip);const m=drel[rid];if(!m)return;
+      [...byLocal(ddoc,'twoCellAnchor'),...byLocal(ddoc,'oneCellAnchor')].forEach(a=>{const fr=byLocal(a,'from')[0],to=byLocal(a,'to')[0];/* v1.8（11/29 款式照片表 151 款只讀到 118）：群組裡有好幾張照片時每張都要 */const blips=byLocal(a,'blip');if(!fr||!blips.length)return;blips.forEach(blip=>{const rid=rAttr(blip);const m=drel[rid];if(!m)return;
         const num=(el,n)=>{const x=el&&byLocal(el,n)[0];return x?+x.textContent:null};const r0=num(fr,'row'),c0=num(fr,'col');const y0=yOf(r0,num(fr,'rowOff'));
         let y1=y0;if(to)y1=yOf(num(to,'row'),num(to,'rowOff'));else{const ext=byLocal(a,'ext')[0];y1=y0+(ext?+ext.getAttribute('cy')||0:0)}
-        const r=y1>y0?rowAt((y0+y1)/2):r0;imgs.push({media:m.t,row:r,row2:r,col:c0})})}
+        const r=y1>y0?rowAt((y0+y1)/2):r0;imgs.push({media:m.t,row:r,row2:r,col:c0})})})}
     inCell.forEach(x=>imgs.push({media:x.media,row:x.row,row2:x.row,col:x.col}));
     let firstImg=imgs.length?Math.min(...imgs.map(x=>x.row)):0;let head=null,headRow=-1;
     /* v1.5 表頭：前 25 列裡最像表頭的一列（照片欄＋2 格以上像欄名）；表頭上面的圖（公司 logo）不算 */
@@ -63,7 +74,7 @@ async function readXlsx(file,log){const z=await unzip(await file.arrayBuffer());
       if(best>=0&&bs>=3){headRow=best;imgs=imgs.filter(x=>x.row>best);firstImg=headRow+1}}
     if(headRow<0&&imgs.length<2&&!inCell.length)continue;/* 只有一張圖又找不到照片欄＝公司 logo，這張表不是照片表 */
     for(let r=firstImg-1;r>=0&&r>=firstImg-15;r--){if(headRow>=0&&r!==headRow)continue;const c=cellsOf(r,-1);if(c.length>=2&&c.filter(x=>HEADRE.test(x[1])).length>=1){head=new Map(c.map(x=>[x[0],x[1]]));/* v1.4 兩列表頭（英文一列、中文一列）合在一起 */const p=r>0?cellsOf(r-1,-1):[];if(p.length>=2&&p.filter(x=>HEADRE.test(x[1])).length>=1&&p.every(x=>String(x[1]).length<=40)&&p.filter(x=>head.has(x[0])).length>=p.length*.6)p.forEach(x=>head.set(x[0],x[1]+(head.has(x[0])?'\n'+head.get(x[0]):'')));break}}
-    for(const im of imgs.sort((a,b)=>a.row-b.row)){const bytes=await z.get(im.media);if(!bytes)continue;const mime=mimeOf(im.media);if(!mime){log('略過（不支援的圖檔格式）'+im.media);continue}
+    for(const im of imgs.sort((a,b)=>a.row-b.row)){let bytes=await z.get(im.media);if(!bytes)continue;let mime=mimeOf(im.media);if(!mime&&/\.emf$/i.test(im.media)){const e=emfBitmap(bytes);if(e){bytes=e.bytes;mime=e.mime}}if(!mime){log('略過（不支援的圖檔格式）'+im.media);continue}
       /* v1.7（11/29 機台表第 1 列少了編號）：照片蓋到旁邊的編號欄時，只略過表頭寫「照片」的那一欄，不再略過照片左上角所在的欄 */
       const pcol=head?([...head.entries()].find(e=>PHOTO_COL.test(e[1]))||[im.col])[0]:im.col;
       const texts=textRows(im.row,im.row2,pcol);const cells=cellsOf(im.row,pcol).map(x=>({col:x[0],text:x[1],head:head?head.get(x[0])||'':''}));
@@ -212,5 +223,5 @@ function open(opt){opt=opt||{};const P=g.VRTPhotos;if(!P)return;const DOMS=P.DOM
       rows.forEach(r=>{const k=r.match?r.match.key:r.newName;if(r.render&&k&&P.summary&&P.summary(dom,k).ref>0){r.on=false;r.hadRef=true}});
       {const seen=new Map();rows.forEach(r=>{const k=r.match?r.match.key:r.newName;if(!k)return;if(seen.has(k)){r.dupRow=seen.get(k)}else seen.set(k,r.src)});}log('✅ 共 '+rows.length+' 列，自動對到 '+rows.filter(r=>r.match).length+' 列，請核對後按匯入');paint()}
   paint();loadItems().then(()=>{if(opt.files&&opt.files.length)handle(opt.files)})}
-g.VRTPhotoImport={version:'1.7.0',codeOfName,open,readXlsx,readPdf,gridCut,parseRow,score};
+g.VRTPhotoImport={version:'1.8.0',codeOfName,open,readXlsx,readPdf,gridCut,parseRow,score};
 })(window);
