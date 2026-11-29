@@ -8,8 +8,8 @@
 <script src="vrt-platform-v40.js?v=4.60.0"></script>
 <script>/* 先套主題，免得閃一下 */(function(){var t='';try{t=localStorage.getItem('vrt_theme')||''}catch(e){}if(!t)t=(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';document.documentElement.setAttribute('data-theme',t)})();</script>
 <script src="vrt-theme-v1.js?v=4.59.0"></script>
-<script src="vrt-item-photos-v1.js?v=4.53.0"></script>
-<script src="vrt-photo-import-v1.js?v=4.45.1"></script>
+<script src="vrt-item-photos-v1.js?v=4.61.0"></script>
+<script src="vrt-photo-import-v1.js?v=4.61.0"></script>
 <script src="vrt-ui-fx-v1.js?v=4.46.0"></script>
 <script src="vrt-sample-v1.js?v=1.0.0"></script>
 <style>
@@ -41,6 +41,7 @@ a{color:var(--acc)}
 .seg{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
 .seg button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font:inherit;font-size:12px;cursor:pointer}
 .seg button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.accmj{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin:8px 0}.accm{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:8px;box-shadow:0 1px 2px rgba(0,0,0,.12),0 6px 12px rgba(0,0,0,.08)}.accm-h{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;border:0;background:none;color:var(--ink);font:inherit;cursor:pointer;text-align:left;padding:2px 2px 6px}.accm-h span{font-size:11.5px;opacity:.75}.accm-s{display:flex;flex-wrap:wrap;gap:4px}.accm-s button{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;padding:3px 7px;font:inherit;font-size:11px;cursor:pointer}.accm-s button small{opacity:.6}.accm .on,.accm-s button.on{outline:2px solid var(--acc,#6366f1)}
 .qchips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.qchips button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:6px 10px;font:inherit;font-size:12px;cursor:pointer;text-align:left;line-height:1.3;box-shadow:0 1px 2px rgba(0,0,0,.12),0 6px 12px -8px rgba(0,0,0,.35)}.qchips button b{display:block;font-size:13px}.qchips button.on{background:var(--acc);border-color:var(--acc);color:#fff}@media(max-width:560px){.qchips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.qchips button{flex:none}}
 .seg input{flex:1;min-width:160px;max-width:280px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:7px 10px;font:inherit;font-size:13px}
 .seg select{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 8px;font:inherit;font-size:12px}
@@ -680,6 +681,11 @@ function erpTrim(accPairs){return once('erptrim',async()=>{const c=await HC.get(
 let ERPT,SMK=null;
 /* v4.53（Paul 11/27）輔料：哪些款在用（BOM 的用料文字裡有寫到這個料號就算） */
 function bomTexts(){return once('bomtxt',async()=>{const {rows}=await loadTool('bom').catch(()=>({rows:[]}));return rows.filter(r=>r&&r.styleNo&&Array.isArray(r.items)).map(r=>({style:String(r.styleNo).trim(),name:r.styleName||'',cust:r.customerCode||'',items:r.items.filter(Boolean).map(x=>({x,t:normK(Object.values(x).filter(v=>typeof v==='string'||typeof v==='number').join(' '))}))}))})}
+/* v4.61（Paul 11/29）輔料分類要精簡：同一類（線、鈕扣、拉鍊、標籤…）先歸一個大類，大類裡再看原本的小分類 */
+const ACC_MAJOR=[['🧵 線 Thread',/thread|yarn|線|ខ្សែ/i],['🤐 拉鍊 Zipper',/zip|puller|slider|拉鍊|拉頭/i],['🔘 鈕扣／扣件 Buttons & fasteners',/button|dome|snap|rivet|eyelet|grommet|hook|buckle|toggle|stopper|velcro|metal|hardware|鈕|扣|鉚|雞眼|魔鬼/i],
+  ['🏷️ 標籤 Labels & tags',/label|tag|sticker|barcode|patch|logo|print|heat ?transfer|標|吊牌|貼紙/i],['🎀 織帶／鬆緊／羅紋 Tape, elastic & rib',/elastic|tape|webbing|ribbon|cord|drawstring|draw cord|lace|binding|piping|cuff|rib|bias|織帶|鬆緊|繩|羅紋|滾邊/i],
+  ['🧽 襯／棉 Interlining & padding',/interlin|fusing|lining|padding|wadding|foam|batting|襯|棉|裡布/i],['📦 包裝 Packing',/poly ?bag|carton|box|hanger|tissue|clip|pin|silica|desiccant|tape gun|包裝|紙箱|衣架|膠袋/i]];
+function accMajor(cat,desc,code){const c=String(cat||''),d=String(desc||'');for(const [m,re] of ACC_MAJOR)if(re.test(c))return m;if(/^DLB/i.test(String(code||'')))return ACC_MAJOR[3][0];for(const [m,re] of ACC_MAJOR)if(re.test(d))return m;return '🧩 其他 Others'}
 function accGroups(){return once('acc',async()=>{const BT=await bomTexts().catch(()=>[]);const {rows}=await loadTool('fabricstock',keepMonths(12));
   styleMaster().then(l=>{SMK=new Set(l.map(g=>String(g.key)))}).catch(()=>{});
   {const pairs=[...new Map(rows.filter(r=>r&&r.stockType==='accessory'&&r.itemCode&&!r.deleted).map(r=>[String(r.itemCode).toUpperCase(),[r.itemCode,r.description||'']])).values()];try{ERPT=await erpTrim(pairs)}catch(_){ERPT=null}}const acc=rows.filter(r=>r&&r.stockType==='accessory'&&r.itemCode&&!r.deleted);const last=acc.map(r=>r.snapshotDate).filter(Boolean).sort().pop()||'';
@@ -688,7 +694,7 @@ function accGroups(){return once('acc',async()=>{const BT=await bomTexts().catch
     const trend=[...groupBy(hist,r=>r.snapshotDate)].sort((x,y)=>x[0].localeCompare(y[0])).map(([d,b])=>({label:d.slice(5),v:sum(b,r=>r.balance)}));
     const NK=normK(a[0].itemCode);const used=NK.length>=6?BT.map(b=>{const it=b.items.filter(i=>i.t.indexOf(NK)>=0);return it.length?{b,it}:null}).filter(Boolean):[];
     const ex=ERPT&&ERPT.codes[String(a[0].itemCode).toUpperCase()]||null,lp=ex&&ex.p&&ex.p.last;
-    return {key:k,kind:'輔料',title:a[0].itemCode,alt:desc,bal,cat:cat||'未分類',nUsed:(ex?ex.st.length:0)||used.length,sub:E([desc,cat].filter(Boolean).join(' · ')),search:[desc,cat,...a.map(r=>(r.colorName||'')+' '+(r.size||'')),...used.map(u=>u.b.style)].join(' '),
+    const major=accMajor(cat,desc,a[0].itemCode);return {key:k,kind:'輔料',title:a[0].itemCode,alt:desc,bal,cat:cat||'未分類',major,nUsed:(ex?ex.st.length:0)||used.length,sub:E([desc,cat].filter(Boolean).join(' · ')),search:[major,desc,cat,...a.map(r=>(r.colorName||'')+' '+(r.size||'')),...used.map(u=>u.b.style)].join(' '),
      kpis:[[F(bal),'結存 '+unit+(last?'（'+last.slice(5)+'）':''),bal>0?'ok':'crit'],[String(a.length),'個顏色／尺寸'],[E(cat||'—'),'分類']].concat(ex?[[String(ex.st.length),'款在用（近 2 年）'],[lp?F(lp.p,4)+' '+E(lp.cur):'—','最近採購單價']]:[]),
      detail:()=>`<h4>目前結存（${E(last)}）</h4>${table([['顏色',r=>E([r.colorCode,r.colorName].filter(Boolean).join(' '))],['尺寸',r=>E(r.size)],['期初',r=>F(r.opening,1),1],['結存',r=>`<b>${F(r.balance,1)}</b>`,1],['單位',r=>E(r.unit)]],a.slice().sort((x,y)=>(+y.balance||0)-(+x.balance||0)))}
       ${trend.length>1?`<h4>每次盤點的結存</h4>${CH.bars(trend)}`:''}
@@ -866,8 +872,10 @@ const SPECS={
   {label:'🧶 每個料號（庫存＋近 3 個月進出）',photo:'fabric',photoTip:'放這個布的正確顏色／布面照；當月收到色差或不同的，放在下面的每月異常。',sorts:[['庫存多→少',(a,b)=>b.bal-a.bal],['發出多→少',(a,b)=>b.iss-a.iss],['進倉多→少',(a,b)=>b.rec-a.rec],['料號',(a,b)=>a.title.localeCompare(b.title,'en',{numeric:true})]],
    build:async()=>({groups:await fabricGroups(),top:'<p class="note">每個料號：目前庫存（最近一次盤點）＋近 3 個月進出。點進去可放正確布面照與每月色差／異常照。</p>'})},
   {label:'🧷 輔料（每個料號）',photo:'accessory',photoTip:'放這個輔料（鈕扣、拉鍊、吊牌、織帶…）正確的樣子；當月收到不同顏色或規格的放每月異常。',sorts:[['結存多→少',(a,b)=>b.bal-a.bal],['分類',(a,b)=>String(a.cat).localeCompare(String(b.cat))||b.bal-a.bal],['有照片的先',(a,b)=>((window.VRTPhotos&&VRTPhotos.summary('accessory',b.key).total)||0)-((window.VRTPhotos&&VRTPhotos.summary('accessory',a.key).total)||0)||b.bal-a.bal],['用在最多款',(a,b)=>b.nUsed-a.nUsed||b.bal-a.bal],['料號',(a,b)=>a.title.localeCompare(b.title,'en',{numeric:true})]],
-   build:async()=>{const l=await accGroups();const C=[...groupBy(l,g=>g.cat)].map(([c,a])=>({c,n:a.length,ph:a.filter(g=>window.VRTPhotos&&VRTPhotos.summary('accessory',g.key).total).length})).sort((x,y)=>y.n-x.n);
-    return {groups:l,top:`<p class="note">最近一次副料盤點的每個料號。<b>先點下面的分類</b>（再點一次取消），就只看那一類有哪些料號、各多少、有沒有照片；點卡片看顏色／尺寸結存、哪些款在用、照片。</p><div class="qchips">${C.map(x=>`<button data-q="${E(x.c)}"><b>${E(x.c)}</b>${x.n} 個料號・📷 ${x.ph}</button>`).join('')}</div>`}}}
+   build:async()=>{const l=await accGroups();const ph=g=>window.VRTPhotos&&VRTPhotos.summary('accessory',g.key).total?1:0;
+    const M=[...groupBy(l,g=>g.major)].map(([m,a])=>({m,n:a.length,ph:a.filter(ph).length,subs:[...groupBy(a,g=>g.cat)].map(([c,b])=>({c,n:b.length})).sort((x,y)=>y.n-x.n)})).sort((x,y)=>y.n-x.n);
+    return {groups:l,top:`<p class="note">最近一次副料盤點的每個料號。先點<b>大類</b>，或大類裡的<b>小分類</b>（再點一次取消），就只看那一類有哪些料號、各多少、有沒有照片；點卡片看顏色／尺寸結存、哪些款在用、照片。</p>
+     <div class="accmj">${M.map(x=>`<div class="accm"><button data-q="${E(x.m)}" class="accm-h"><b>${E(x.m)}</b><span>${x.n} 個料號・📷 ${x.ph}/${x.n}</span></button><div class="accm-s">${x.subs.map(y=>`<button data-q="${E(y.c)}">${E(y.c)} <small>${y.n}</small></button>`).join('')}</div></div>`).join('')}</div>`}}}
  ]},
  parts:{segments:[
   {label:'🔧 零件（依類別）',sorts:[['低於安全量',(a,b)=>b.low-a.low],['品項數',(a,b)=>b.n-a.n]],

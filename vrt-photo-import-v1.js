@@ -64,7 +64,9 @@ async function readXlsx(file,log){const z=await unzip(await file.arrayBuffer());
     if(headRow<0&&imgs.length<2&&!inCell.length)continue;/* 只有一張圖又找不到照片欄＝公司 logo，這張表不是照片表 */
     for(let r=firstImg-1;r>=0&&r>=firstImg-15;r--){if(headRow>=0&&r!==headRow)continue;const c=cellsOf(r,-1);if(c.length>=2&&c.filter(x=>HEADRE.test(x[1])).length>=1){head=new Map(c.map(x=>[x[0],x[1]]));/* v1.4 兩列表頭（英文一列、中文一列）合在一起 */const p=r>0?cellsOf(r-1,-1):[];if(p.length>=2&&p.filter(x=>HEADRE.test(x[1])).length>=1&&p.every(x=>String(x[1]).length<=40)&&p.filter(x=>head.has(x[0])).length>=p.length*.6)p.forEach(x=>head.set(x[0],x[1]+(head.has(x[0])?'\n'+head.get(x[0]):'')));break}}
     for(const im of imgs.sort((a,b)=>a.row-b.row)){const bytes=await z.get(im.media);if(!bytes)continue;const mime=mimeOf(im.media);if(!mime){log('略過（不支援的圖檔格式）'+im.media);continue}
-      const texts=textRows(im.row,im.row2,im.col);const cells=cellsOf(im.row,im.col).map(x=>({col:x[0],text:x[1],head:head?head.get(x[0])||'':''}));
+      /* v1.7（11/29 機台表第 1 列少了編號）：照片蓋到旁邊的編號欄時，只略過表頭寫「照片」的那一欄，不再略過照片左上角所在的欄 */
+      const pcol=head?([...head.entries()].find(e=>PHOTO_COL.test(e[1]))||[im.col])[0]:im.col;
+      const texts=textRows(im.row,im.row2,pcol);const cells=cellsOf(im.row,pcol).map(x=>({col:x[0],text:x[1],head:head?head.get(x[0])||'':''}));
       out.push({blob:new Blob([bytes],{type:mime}),texts,cells,head:head?[...head.values()].join(' | '):'',src:file.name+' · '+sh.getAttribute('name')+' 第 '+(im.row+1)+' 列'})}}
   if(!out.length)log(file.name+'：沒有找到圖片（請確認照片是貼在 Excel 裡，不是連結）');return out}
 
@@ -83,7 +85,7 @@ function gridCut(canvas){const W=canvas.width,H=canvas.height,ctx=canvas.getCont
   const mean=(x0,x1,ya,yb)=>{let s2=0,t=0;for(let y=ya;y<=yb;y+=step*2)for(let x=x0;x<=x1;x+=step*2){s2+=L(x,y);t++}return t?s2/t:255};
   return rows.map(r=>({y0:r[0],y1:r[1],photo:cols[pc],busy:busy(cols[pc][0],cols[pc][1],r[0],r[1]),lum:mean(cols[pc][0],cols[pc][1],r[0],r[1]),nv:navy(cols[pc][0],cols[pc][1],r[0],r[1]),texts:cols.filter((_,i)=>i!==pc)})).filter(r=>r.busy>.12&&r.lum>75&&r.nv<.3)}/* 深色標題列（白字藍底）不是照片 */
 function crop(canvas,x0,y0,x1,y1,pad){const c=document.createElement('canvas');const p=pad||0;c.width=Math.max(1,x1-x0-2*p);c.height=Math.max(1,y1-y0-2*p);c.getContext('2d').drawImage(canvas,x0+p,y0+p,c.width,c.height,0,0,c.width,c.height);return c}
-const toBlob=c=>new Promise(r=>c.toBlob(r,'image/jpeg',.9));
+const toBlob=c=>new Promise(r=>c.toBlob(r,'image/jpeg',.92));
 let ocrWorker=null;
 async function ocr(canvas,log){try{await script(CDN.ocr);if(!ocrWorker){log('⏳ 第一次用文字辨識，下載中（約 10 MB，之後有快取）…');ocrWorker=await g.Tesseract.createWorker('eng')}const big=document.createElement('canvas');big.width=canvas.width*2;big.height=canvas.height*2;big.getContext('2d').drawImage(canvas,0,0,big.width,big.height);const r=await ocrWorker.recognize(big);return String(r.data.text||'').replace(/\s+/g,' ').trim()}catch(e){log('⚠️ 文字辨識不能用：'+(e.message||e)+'（名稱請在下表自己選）');return ''}}
 async function rowsFromCanvas(canvas,src,log,textAt){const g2=gridCut(canvas);if(!g2||!g2.length){return [{blob:await toBlob(canvas),texts:[],src:src+'（整張，找不到表格線）'}]}
@@ -91,19 +93,21 @@ async function rowsFromCanvas(canvas,src,log,textAt){const g2=gridCut(canvas);if
     for(const tc of r.texts){let t=textAt?textAt(tc[0],r.y0,tc[1],r.y1):'';if(!t)t=await ocr(crop(canvas,tc[0],r.y0,tc[1],r.y1,2),log);if(t)texts.push(t)}
     out.push({blob:await toBlob(pc),texts,src:src+' 第 '+(out.length+1)+' 列'})}log(src+'：切出 '+out.length+' 列');return out}
 async function readImage(file,log){const u=URL.createObjectURL(file);try{const im=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('圖片讀不到'));i.src=u});const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext('2d').drawImage(im,0,0);return rowsFromCanvas(c,file.name,log)}finally{setTimeout(()=>URL.revokeObjectURL(u),3000)}}
+/* v1.7（Paul 11/29：照片太模糊）PDF 用 3.5 倍畫，切出來的照片接近檔案裡原圖的解析度（之前 2 倍只有原圖 6 成大） */
+const PDF_SCALE=3.5;
 async function readPdf(file,log){await script(CDN.pdf);const lib=g.pdfjsLib;lib.GlobalWorkerOptions.workerSrc=CDN.pdfw;const pdf=await lib.getDocument({data:await file.arrayBuffer()}).promise;const out=[];
-  const NP=Math.min(pdf.numPages,150);if(pdf.numPages>150)log('PDF 有 '+pdf.numPages+' 頁，這次先讀前 150 頁');for(let p=1;p<=NP;p++){if(p%5===1)log('⏳ 讀 PDF 第 '+p+'／'+NP+' 頁…');const page=await pdf.getPage(p);const vp=page.getViewport({scale:2});const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);await page.render({canvasContext:x,viewport:vp}).promise;
+  const NP=Math.min(pdf.numPages,150);if(pdf.numPages>150)log('PDF 有 '+pdf.numPages+' 頁，這次先讀前 150 頁');for(let p=1;p<=NP;p++){if(p%5===1)log('⏳ 讀 PDF 第 '+p+'／'+NP+' 頁…');const page=await pdf.getPage(p);const vp1=page.getViewport({scale:1}),pre=await imageBoxes(lib,page,vp1,vp1.width,vp1.height,.5),SC=pre.length?PDF_SCALE:2,K=SC/2;const vp=page.getViewport({scale:SC});const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);await page.render({canvasContext:x,viewport:vp}).promise;
     const tc=await page.getTextContent();const items=tc.items.map(it=>{const [a,b]=vp.convertToViewportPoint(it.transform[4],it.transform[5]);return {x:a,y:b,s:it.str}}).filter(i=>i.s.trim());
     const textAt=items.length?(x0,y0,x1,y1)=>items.filter(i=>i.x>=x0-2&&i.x<=x1&&i.y>=y0&&i.y<=y1+4).sort((a,b)=>a.y-b.y||a.x-b.x).map(i=>i.s).join(' ').replace(/\s+/g,' ').trim():null;
     /* v1.6（Paul 11/20 布倉 Picture fabric1.pdf，54 頁）：PDF 裡的照片直接找位置（不靠表格線），同一列左邊的文字＝編號＋名稱；空白頁、跨頁的照片邊角略過 */
-    const boxes=await imageBoxes(lib,page,vp,c.width,c.height);
-    if(boxes.length){let n=0;for(const bx of boxes){const cy0=bx.y0,cy1=bx.y1;const row=items.filter(i=>i.x<bx.x0-2&&i.y>=cy0-4&&i.y<=cy1+8).sort((a,b)=>a.x-b.x||a.y-b.y);if(!row.length)continue;
-        const cols=[];row.forEach(i=>{const last=cols[cols.length-1];if(last&&i.x-last.x1<30&&Math.abs(i.y-last.y)<14){last.s+=' '+i.s;last.x1=i.x+i.s.length*7}else cols.push({x:i.x,x1:i.x+i.s.length*7,y:i.y,s:i.s})});
-        out.push({blob:await toBlob(crop(c,bx.x0,bx.y0,bx.x1,bx.y1,2)),texts:cols.map(x=>x.s.replace(/\s+/g,' ').trim()).filter(Boolean),src:file.name+' p'+p+' 第 '+(++n)+' 張'})}
+    const boxes=await imageBoxes(lib,page,vp,c.width,c.height,K);
+    if(boxes.length){let n=0;for(const bx of boxes){const cy0=bx.y0,cy1=bx.y1;const row=items.filter(i=>i.x<bx.x0-2*K&&i.y>=cy0-4*K&&i.y<=cy1+8*K).sort((a,b)=>a.x-b.x||a.y-b.y);if(!row.length)continue;
+        const cols=[];row.forEach(i=>{const last=cols[cols.length-1];if(last&&i.x-last.x1<30*K&&Math.abs(i.y-last.y)<14*K){last.s+=' '+i.s;last.x1=i.x+i.s.length*7*K}else cols.push({x:i.x,x1:i.x+i.s.length*7*K,y:i.y,s:i.s})});
+        out.push({blob:await toBlob(crop(c,bx.x0,bx.y0,bx.x1,bx.y1,Math.round(2*K))),texts:cols.map(x=>x.s.replace(/\s+/g,' ').trim()).filter(Boolean),src:file.name+' p'+p+' 第 '+(++n)+' 張'})}
       continue}
     if(!items.length)continue;/* 沒有文字也沒有照片＝空白頁或跨頁的邊角 */
     (await rowsFromCanvas(c,file.name+' p'+p,log,textAt)).forEach(r=>out.push(r))}return out}
-async function imageBoxes(lib,page,vp,W,H){try{const ops=await page.getOperatorList();const O=lib.OPS;let ctm=[1,0,0,1,0,0];const st=[];const out=[];
+async function imageBoxes(lib,page,vp,W,H,K){K=K||1;try{const ops=await page.getOperatorList();const O=lib.OPS;let ctm=[1,0,0,1,0,0];const st=[];const out=[];
     const mul=(m,n)=>[m[0]*n[0]+m[2]*n[1],m[1]*n[0]+m[3]*n[1],m[0]*n[2]+m[2]*n[3],m[1]*n[2]+m[3]*n[3],m[0]*n[4]+m[2]*n[5]+m[4],m[1]*n[4]+m[3]*n[5]+m[5]];
     const IMG=new Set([O.paintImageXObject,O.paintInlineImageXObject,O.paintJpegXObject,O.paintImageXObjectRepeat].filter(x=>x!=null));
     for(let i=0;i<ops.fnArray.length;i++){const fn=ops.fnArray[i],a=ops.argsArray[i];
@@ -111,8 +115,8 @@ async function imageBoxes(lib,page,vp,W,H){try{const ops=await page.getOperatorL
       else if(fn===O.paintFormXObjectBegin&&a&&a[0])st.push(ctm.slice()),ctm=mul(ctm,a[0]);else if(fn===O.paintFormXObjectEnd)ctm=st.pop()||ctm;
       else if(IMG.has(fn)){const m=mul(vp.transform,ctm);const xs=[m[4],m[0]+m[4],m[2]+m[4],m[0]+m[2]+m[4]],ys=[m[5],m[1]+m[5],m[3]+m[5],m[1]+m[3]+m[5]];
         const b={x0:Math.max(0,Math.floor(Math.min(...xs))),x1:Math.min(W,Math.ceil(Math.max(...xs))),y0:Math.max(0,Math.floor(Math.min(...ys))),y1:Math.min(H,Math.ceil(Math.max(...ys)))};
-        if(b.x1-b.x0>=60&&b.y1-b.y0>=60)out.push(b)}}
-    /* 重疊的同一張只留一次 */return out.filter((b,i)=>!out.some((o,j)=>j<i&&Math.abs(o.x0-b.x0)<6&&Math.abs(o.y0-b.y0)<6)).sort((a,b)=>a.y0-b.y0)}catch(e){return []}}
+        if(b.x1-b.x0>=60*K&&b.y1-b.y0>=60*K)out.push(b)}}
+    /* 重疊的同一張只留一次 */return out.filter((b,i)=>!out.some((o,j)=>j<i&&Math.abs(o.x0-b.x0)<6*K&&Math.abs(o.y0-b.y0)<6*K)).sort((a,b)=>a.y0-b.y0)}catch(e){return []}}
 
 /* ── 名稱對物品（編號一樣最優先，再比英文字、中文字）── */
 const words=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9㐀-鿿]+/g,' ').split(' ').filter(w=>w.length>1||/[㐀-鿿]/.test(w));
@@ -208,5 +212,5 @@ function open(opt){opt=opt||{};const P=g.VRTPhotos;if(!P)return;const DOMS=P.DOM
       rows.forEach(r=>{const k=r.match?r.match.key:r.newName;if(r.render&&k&&P.summary&&P.summary(dom,k).ref>0){r.on=false;r.hadRef=true}});
       {const seen=new Map();rows.forEach(r=>{const k=r.match?r.match.key:r.newName;if(!k)return;if(seen.has(k)){r.dupRow=seen.get(k)}else seen.set(k,r.src)});}log('✅ 共 '+rows.length+' 列，自動對到 '+rows.filter(r=>r.match).length+' 列，請核對後按匯入');paint()}
   paint();loadItems().then(()=>{if(opt.files&&opt.files.length)handle(opt.files)})}
-g.VRTPhotoImport={version:'1.6.0',codeOfName,open,readXlsx,gridCut,parseRow,score};
+g.VRTPhotoImport={version:'1.7.0',codeOfName,open,readXlsx,readPdf,gridCut,parseRow,score};
 })(window);

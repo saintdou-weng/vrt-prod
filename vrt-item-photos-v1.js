@@ -63,7 +63,7 @@ function loadImg(file){return new Promise((res,rej)=>{const u=URL.createObjectUR
 function draw(im,max,q){const w0=im.naturalWidth||im.width,h0=im.naturalHeight||im.height,s=Math.min(1,max/Math.max(w0,h0)),w=Math.max(1,Math.round(w0*s)),h=Math.max(1,Math.round(h0*s));const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(im,0,0,w,h);return {data:c.toDataURL('image/jpeg',q),w,h,c}}
 function aHash(im){const c=document.createElement('canvas');c.width=8;c.height=8;const x=c.getContext('2d');x.drawImage(im,0,0,8,8);const d=x.getImageData(0,0,8,8).data,v=[];for(let i=0;i<64;i++)v.push((d[i*4]*.299+d[i*4+1]*.587+d[i*4+2]*.114));const m=v.reduce((a,b)=>a+b,0)/64;return v.map(x=>x>=m?'1':'0').join('')}
 const ham=(a,b)=>{if(!a||!b||a.length!==b.length)return 99;let n=0;for(let i=0;i<a.length;i++)if(a[i]!==b[i])n++;return n};
-async function prepare(file){const im=await loadImg(file);const full=draw(im,1280,.72),th=draw(im,260,.62);return {data:full.data,thumb:th.data,w:full.w,h:full.h,bytes:Math.round(full.data.length*.75),hash:await hashText(full.data),ah:aHash(im)}}
+async function prepare(file){const im=await loadImg(file);const full=draw(im,1600,.84),th=draw(im,320,.74);/* 11/29 Paul：照片要清楚——大圖 1600／0.84、小圖 320／0.74；小圖才放在清單裡，開頁速度不受大圖影響 */return {data:full.data,thumb:th.data,w:full.w,h:full.h,bytes:Math.round(full.data.length*.75),hash:await hashText(full.data),ah:aHash(im)}}
 
 /* ── 新增照片（同一物品同一張不重複；月份照同月不重複；幾乎一樣也略過）── */
 async function add(files,ctx){await ready;const out={added:0,dup:0,err:[]};const K=normKey(ctx.key);if(!K||!DOM[ctx.domain])throw new Error('缺少物品 Missing item');
