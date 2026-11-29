@@ -13,6 +13,8 @@
 if(g.VRTPhotoImport)return;
 const E=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CDN={pdf:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',pdfw:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',ocr:'https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.1.0/tesseract.min.js'};
+/* v1.9.1：信件讀取改用同資料夾的 vrt-mail-parse-v1.js（沒有智慧匯入的平台也能讀 .msg/.eml） */
+const BASE=(function(){try{const c=document.currentScript;return c&&c.src?c.src.replace(/[^\/?#]*([?#].*)?$/,''):'./'}catch(_){return './'}})();
 const loaded={};function script(u){return loaded[u]||(loaded[u]=new Promise((res,rej)=>{const s=document.createElement('script');s.src=u;s.onload=res;s.onerror=()=>{delete loaded[u];rej(new Error('下載元件失敗（要連網）：'+u.split('/').pop()))};document.head.appendChild(s)}))}
 
 /* ── ZIP（xlsx）：瀏覽器內建解壓，不用外掛 ── */
@@ -120,7 +122,7 @@ async function readDocx(file,log){const z=await unzip(await file.arrayBuffer());
 async function expandFiles(files,log,depth){depth=depth||0;const out=[];
   for(const f of files){const nm=f.name||'';
     try{if(/\.zip$/i.test(nm)&&depth<2){const z=await unzip(await f.arrayBuffer());const inner=[];for(const n of z.names){if(/\/$/.test(n)||/(^|\/)(__MACOSX|\.DS_Store|Thumbs\.db|desktop\.ini)/i.test(n))continue;const u=await z.get(n);if(u&&u.length)inner.push(new File([u],n.split('/').pop(),{type:mimeOf(n)||''}))}log(nm+'：解開 '+inner.length+' 個檔');out.push(...await expandFiles(inner,log,depth+1));continue}
-      if(/\.(msg|eml)$/i.test(nm)&&depth<2){const SI=g.VRTSmartImport;if(!SI||!SI.parseMsg){log('⚠️ '+nm+'：這頁沒有信件讀取元件，請從生產平台任一頁的「⇧ 智慧匯入」或照片庫匯入');continue}
+      if(/\.(msg|eml)$/i.test(nm)&&depth<2){let SI=g.VRTSmartImport&&g.VRTSmartImport.parseMsg?g.VRTSmartImport:g.VRTMailParse;if(!SI){try{await script(BASE+'vrt-mail-parse-v1.js');SI=g.VRTMailParse}catch(_){}}if(!SI||!SI.parseMsg){log('⚠️ '+nm+'：信件讀取元件載入失敗，請把附件另存後再匯入');continue}
         const u8=new Uint8Array(await f.arrayBuffer());let m;if(/\.msg$/i.test(nm)){if(!g.XLSX)await script('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');m=SI.parseMsg(g.XLSX,u8)}else m=SI.parseEml(u8);
         const inner=(m.attachments||[]).filter(a=>a.data&&a.data.length>3000||!a.inline).map(a=>new File([a.data],a.name,{type:a.mime||mimeOf(a.name)||''}));log(nm+'：信件附件 '+inner.length+' 個');out.push(...await expandFiles(inner,log,depth+1));continue}}
     catch(e){log('⚠️ '+nm+'：'+(e.message||e));continue}
@@ -246,5 +248,5 @@ function open(opt){opt=opt||{};const P=g.VRTPhotos;if(!P)return;const DOMS=P.DOM
       rows.forEach(r=>{const k=r.match?r.match.key:r.newName;if(r.render&&k&&P.summary&&P.summary(dom,k).ref>0){r.on=false;r.hadRef=true}});
       {const seen=new Map();rows.forEach(r=>{const k=r.match?r.match.key:r.newName;if(!k)return;if(seen.has(k)){r.dupRow=seen.get(k)}else seen.set(k,r.src)});}log('✅ 共 '+rows.length+' 列，自動對到 '+rows.filter(r=>r.match).length+' 列，請核對後按匯入');paint()}
   paint();loadItems().then(()=>{if(opt.files&&opt.files.length)handle(opt.files)})}
-g.VRTPhotoImport={version:'1.9.0',codeOfName,open,readXlsx,readPdf,readDocx,expandFiles,gridCut,parseRow,score};
+g.VRTPhotoImport={version:'1.9.1',codeOfName,open,readXlsx,readPdf,readDocx,expandFiles,gridCut,parseRow,score};
 })(window);
