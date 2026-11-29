@@ -43,6 +43,7 @@ function set(rows){ROWS=(rows||[]).filter(r=>r&&r.id);LOADED=true;LIS.forEach(f=
 async function load(force){if(LOADING&&!force)return LOADING;
   return LOADING=(async()=>{const c=await iget(CACHE).catch(()=>null);if(c&&c.rows&&!LOADED)set(c.rows);const G=gas();if(!G){if(!LOADED)set([]);return ROWS}
     try{const m=await fetch(G+'?action=smartManifest&tool='+TOOL+'&t='+Date.now(),{redirect:'follow',cache:'no-store'}).then(r=>r.json());const d=m.data||m;const H=d.hashes||{};
+      g.VRTTools._cloudOk=true;
       if(!d.exists&&!Object.keys(H).length){if(!LOADED)set([]);return ROWS}
       const ch=(c&&c.h)||{},cb=(c&&c.b)||{},b={},h={};
       await Promise.all(Object.keys(H).map(async k=>{if(ch[k]===H[k]&&cb[k]){b[k]=cb[k];h[k]=H[k];return}const j=await fetch(G+'?action=smartBucket&tool='+TOOL+'&bucket='+encodeURIComponent(k)+'&hash='+encodeURIComponent(H[k])+'&t='+Date.now(),{redirect:'follow',cache:'no-store'}).then(r=>r.json());const dd=j.data||j;b[k]=dd.records||dd.rows||[];h[k]=H[k]}));
