@@ -47,6 +47,11 @@ async function attendance(date){const h=await loadHR();const fs=h.files.filter(f
   for(const f of fs){if(!BAT.has(f.key))BAT.set(f.key,hrGet('bat|'+f.key));const b=await BAT.get(f.key);if(!b){missing++;continue}
     unpack(b).forEach(r=>{if(T(r.date).slice(0,10)!==date||!T(r.emp_no))return;const tin=T(r.time_in),tout=T(r.time_out),hrs=+r.hrs_actual||0,ok=v=>v&&!/^(?:-|—|0|00:00(?::00)?)$/.test(v);out.set(T(r.emp_no),{tin,tout,hrs,present:ok(tin)||ok(tout)||hrs>0})})}
   return {map:out,files:fs.length,missing}}
+/* 期間出勤（日／週／月／年）：每人在期間內有出勤的天數、工時；present＝期間內至少來過一天 */
+async function attPeriod(from,to){const h=await loadHR();const fs=h.files.filter(f=>(f.r[1]||f.r[0])>=from&&f.r[0]<=to);const out=new Map(),days=new Set();
+  for(const f of fs){if(!BAT.has(f.key))BAT.set(f.key,hrGet('bat|'+f.key));const b=await BAT.get(f.key);if(!b)continue;unpack(b).forEach(r=>{const d=T(r.date).slice(0,10),id=T(r.emp_no);if(!id||d<from||d>to)return;const tin=T(r.time_in),tout=T(r.time_out),hrs=+r.hrs_actual||0,ok=v=>v&&!/^(?:-|—|0|00:00(?::00)?)$/.test(v);if(!(ok(tin)||ok(tout)||hrs>0))return;
+    days.add(d);const o=out.get(id)||{days:new Set(),hrs:0,tin:'',tout:''};o.days.add(d);o.hrs+=hrs;if(!o.tin||d===to){o.tin=tin;o.tout=tout}out.set(id,o)})}
+  const map=new Map();out.forEach((o,id)=>map.set(id,{present:true,n:o.days.size,hrs:Math.round(o.hrs*10)/10,tin:o.tin,tout:o.tout}));return {map,files:fs.length,nDays:days.size}}
 async function attRange(id,from,to){const h=await loadHR();const fs=h.files.filter(f=>(f.r[1]||f.r[0])>=from&&f.r[0]<=to);const out=new Map();
   for(const f of fs){if(!BAT.has(f.key))BAT.set(f.key,hrGet('bat|'+f.key));const b=await BAT.get(f.key);unpack(b).forEach(r=>{const d=T(r.date).slice(0,10);if(T(r.emp_no)!==id||d<from||d>to)return;out.set(d,{tin:T(r.time_in),tout:T(r.time_out),hrs:+r.hrs_actual||0})})}
   return [...out].sort((a,b)=>a[0].localeCompare(b[0]))}
@@ -107,5 +112,5 @@ async function production(date){const mo=date.slice(0,7);const [sw,ct]=await Pro
 let SKP=null;function skills(){return SKP||(SKP=(async()=>{const G=gas();if(!G)return new Map();try{const m=await fetch(G+'?action=smartManifest&tool=skills&t='+Date.now(),{redirect:'follow',cache:'no-store'}).then(r=>r.json());const H=(m.data||m).hashes||{};const ks=Object.keys(H);
   const bs=await Promise.all(ks.map(x=>fetch(G+'?action=smartBucket&tool=skills&bucket='+encodeURIComponent(x)+'&hash='+encodeURIComponent(H[x]),{redirect:'follow'}).then(r=>r.json()).then(j=>((j.data&&j.data.records)||[]).map(r=>r._vrtValue||r)).catch(()=>[])));const M=new Map();
   bs.flat().filter(r=>r&&r.emp&&!r.deleted&&r.kind!=='op').forEach(r=>{const k=pid(r.emp);if(!M.has(k))M.set(k,[]);M.get(k).push(r)});return M}catch(_){return new Map()}})())}
-g.VRTPeople={version:'1.5.0',AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
+g.VRTPeople={version:'1.6.0',attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
 })(window);
