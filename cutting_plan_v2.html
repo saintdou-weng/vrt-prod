@@ -230,7 +230,7 @@ select{cursor:pointer}
   <div class="tab" onclick="goTab('pva',this)">🎯 計畫vs實際</div>
   <div class="tab" onclick="goTab('capacity',this)">⚙️ 產能分析</div>
   <div class="tab" onclick="goTab('fabric',this)">🧵 布料追蹤</div>
-  <div class="tab" onclick="goTab('marker',this)">📐 嘜架追蹤</div>
+  <div class="tab" onclick="goTab('marker',this)">📐 裁剪嘜架</div>
   <div class="tab" onclick="goTab('records',this)">📋 歷史記錄</div>
   <div class="tab" onclick="goTab('settings',this)">🔧 設定</div>
 </div>
@@ -641,7 +641,7 @@ let CUT_LANG = localStorage.getItem('cut_lang') || 'zh';
 const CUT_I18N = {
   zh:{ uploadTab:'上傳 Excel', dailyTab:'每日計畫', weeklyTab:'週計畫', monthlyTab:'月計畫',
        yearlyTab:'年度彙整', analysisTab:'裁剪分析', capacityTab:'產能分析', fabricTab:'布料追蹤',
-       markerTab:'嘜架追蹤', recordsTab:'歷史記錄', settingsTab:'設定', pvaTab:'計畫vs實際', all:'全部' },
+       markerTab:'裁剪嘜架', recordsTab:'歷史記錄', settingsTab:'設定', pvaTab:'計畫vs實際', all:'全部' },
   en:{ uploadTab:'Upload', dailyTab:'Daily Plan', weeklyTab:'Weekly', monthlyTab:'Monthly',
        yearlyTab:'Yearly', analysisTab:'Analysis', capacityTab:'Capacity', fabricTab:'Fabric',
        markerTab:'Marker', recordsTab:'Records', settingsTab:'Settings', pvaTab:'Plan vs Actual', all:'All' },
