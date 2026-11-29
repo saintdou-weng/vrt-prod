@@ -103,6 +103,29 @@ async function rowsFromCanvas(canvas,src,log,textAt){const g2=gridCut(canvas);if
   const out=[];for(const r of g2){const pc=crop(canvas,r.photo[0],r.y0,r.photo[1],r.y1,3);const texts=[];
     for(const tc of r.texts){let t=textAt?textAt(tc[0],r.y0,tc[1],r.y1):'';if(!t)t=await ocr(crop(canvas,tc[0],r.y0,tc[1],r.y1,2),log);if(t)texts.push(t)}
     out.push({blob:await toBlob(pc),texts,src:src+' 第 '+(out.length+1)+' 列'})}log(src+'：切出 '+out.length+' 列');return out}
+/* v1.9（Paul 11/29 照片標準給所有分頁）：Word（.docx）照片表——表格每一列＝照片＋編號＋名稱；沒有表格就用照片前後段落的文字 */
+async function readDocx(file,log){const z=await unzip(await file.arrayBuffer());const out=[];const rel=await relsOf(z,'word/document.xml');const doc=xml(await z.text('word/document.xml'));
+  const txt=n=>byLocal(n,'t').map(t=>t.textContent).join('').replace(/\s+/g,' ').trim();
+  const pics=n=>byLocal(n,'blip').map(b=>(rel[rAttr(b)]||{}).t).filter(Boolean).concat(byLocal(n,'imagedata').map(b=>{for(const a of b.attributes)if(/(^|:)id$/.test(a.name))return (rel[a.value]||{}).t;return ''}).filter(Boolean));
+  const push=async(media,texts,cells,head,src)=>{let bytes=await z.get(media);if(!bytes)return;let mime=mimeOf(media);if(!mime&&/\.emf$/i.test(media)){const e=emfBitmap(bytes);if(e){bytes=e.bytes;mime=e.mime}}if(!mime){log('略過（不支援的圖檔格式）'+media);return}out.push({blob:new Blob([bytes],{type:mime}),texts,cells,head,src})};
+  const tables=byLocal(doc,'tbl');let n=0;
+  for(const tb of tables){const trs=byLocal(tb,'tr').filter(tr=>tr.parentNode===tb);let head=null;
+    for(const tr of trs){const tcs=byLocal(tr,'tc').filter(tc=>tc.parentNode===tr);const cellT=tcs.map(txt),ps=pics(tr);
+      if(!ps.length){if(!head&&cellT.filter(Boolean).length>=2)head=cellT;continue}
+      const cells=cellT.map((t,i)=>({col:i,text:t,head:head?head[i]||'':''})).filter(c=>c.text);
+      for(const m of ps)await push(m,cells.map(c=>c.text),cells,head?head.join(' | '):'',file.name+' 第 '+(++n)+' 張')}}
+  if(!out.length){const paras=byLocal(doc,'p');let prev='';for(const p of paras){const t=txt(p),ps=pics(p);if(ps.length){const texts=[prev,t].filter(Boolean);for(const m of ps)await push(m,texts,texts.map((x,i)=>({col:i,text:x,head:''})),'',file.name+' 第 '+(++n)+' 張');prev=''}else if(t)prev=t}}
+  log(file.name+'：讀到 '+out.length+' 張照片');return out}
+/* zip／Outlook 信件（.msg／.eml）先拆開，裡面的 Excel／PDF／Word／照片再一個一個讀 */
+async function expandFiles(files,log,depth){depth=depth||0;const out=[];
+  for(const f of files){const nm=f.name||'';
+    try{if(/\.zip$/i.test(nm)&&depth<2){const z=await unzip(await f.arrayBuffer());const inner=[];for(const n of z.names){if(/\/$/.test(n)||/(^|\/)(__MACOSX|\.DS_Store|Thumbs\.db|desktop\.ini)/i.test(n))continue;const u=await z.get(n);if(u&&u.length)inner.push(new File([u],n.split('/').pop(),{type:mimeOf(n)||''}))}log(nm+'：解開 '+inner.length+' 個檔');out.push(...await expandFiles(inner,log,depth+1));continue}
+      if(/\.(msg|eml)$/i.test(nm)&&depth<2){const SI=g.VRTSmartImport;if(!SI||!SI.parseMsg){log('⚠️ '+nm+'：這頁沒有信件讀取元件，請從生產平台任一頁的「⇧ 智慧匯入」或照片庫匯入');continue}
+        const u8=new Uint8Array(await f.arrayBuffer());let m;if(/\.msg$/i.test(nm)){if(!g.XLSX)await script('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');m=SI.parseMsg(g.XLSX,u8)}else m=SI.parseEml(u8);
+        const inner=(m.attachments||[]).filter(a=>a.data&&a.data.length>3000||!a.inline).map(a=>new File([a.data],a.name,{type:a.mime||mimeOf(a.name)||''}));log(nm+'：信件附件 '+inner.length+' 個');out.push(...await expandFiles(inner,log,depth+1));continue}}
+    catch(e){log('⚠️ '+nm+'：'+(e.message||e));continue}
+    out.push(f)}
+  return out}
 async function readImage(file,log){const u=URL.createObjectURL(file);try{const im=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('圖片讀不到'));i.src=u});const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext('2d').drawImage(im,0,0);return rowsFromCanvas(c,file.name,log)}finally{setTimeout(()=>URL.revokeObjectURL(u),3000)}}
 /* v1.7（Paul 11/29：照片太模糊）PDF 用 3.5 倍畫，切出來的照片接近檔案裡原圖的解析度（之前 2 倍只有原圖 6 成大） */
 const PDF_SCALE=3.5;
@@ -177,8 +200,8 @@ function open(opt){opt=opt||{};const P=g.VRTPhotos;if(!P)return;const DOMS=P.DOM
   const loadItems=async()=>{items=[];try{let up=null;try{up=g.parent&&g.parent!==g?g.parent.VRTPhotoItems:null}catch(_){}const own=g.VRTPhotoItems;const src=opt.items||(own&&own.full?own:null)||(up&&up.full?up:null)||own||up;/* 入口頁裡的子頁面用入口頁的清單 */items=src?await src(dom)||[]:[]}catch(_){items=[]}};
   function best(r){let b=null,bs=0;items.forEach(it=>{const s=score(r,it);if(s>bs){bs=s;b=it}});return bs>=1.2?b:null}
   function paint(){const dsel=DOMS.map(d=>`<option value="${d[0]}" ${d[0]===dom?'selected':''}>${d[1]} ${E(d[2])}</option>`).join('');
-    B.innerHTML=`<div class="vp-sec"><div class="vp-h"><b>1️⃣ 選檔案</b><span class="vp-n">Excel／PDF／JPG／PNG，一列＝編號＋照片＋名稱（像瑕疵對照表、零件示意圖）</span></div>
-      <div class="vp-h"><label class="vp-btn">📂 選檔案 Choose files<input type="file" multiple accept=".xlsx,.xlsm,.pdf,image/*" id="piFile"></label>
+    B.innerHTML=`<div class="vp-sec"><div class="vp-h"><b>1️⃣ 選檔案</b><span class="vp-n">Excel／PDF／Word／JPG／PNG／ZIP／Outlook 信件，一列＝編號＋照片＋名稱（像瑕疵對照表、零件示意圖）</span></div>
+      <div class="vp-h"><label class="vp-btn">📂 選檔案 Choose files<input type="file" multiple accept=".xlsx,.xlsm,.pdf,.docx,.zip,.msg,.eml,image/*" id="piFile"></label>
        <span>放到：</span><select class="vp-in" id="piDom">${dsel}</select>
        <select class="vp-in" id="piSlot"><option value="ref" ${slot==='ref'?'selected':''}>⭐ 標準照 Standard</option><option value="month" ${slot==='month'?'selected':''}>⚠️ 本月異常 This month</option></select></div>
       <div class="vp-st busy" id="piLog" style="${logs.length?'':'display:none'}">${logs.slice(-6).map(E).join('<br>')}</div></div>
@@ -205,10 +228,10 @@ function open(opt){opt=opt||{};const P=g.VRTPhotos;if(!P)return;const DOMS=P.DOM
         /* v1.2：等照片真的上傳完才說完成（之前關掉頁面會只上傳一部分） */
         const tk=setInterval(()=>{const st2=P.status&&P.status();const n=P.pending?P.pending():0;logs=[head,(st2&&st2.text?st2.text:'☁↑ 上傳中…')+(n?`（還有 ${n} 張）`:'')];const l=B.querySelector('#piLog');if(l){l.style.display='';l.innerHTML=logs.map(E).join('<br>')}},800);
         try{await P.push()}catch(_){}clearInterval(tk);const left=P.pending?P.pending():0;logs=[head,left?`⚠️ 還有 ${left} 張沒上傳到雲端（可能網路不穩）；下次打開任何一頁會自動接著上傳`:'☁ 已全部上傳雲端，其他手機／電腦也看得到'];paint()})}
-  async function handle(files){if(!files.length)return;if(!files.length)return;logs=[];rows=[];paint();
-      for(const f of files){const cn=!/\.(xls[xm]|pdf)$/i.test(f.name)&&f.type!=='application/pdf'?codeOfName(f.name):'';if(cn){rows.push({blob:f,url:URL.createObjectURL(f),p:parseRow([cn],[{col:0,text:cn,head:'Code'}]),head:'',src:f.name+'（檔名＝編號）',on:true,newName:cn,byName:true});continue}
-        log('⏳ 讀取 '+f.name+' …');try{const rs=/\.xls[xm]$/i.test(f.name)?await readXlsx(f,log):/\.pdf$/i.test(f.name)||f.type==='application/pdf'?await readPdf(f,log):await readImage(f,log);
-        rs.forEach(r=>{const p=parseRow(r.texts,r.cells);rows.push({blob:r.blob,url:URL.createObjectURL(r.blob),p,head:r.head||'',src:r.src,on:true,render:!/\.xls[xm]$/i.test(f.name),newName:p.code||p.name||''})})}catch(err){log('⚠️ '+f.name+'：'+(err.message||err))}}
+  async function handle(files){if(!files.length)return;logs=[];rows=[];paint();files=await expandFiles([...files],log);
+      for(const f of files){const cn=!/\.(xls[xm]|pdf|docx)$/i.test(f.name)&&f.type!=='application/pdf'?codeOfName(f.name):'';if(cn){rows.push({blob:f,url:URL.createObjectURL(f),p:parseRow([cn],[{col:0,text:cn,head:'Code'}]),head:'',src:f.name+'（檔名＝編號）',on:true,newName:cn,byName:true});continue}
+        log('⏳ 讀取 '+f.name+' …');try{if(!/\.(xls[xm]|pdf|docx|jpe?g|png|gif|bmp|webp|heic)$/i.test(f.name)&&!/^image\//.test(f.type)&&f.type!=='application/pdf'){log('略過（不是照片表）'+f.name);continue}const rs=/\.xls[xm]$/i.test(f.name)?await readXlsx(f,log):/\.docx$/i.test(f.name)?await readDocx(f,log):/\.pdf$/i.test(f.name)||f.type==='application/pdf'?await readPdf(f,log):await readImage(f,log);
+        rs.forEach(r=>{const p=parseRow(r.texts,r.cells);rows.push({blob:r.blob,url:URL.createObjectURL(r.blob),p,head:r.head||'',src:r.src,on:true,render:!/\.(xls[xm]|docx)$/i.test(f.name),newName:p.code||p.name||''})})}catch(err){log('⚠️ '+f.name+'：'+(err.message||err))}}
       {const gd=guessHead(files.map(f=>f.name).join(' ')+' '+[...new Set(rows.map(r=>r.head))].join(' '))||guessDomain(rows.map(r=>r.p.all).join(' '));if(gd&&gd!==dom){dom=gd;log('自動判斷是「'+(DOMS.find(d=>d[0]===gd)||[])[2]+'」，可在上面改')}}
       /* v1.5 機台表：機台編號欄就是編號；其他類別的「機台編號」只是說明 */
       rows.forEach(r=>{if(dom==='machine'&&!r.p.code&&r.p.mid){r.p.code=r.p.mid;r.newName=r.p.mid}else if(dom!=='machine'&&r.p.mid&&!r.p.code){r.newName=r.p.name||r.newName}});
@@ -223,5 +246,5 @@ function open(opt){opt=opt||{};const P=g.VRTPhotos;if(!P)return;const DOMS=P.DOM
       rows.forEach(r=>{const k=r.match?r.match.key:r.newName;if(r.render&&k&&P.summary&&P.summary(dom,k).ref>0){r.on=false;r.hadRef=true}});
       {const seen=new Map();rows.forEach(r=>{const k=r.match?r.match.key:r.newName;if(!k)return;if(seen.has(k)){r.dupRow=seen.get(k)}else seen.set(k,r.src)});}log('✅ 共 '+rows.length+' 列，自動對到 '+rows.filter(r=>r.match).length+' 列，請核對後按匯入');paint()}
   paint();loadItems().then(()=>{if(opt.files&&opt.files.length)handle(opt.files)})}
-g.VRTPhotoImport={version:'1.8.0',codeOfName,open,readXlsx,readPdf,gridCut,parseRow,score};
+g.VRTPhotoImport={version:'1.9.0',codeOfName,open,readXlsx,readPdf,readDocx,expandFiles,gridCut,parseRow,score};
 })(window);
