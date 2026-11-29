@@ -6,7 +6,7 @@
 <script src="vrt-smart-sync-v3.js?v=4.19.0"></script>
 <script src="vrt-item-photos-v1.js?v=4.63.0"></script>
 <script src="vrt-tools-v1.js?v=1.0.1"></script>
-<script src="vrt-tools-base-v1.js?v=1.2.0"></script>
+<script src="vrt-tools-base-v1.js?v=1.2.1"></script>
 <script src="vendor/qrcode.js"></script>
 <style>
 :root{--bg:#f4f6fb;--card:#fff;--ink:#0f172a;--mut:#64748b;--line:#e2e8f0;--acc:#0e7490;--red:#dc2626;--grn:#059669;--amb:#d97706}
@@ -38,6 +38,12 @@ table.mx{border-collapse:collapse;width:100%;background:#fff;font-size:13px}tabl
 #print{display:none}
 @media print{body>*:not(#print){display:none!important}#print{display:grid!important;grid-template-columns:repeat(3,1fr);gap:4mm;padding:0}.lb{border:1px solid #000;border-radius:3mm;padding:2mm;display:flex;gap:2mm;align-items:center;break-inside:avoid;height:30mm}.lb svg{width:26mm;height:26mm;flex:none}.lb b{font-size:11pt;font-family:monospace}.lb div{font-size:8pt;line-height:1.25}@page{size:A4;margin:8mm}}
 @media(max-width:520px){header h1 small{display:none}.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.kpi b{font-size:19px}.form{grid-template-columns:1fr}}
+/* 11/29 Paul：上方太佔空間 → 標題列變一行、KPI 變一排小格（可橫滑），在生產平台裡面時不重複顯示「◀ 生產平台」 */
+header{padding:5px 10px;gap:6px;flex-wrap:nowrap}header h1{font-size:15px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}header h1 small{display:none}header .btn{padding:6px 10px}
+body.framed header>a{display:none}
+.kpis{display:flex;gap:6px;overflow-x:auto;margin-bottom:6px;grid-template-columns:none}.kpi{flex:1 0 auto;min-width:92px;padding:6px 9px;border-radius:10px}.kpi b{display:inline;font-size:17px;margin-right:4px}.kpi small{font-size:11.5px}
+main{padding:8px 10px}.tabs{margin:4px 0 8px}.tabs button{padding:6px 11px}
+@media(max-width:520px){.kpis{grid-template-columns:none}.kpi b{font-size:16px}#scan span,#add span{display:none}}
 </style></head><body>
 <header><a href="vrt_hub_v1.html">◀ 生產平台</a><h1>🧰 <span id="ttl">生產器具與工具</span> <small style="font-weight:400;color:#64748b;font-size:12px">Production Equipment &amp; Tools</small></h1>
 <span id="lng" style="display:flex;border:1px solid #e2e8f0;border-radius:99px;overflow:hidden"><button data-l="zh" class="btn g" style="border:0;border-radius:0;padding:6px 10px">中</button><button data-l="en" class="btn g" style="border:0;border-radius:0;padding:6px 10px">EN</button><button data-l="km" class="btn g" style="border:0;border-radius:0;padding:6px 10px">ខ្មែរ</button></span>
@@ -52,6 +58,7 @@ table.mx{border-collapse:collapse;width:100%;background:#fff;font-size:13px}tabl
 <script src="vendor/xlsx.full.min.js"></script>
 <script>
 const $=id=>document.getElementById(id),E=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+try{if(parent!==window)document.body.classList.add('framed')}catch(_){document.body.classList.add('framed')}
 const V=VRTTools;let LG=(()=>{try{return localStorage.getItem('vrt_lang')||'zh'}catch(_){return 'zh'}})();if(!/^(zh|en|km)$/.test(LG))LG='zh';
 const T=(zh,en,km)=>LG==='zh'?zh:LG==='km'?(km||en):en;
 const catN=c=>{const x=V.CAT[c]||V.CAT.other;return x[1]+' '+(LG==='zh'?x[2]:LG==='km'?x[4]:x[3])};
