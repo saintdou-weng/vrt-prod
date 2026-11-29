@@ -81,3 +81,10 @@ Paul 11/26 22:36：「生產平台持續優化各項功能，有缺的改掉，�
 - 負責工作／線別：VRTPeople.assignOf（people 工具 kind=assign，手動優先，否則依 PSJHR 職位/組別自動）；人員頁員工卡可改、🧩 分頁 Excel 匯入匯出。
 - 連結循環：員工→線別→這條線的人員（含負責的品管/機修）→員工；瑕疵卡→線別/款式；機台卡（推估線）→線別。
 - 沒有資料的：驗布、驗裁片沒有個別檢驗紀錄，只能連到裁剪紀錄（裁片送到哪條線、哪些款）；行政/驗廠（培訓、宿舍、清潔）尚未接進員工卡。
+
+## 2026-11-29 PROD 摘要／日週報／語言盤點
+- 共用 ✈️ Telegram（vrt-telegram-v1.js v4.20，日／週／月／年＋本次新增「摘要語言」中英／中文／English／ខ្មែរ+English）：sewing、cutting、Final QC、spare parts、prodplan(capacity)、orders、shipping、monthly shipping、custstats、fabric stock、IE SMV report、ERP link、portal。
+- 有自己的 Telegram、但沒有日週月年＋語言：BOM 管理、FG 庫存、PO 交期中心、裁剪排單 cutting_plan、胚布／布料進貨中心 → 下一步：在 vrt-tg-summary 加 kind（bom、fg、podcc、cutplan、greige）後換成共用視窗，原按鈕保留。
+- 沒有 Telegram：smv_manager、BOM costing view、cut_pack、anomaly、hub、people、sample、tools（工具類／卡片頁，評估後再決定要不要摘要）。
+- 日報／週報：production_v4「📰 生產日報」（日報、排單週報、效率週報，中／英）＋ vrt_production_weekly_report_generator_v3。
+- 員工卡效率歷史（推算）已上線 v1.7（vrt_people_v1.html）。
