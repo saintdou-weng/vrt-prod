@@ -88,3 +88,4 @@ Paul 11/26 22:36：「生產平台持續優化各項功能，有缺的改掉，�
 - 沒有 Telegram：smv_manager、BOM costing view、cut_pack、anomaly、hub、people、sample、tools（工具類／卡片頁，評估後再決定要不要摘要）。
 - 日報／週報：production_v4「📰 生產日報」（日報、排單週報、效率週報，中／英）＋ vrt_production_weekly_report_generator_v3。
 - 員工卡效率歷史（推算）已上線 v1.7（vrt_people_v1.html）。
+- 2026-11-29 補：smv_manager（kind ie，資料＝正式 SMV 快照）、FG 成品倉（新 kind fginv）也接上共用 ✈️；vrt-telegram v4.21（中文模式第二道清英文）。胚布／布料進倉是「需求規劃快照」，沒有日週月年意義，維持原 Telegram。GAS 機器人要重建才會有 fginv（build_gas.py 會自動帶入新版 vrt-tg-summary）。
