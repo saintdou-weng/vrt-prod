@@ -4,7 +4,7 @@
 <script src="vrt-platform-v40.js?v=4.60.0"></script>
 <script src="vrt-theme-v1.js?v=4.59.0"></script>
 <script src="vrt-smart-sync-v3.js?v=4.19.0"></script>
-<script src="vrt-people-v1.js?v=1.6.0"></script>
+<script src="vrt-people-v1.js?v=1.7.0"></script>
 <style>
 :root{--bg:#f4f6fb;--card:#fff;--ink:#0f172a;--mut:#5b6678;--line:#e2e8f0;--acc:#4f46e5;--acc2:#eef2ff;--ok:#047857;--warn:#b45309;--crit:#b91c1c;--chip:#f1f5f9}
 [data-theme=dark]{--bg:#0f1626;--card:#16213a;--ink:#f1f5f9;--mut:#a3adbd;--line:#25324f;--acc:#818cf8;--acc2:#1e2a4a;--ok:#34d399;--warn:#fbbf24;--crit:#f87171;--chip:#1e2a45}
@@ -94,11 +94,12 @@ async function empCard(id){const i=LIST.findIndex(p=>p.id===id),p=PEOPLE.find(x=
    <a class="btn s" href="vrt_hub_v1.html#open=${encodeURIComponent('emp|'+p.id)}" target="_blank" rel="noopener">🔗 ${T('完整員工卡（可連線別、款式、同事）','Full card','')}</a> <a class="btn s" href="https://saintdou-weng.github.io/psjhr/#empno-${encodeURIComponent(p.id)}" target="_blank" rel="noopener">PSJHR ↗</a> <button class="btn s" id="addmv">＋ ${T('停工／支援紀錄','Add move','')}</button>
    <h4>🛠️ ${T('負責工作／線別','Job & lines','ការងារ / ខ្សែ')}</h4>${asgBlock(p)}
    <h4>📈 ${T('效率','Efficiency','ប្រសិទ្ធភាព')}</h4>${effBlock(p)}
+   <h4>📊 ${T('效率歷史（推算）','Efficiency history (estimate)','ប្រវត្តិប្រសិទ្ធភាព')}</h4><div id="eh" class="note">⏳</div>
    <h4>🧩 ${T('多能工','Multi-skill','ជំនាញច្រើន')}</h4>${skillBlock(p)}
    <h4>📅 ${T('近 30 天出勤','Attendance, last 30 days','វត្តមាន 30 ថ្ងៃ')}</h4><div id="ar" class="note">⏳</div>
    <h4>🔁 ${T('停工／支援／調動歷史','Move history','')}</h4>${mv.length?moveTable(mv):`<p class="note">${T('沒有紀錄','None','')}</p>`}</div>`;
   document.body.appendChild(ov);ov.onclick=e=>{if(e.target===ov)ov.remove()};ov.querySelector('#cx').onclick=()=>ov.remove();ov.querySelector('#pv').onclick=()=>empCard(LIST[i-1].id);ov.querySelector('#nx').onclick=()=>empCard(LIST[i+1].id);ov.querySelector('#addmv').onclick=()=>{ov.remove();moveForm({emp:id,date:DAY,dept:p.d,fromGrp:p.grp})};
-  paintPhotos(ov);bindAsg(ov);const rows=await P.attRange(id,from,DAY);if(!ov.isConnected)return;ov.querySelector('#ar').outerHTML=rows.length?`<div class="tw" style="max-height:260px"><table><tr><th>${T('日期','Date','')}</th><th>${T('上班','In','')}</th><th>${T('下班','Out','')}</th><th>${T('工時','Hrs','')}</th></tr>${rows.map(([d,a])=>`<tr><td>${E(d)}</td><td>${E(a.tin||'—')}</td><td>${E(a.tout||'—')}</td><td>${a.hrs||'—'}</td></tr>`).join('')}</table></div><p class="note">${T('出勤','Present','')} ${rows.filter(([d,a])=>a.tin||a.tout||a.hrs).length} / ${rows.length} ${T('天（有出勤資料的日子）','days with data','')}</p>`:`<p class="note">${T('這段期間這台裝置沒有他的出勤資料。','No attendance on this device for this period.','')}</p>`}
+  paintPhotos(ov);bindAsg(ov);ehFill(ov,p).catch(e=>{const x=ov.querySelector('#eh');if(x)x.textContent='⚠️ '+e.message});const rows=await P.attRange(id,from,DAY);if(!ov.isConnected)return;ov.querySelector('#ar').outerHTML=rows.length?`<div class="tw" style="max-height:260px"><table><tr><th>${T('日期','Date','')}</th><th>${T('上班','In','')}</th><th>${T('下班','Out','')}</th><th>${T('工時','Hrs','')}</th></tr>${rows.map(([d,a])=>`<tr><td>${E(d)}</td><td>${E(a.tin||'—')}</td><td>${E(a.tout||'—')}</td><td>${a.hrs||'—'}</td></tr>`).join('')}</table></div><p class="note">${T('出勤','Present','')} ${rows.filter(([d,a])=>a.tin||a.tout||a.hrs).length} / ${rows.length} ${T('天（有出勤資料的日子）','days with data','')}</p>`:`<p class="note">${T('這段期間這台裝置沒有他的出勤資料。','No attendance on this device for this period.','')}</p>`}
 function asgBlock(p){const A=P.assignOf(p),L=[...Array(12)].map((_,i)=>'L'+(i+1));
   return `<div class="asg" data-emp="${E(p.id)}"><div class="form"><label>${T('工作','Job','')}<select class="aj"><option value="">—</option>${P.JOBS.map(j=>`<option value="${j[0]}" ${A.job===j[0]?'selected':''}>${E(LG==='zh'?j[1]:LG==='km'?j[3]:j[2])}</option>`).join('')}</select></label>
    <div class="w" style="display:flex;flex-wrap:wrap;gap:4px">${L.map(l=>`<label style="display:inline-flex;gap:3px;align-items:center;font-size:13px;color:var(--ink)"><input type="checkbox" class="al" value="${l}" ${A.lines.includes(l)?'checked':''}>${l}</label>`).join('')}</div>
@@ -111,6 +112,41 @@ function effBlock(p){const pct=v=>v==null?'—':(v>1.5?v:v*100).toFixed(1)+'%';
   const all=[...PROD.eff30.values()].filter(v=>v!=null),fac=all.length?all.reduce((a,b)=>a+b,0)/all.length:null;
   const t=p.line&&PROD.line.get(p.line),m=p.line&&PROD.eff30.get(p.line);const sim=t&&t.eff!=null?[t.eff,T('所在線當天','line, this day','')]:m!=null?[m,T('所在線近 30 天','line, 30 days','')]:fac!=null&&(p.d==='sew'||p.line)?[fac,T('全廠車縫近 30 天平均','factory sewing 30-day avg','')]:null;
   return `<dl class="kv">${p.line?`<dt>${T('線別','Line','')}</dt><dd>${E(p.line)}</dd><dt>${T('當天線效率','Line eff. this day','')}</dt><dd>${t?pct(t.eff):T('當天沒有日報','No report','')}</dd><dt>${T('近 30 天線效率','Line eff. 30 days','')}</dt><dd>${pct(m)}</dd>`:''}<dt>🧪 ${T('個人效率（模擬）','Personal eff. (simulated)','')}</dt><dd>${sim?`<span style="color:var(--warn)">${pct(sim[0])}</span> <small class="note">${T('依','from ','')}${sim[1]}</small>`:'—'}</dd></dl><p class="note">${T('🧪 模擬值：還沒有個人計件資料，先用所在線（或全廠）效率代入，只供參考，不能拿來算績效或獎金。有個人實績後自動改用實際值。','Simulated until individual piece data exists — not for bonus.','')}</p>`}
+/* v1.7 2026-11-29 Paul：效率歷史（推算，參考用）——車工＝當天所在線（有支援／調動紀錄就用那條線）的效率；
+   品管／機修／組長＝負責線別的效率（品管再加負責線的不良率）；裁剪＝裁剪日報效率；其他沒有線別的＝全廠車縫平均。
+   有 PSJHR 出勤的話，沒來的日子灰掉、不算進他的平均。 */
+let EHR=30;
+function ehRange(){const to=DAY;let from;if(EHR==='y')from=DAY.slice(0,4)+'-01-01';else from=new Date(new Date(DAY).getTime()-(EHR-1)*864e5).toISOString().slice(0,10);return [from,to]}
+function ehSeries(p,H,att){const A=P.assignOf(p),mv=P.moves().filter(m=>P.pid(m.emp)===P.pid(p.id));const qcJob=/qc|inline|endline/.test(A.job||''),cutJob=p.d==='cut'||A.job==='cutting';
+  const lineOn=d=>{const sp=mv.find(m=>m.type==='support'&&m.date===d&&m.toGrp);if(sp){const l=P.lineOf({grp:sp.toGrp});if(l)return [l,'🔀']}
+    const tr=mv.filter(m=>m.type==='transfer'&&m.date<=d).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];if(tr){const l=P.lineOf({grp:tr.toGrp});if(l)return [l,'']}
+    const nx=mv.filter(m=>m.type==='transfer'&&m.date>d).sort((a,b)=>String(a.date).localeCompare(String(b.date)))[0];if(nx&&nx.fromGrp){const l=P.lineOf({grp:nx.fromGrp});if(l)return [l,'']}return [p.line,'']};
+  const lines=A.lines&&A.lines.length&&!(p.d==='sew'&&p.line&&!qcJob&&A.job!=='mechanic')?A.lines:null;
+  const days=[...new Set([...H.fac.keys(),...H.cut.keys()])].sort();
+  const stop=new Set(mv.filter(m=>m.type==='stop').map(m=>m.date));
+  return days.map(d=>{let eff=null,src='',ln='',rate=null;
+    if(cutJob){const c=H.cut.get(d);eff=c?c.eff:null;src=T('裁剪日報','Cutting report','')}
+    else if(lines){let a=0,b=0;lines.forEach(l=>{const x=H.sew.get(l)&&H.sew.get(l).get(d);if(x&&x.eff!=null){const w=x.workers||1;a+=x.eff*w;b+=w}});eff=b?a/b:null;ln=lines.join(',');src=T('負責線','Assigned lines','');
+      if(qcJob){let i=0,r=0;lines.forEach(l=>{const x=H.qc.get(l)&&H.qc.get(l).get(d);if(x){i+=x.ins;r+=x.rej}});rate=i?r/i:null}}
+    else{const [l,tag]=lineOn(d);ln=l?(l+(tag?' '+tag:'')):'';const x=l&&H.sew.get(l)&&H.sew.get(l).get(d);if(x){eff=x.eff;src=T('所在線','Own line','')}else if(!l){const f=H.fac.get(d);eff=f?f.eff:null;src=T('全廠平均','Factory avg','')}}
+    const pr=att&&att.cov(d)?att.has(d):null;return {d,eff:eff==null?null:(eff>1.5?eff:eff*100),rate,ln,src,present:pr,stop:stop.has(d)}}).filter(r=>r.eff!=null||r.rate!=null)}
+function ehChart(rows){const W=640,Hh=170,pl=34,pb=22,pt=8,xs=rows.length;if(xs<2)return '';const vals=rows.map(r=>r.eff).filter(v=>v!=null);const mx=Math.max(100,...vals)*1.05,mn=0;
+  const X=i=>pl+(W-pl-6)*i/(xs-1),Y=v=>pt+(Hh-pt-pb)*(1-(v-mn)/(mx-mn));let path='',dots='';
+  rows.forEach((r,i)=>{if(r.eff==null)return;path+=(path?'L':'M')+X(i).toFixed(1)+','+Y(r.eff).toFixed(1);dots+=`<circle cx="${X(i).toFixed(1)}" cy="${Y(r.eff).toFixed(1)}" r="2.6" fill="${r.present===false||r.stop?'#9ca3af':'var(--acc,#2563eb)'}"><title>${r.d} ${r.eff.toFixed(1)}%${r.present===false?' · '+T('沒來','absent',''):''}</title></circle>`});
+  const avg=vals.reduce((a,b)=>a+b,0)/vals.length,grid=[0,50,100].filter(v=>v<=mx).map(v=>`<line x1="${pl}" x2="${W-6}" y1="${Y(v)}" y2="${Y(v)}" stroke="currentColor" stroke-opacity=".12"/><text x="${pl-4}" y="${Y(v)+3}" font-size="9" text-anchor="end" fill="currentColor" opacity=".6">${v}%</text>`).join('');
+  const lab=[0,Math.floor((xs-1)/2),xs-1].map((i,j)=>`<text x="${X(i)}" y="${Hh-6}" font-size="9" text-anchor="${['start','middle','end'][j]}" fill="currentColor" opacity=".6">${rows[i].d.slice(5)}</text>`).join('');
+  return `<svg viewBox="0 0 ${W} ${Hh}" style="width:100%;height:auto;max-height:200px">${grid}<line x1="${pl}" x2="${W-6}" y1="${Y(avg)}" y2="${Y(avg)}" stroke="#f59e0b" stroke-dasharray="4 3"/><path d="${path}" fill="none" stroke="var(--acc,#2563eb)" stroke-width="1.8"/>${dots}${lab}</svg>`}
+async function ehFill(ov,p){const box=ov.querySelector('#eh');if(!box)return;box.innerHTML='⏳ '+T('讀取日報推算中…','Reading reports…','');const [from,to]=ehRange();
+  const [H,att]=await Promise.all([P.effHistory(from,to),Promise.all([P.attRange(p.id,from,to),P.loadHR()]).then(([a,h])=>{const fs=(h&&h.files)||[];const s=new Set(a.filter(([d,o])=>o&&(o.tin||o.tout||o.hrs>0)).map(x=>x[0]));s.cov=d=>fs.some(f=>f.r&&d>=f.r[0]&&d<=(f.r[1]||f.r[0]));return fs.length?s:null}).catch(()=>null)]);if(!box.isConnected)return;
+  const rows=ehSeries(p,H,att),mine=rows.filter(r=>r.eff!=null&&r.present!==false&&!r.stop),avg=mine.length?mine.reduce((a,r)=>a+r.eff,0)/mine.length:null,best=mine.length?Math.max(...mine.map(r=>r.eff)):null,rt=rows.filter(r=>r.rate!=null);
+  const btn=(v,l)=>`<button class="btn s ${EHR===v?'p':''}" data-eh="${v}">${l}</button>`;
+  box.className='';box.innerHTML=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">${btn(30,T('近 30 天','30 days',''))}${btn(90,T('近 90 天','90 days',''))}${btn('y',T('今年','This year',''))}<button class="btn s" data-ehx>⬇️ Excel</button></div>
+   ${rows.length?`<p>🧪 ${T('推算平均','Est. average','')} <b>${avg==null?'—':avg.toFixed(1)+'%'}</b> · ${T('最高','Best','')} ${best==null?'—':best.toFixed(1)+'%'} · ${T('有算的天數','Days counted','')} ${mine.length}${rt.length?` · ${T('負責線不良率','Defect rate (lines)','')} <b>${(rt.reduce((a,r)=>a+r.rate,0)/rt.length*100).toFixed(1)}%</b>`:''}</p>${ehChart(rows)}
+   <div class="tw" style="max-height:240px"><table><tr><th>${T('日期','Date','')}</th><th>${T('線別','Line','')}</th><th>${T('效率','Eff.','')}</th>${rt.length?`<th>${T('不良率','Defect %','')}</th>`:''}<th>${T('依據','Basis','')}</th><th>${T('出勤','Att.','')}</th></tr>${rows.slice().reverse().map(r=>`<tr style="${r.present===false||r.stop?'opacity:.5':''}"><td>${E(r.d)}</td><td>${E(r.ln||'—')}</td><td><b>${r.eff==null?'—':r.eff.toFixed(1)+'%'}</b></td>${rt.length?`<td>${r.rate==null?'—':(r.rate*100).toFixed(1)+'%'}</td>`:''}<td class="note">${E(r.src)}</td><td>${r.stop?'🛑':r.present===true?'✅':r.present===false?'—':''}</td></tr>`).join('')}</table></div>`
+   :`<p class="note">${T('這段期間沒有可推算的日報。','No reports in this period.','')}</p>`}
+   <p class="note">${T('🧪 推算值，不是個人實績：車工用當天所在線（有支援／調動紀錄就換線），品管／機修用負責線，裁剪用裁剪日報。灰色＝那天沒來或停工，不算平均。','🧪 Estimate, not personal output.','')}</p>`;
+  box.querySelectorAll('[data-eh]').forEach(b=>b.onclick=()=>{EHR=b.dataset.eh==='y'?'y':+b.dataset.eh;ehFill(ov,p)});
+  const x=box.querySelector('[data-ehx]');if(x)x.onclick=()=>xlsx([['日期 Date','線別 Line','效率 Eff %','不良率 Defect %','依據 Basis','出勤 Att.']].concat(rows.map(r=>[r.d,r.ln,r.eff==null?'':+r.eff.toFixed(1),r.rate==null?'':+(r.rate*100).toFixed(1),r.src,r.stop?'停工':r.present===true?'Y':r.present===false?'N':''])),'效率歷史_'+p.id+'_'+from+'_'+to+'.xlsx')}
 const LV=['','⊕','◔','◑','◕','●'];
 function skillBlock(p){const a=SK.get(P.pid(p.id))||[];if(!a.length)return `<p class="note">${T('PSJHR 技能矩陣還沒有他的紀錄（多能工矩陣建好後會自動出現）。','No skill-matrix record yet.','')}</p>`;
   const multi=a.filter(x=>+x.level>=4).length;return `<p><b>${multi>=3?'✅ '+T('多能工','Multi-skilled',''):T('單能／培訓中','Single-skill / training','')}</b>（${T('熟練 ◕ 以上','◕ or above','')} ${multi} ${T('項','','')}）</p><div>${a.map(x=>`<span class="tag">${LV[+x.level]||''} ${E(x.op||x.opName||'')}${x.grade?' ('+E(x.grade)+')':''}</span>`).join(' ')}</div>`}

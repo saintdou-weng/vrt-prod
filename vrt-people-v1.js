@@ -108,9 +108,22 @@ async function production(date){const mo=date.slice(0,7);const [sw,ct]=await Pro
   const cd=ct.filter(r=>String(r.date).slice(0,10)===date);const from=new Date(new Date(date).getTime()-29*864e5).toISOString().slice(0,10);
   const l30=new Map();sw.forEach(r=>{const d=String(r.date).slice(0,10);if(d<from||d>date)return;const k=ln(r);if(!l30.has(k))l30.set(k,[]);l30.get(k).push(r)});const eff30=new Map();l30.forEach((a,k)=>eff30.set(k,effW(a)));
   return {line,sewDays:sd.length,cutWorkers:cd.length?Math.max(...cd.map(x=>+x.workers||0)):null,cutDays:cd.length,eff30}}
+/* v1.7 2026-11-29 Paul：效率歷史（推算）——每條線每天效率（車縫日報，人數加權）、裁剪每天效率、品管每線每天檢驗／不良。給員工卡畫歷史表與圖表。 */
+const lnK=r=>{const v=String(r.lineNo||r.line||r.lineName||'').replace(/^Line\s*/i,'').replace(/^L/i,'').replace(/^0+/,'');return /^\d{1,2}$/.test(v)?'L'+v:''};
+function monthsIn(from,to){const out=[];let y=+from.slice(0,4),m=+from.slice(5,7);const ey=+to.slice(0,4),em=+to.slice(5,7);while(y<ey||(y===ey&&m<=em)){out.push(y+'-'+String(m).padStart(2,'0'));m++;if(m>12){m=1;y++}if(out.length>24)break}return out}
+const EH={};
+function effHistory(from,to){const k=from+'|'+to;if(EH[k])return EH[k];return EH[k]=(async()=>{const ms=monthsIn(from,to);const [sw,ct,qc]=await Promise.all(['sewing','cutting','qc'].map(t=>Promise.all(ms.map(m=>prodTool(t,m))).then(a=>a.flat())));
+  const inR=r=>{const d=String(r.date||'').slice(0,10);return /^20\d\d-\d\d-\d\d$/.test(d)&&d>=from&&d<=to?d:''};
+  const sew=new Map(),fac=new Map(),cut=new Map(),q=new Map(),gb=(M,k)=>{if(!M.has(k))M.set(k,new Map());return M.get(k)};
+  const tmp=new Map();sw.forEach(r=>{const d=inR(r),l=lnK(r);if(!d||!l)return;const kk=l+'|'+d;if(!tmp.has(kk))tmp.set(kk,[]);tmp.get(kk).push(r)});
+  tmp.forEach((a,kk)=>{const [l,d]=kk.split('|');gb(sew,l).set(d,{eff:effW(a),workers:Math.max(...a.map(x=>+x.workers||0)),pieces:a.reduce((s,x)=>s+(+x.pieces||0),0)})});
+  const byD=new Map();sw.forEach(r=>{const d=inR(r);if(!d)return;if(!byD.has(d))byD.set(d,[]);byD.get(d).push(r)});byD.forEach((a,d)=>fac.set(d,{eff:effW(a),pieces:a.reduce((s,x)=>s+(+x.pieces||0),0)}));
+  const cD=new Map();ct.forEach(r=>{const d=inR(r);if(!d)return;if(!cD.has(d))cD.set(d,[]);cD.get(d).push(r)});cD.forEach((a,d)=>cut.set(d,{eff:effW(a),pieces:a.reduce((s,x)=>s+(+x.pieces||0),0),workers:Math.max(...a.map(x=>+x.workers||0))}));
+  qc.filter(r=>r&&!r._vrtEntity&&r.reportKind!=='sewingkpi').forEach(r=>{const d=inR(r);if(!d)return;const l=lnK(r)||'ALL';const m=gb(q,l),o=m.get(d)||{ins:0,rej:0};o.ins+=+r.inspected||0;o.rej+=+r.rejected||0;m.set(d,o)});
+  return {sew,fac,cut,qc:q,from,to}})()}
 /* 技能矩陣（PSJHR 多能工，模組 3 完成後由雲端工具 skills 提供；還沒有就回空） */
 let SKP=null;function skills(){return SKP||(SKP=(async()=>{const G=gas();if(!G)return new Map();try{const m=await fetch(G+'?action=smartManifest&tool=skills&t='+Date.now(),{redirect:'follow',cache:'no-store'}).then(r=>r.json());const H=(m.data||m).hashes||{};const ks=Object.keys(H);
   const bs=await Promise.all(ks.map(x=>fetch(G+'?action=smartBucket&tool=skills&bucket='+encodeURIComponent(x)+'&hash='+encodeURIComponent(H[x]),{redirect:'follow'}).then(r=>r.json()).then(j=>((j.data&&j.data.records)||[]).map(r=>r._vrtValue||r)).catch(()=>[])));const M=new Map();
   bs.flat().filter(r=>r&&r.emp&&!r.deleted&&r.kind!=='op').forEach(r=>{const k=pid(r.emp);if(!M.has(k))M.set(k,[]);M.get(k).push(r)});return M}catch(_){return new Map()}})())}
-g.VRTPeople={version:'1.6.0',attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
+g.VRTPeople={version:'1.7.0',effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
 })(window);
