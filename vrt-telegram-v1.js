@@ -47,16 +47,30 @@
   async function options(){const S=TGS();const data=await getData();const rows=S.rowsOf(cfg.kind,data),fn=S.dateFnOf(cfg.kind),today=S.localToday();let opts=S.periodOptions(rows,state.period,fn,today);
     const K=S.KINDS[cfg.kind];if(K.anchor==='today'){const P=S.periodOf(state.period,today,today);if(!opts.some(o=>o.key===P.key))opts.unshift({key:P.key,anchor:P.start,label:P.label,count:0});opts.sort((a,b)=>b.anchor<a.anchor?-1:b.anchor>a.anchor?1:0)}
     return {opts:opts.slice(0,60),data}}
-  async function build(){const S=TGS();const data=await getData();return S.build(cfg.kind,data,state.period,state.anchor,{metaLine:cfg.metaLine?cfg.metaLine():'網頁送出 sent from web · '+S.esc(new Date().toISOString().slice(0,16).replace('T',' '))})}
+  /* v1.3 (2026-11-29 Paul：PROD 各分頁摘要要能選語言，學 GASCheck／HRA）：中英（原樣，跟機器人一致）／中文／English／ខ្មែរ+English。
+     只在網頁端改字，數字一個都不動；機器人 /day /week 仍是中英。 */
+  const TL_KEY='vrt_tg_text_lang',CJ='㐀-鿿';
+  const rxZh=new RegExp('(['+CJ+'）)])[  ]+([A-Za-z][A-Za-z &/.\'\\-]*?(?:\\s*\\([^)]*\\))?)(?=\\s*[:：·|<\\n）)]|\\s*$)','gm');
+  const rxEn=new RegExp('['+CJ+'、／]+[  ]+(?=[A-Za-z])','g');
+  const rxPair=new RegExp('(['+CJ+']['+CJ+'／、]*)[  ]+(?=[A-Za-z])','g');
+  let KMD=null;
+  async function langTx(t){const m=state.tl||'bi';if(!t||m==='bi')return t;t=String(t);
+    if(m==='zh')return t.replace(rxZh,'$1');
+    if(m==='en')return t.replace(rxEn,'');
+    if(m==='km'){try{if(!KMD&&g.VRTI18n&&g.VRTI18n.load)KMD=await g.VRTI18n.load('km')}catch(_){}const ex=KMD&&KMD.exact;
+      return t.replace(rxPair,(all,zh)=>{const k=zh.length>=2&&ex?ex.get(zh):'';return k?k+' ':''})}
+    return t}
+  async function build(){const b=await build0();if(b&&b.text)b.text=await langTx(b.text);return b}
+  async function build0(){const S=TGS();const data=await getData();return S.build(cfg.kind,data,state.period,state.anchor,{metaLine:cfg.metaLine?cfg.metaLine():'網頁送出 sent from web · '+S.esc(new Date().toISOString().slice(0,16).replace('T',' '))})}
   function ensureUI(){if(els.modal)return;const st=document.createElement('style');st.textContent=css;document.head.appendChild(st);
     const m=document.createElement('div');m.id='vrtTgModal';m.innerHTML='<div class="box"><div class="hd"><span style="font-size:20px">✈️</span><div><b>'+L('傳送至 Telegram 群組','Send to Telegram group')+'</b><small id="vrtTgKind"></small></div><button class="x" data-act="close">&times;</button></div>'+
       '<div class="bd"><div><label>'+L('期間類型','Period type')+'</label><div class="seg" id="vrtTgSeg"></div></div>'+
       '<div class="row"><div><label>'+L('期間（有資料的）','Period (with data)')+'</label><select id="vrtTgPeriod"></select></div><div><label>'+L('群組 ID（留空＝預設群組）','Chat ID (blank = default group)')+'</label><input id="vrtTgChat" placeholder="-100…"></div></div>'+
-      '<div><label>'+L('訊息預覽','Preview')+' <span class="stat" id="vrtTgStat"></span></label><pre id="vrtTgPreview"></pre></div>'+
+      '<div><label>'+L('摘要語言','Summary language')+'</label><select id="vrtTgLang"><option value="bi">中文 + English</option><option value="zh">中文</option><option value="en">English</option><option value="km">ខ្មែរ + English</option></select></div>'+'<div><label>'+L('訊息預覽','Preview')+' <span class="stat" id="vrtTgStat"></span></label><pre id="vrtTgPreview"></pre></div>'+
       '<div class="ai" id="vrtTgAi"></div>'+
-      '<div class="note">'+L('中文／English 同一則；與機器人 /day /week /month /year 的內容一致。','Bilingual; identical to what the bot sends for /day /week /month /year.')+' '+L('🤖 AI 摘要只改寫文字，數字逐一核對，不符就不採用。','🤖 AI summary only rewrites the text; every number is checked and a mismatch is rejected.')+'</div></div>'+
+      '<div class="note">'+L('預設中英同一則，與機器人 /day /week /month /year 一致；可改只中文、只英文或柬文＋英文（數字不變）。','Default bilingual, same as the bot; you can switch to Chinese, English or Khmer+English (numbers unchanged).')+' '+L('🤖 AI 摘要只改寫文字，數字逐一核對，不符就不採用。','🤖 AI summary only rewrites the text; every number is checked and a mismatch is rejected.')+'</div></div>'+
       '<div class="ft"><button class="btn" data-act="close">'+L('取消','Cancel')+'</button><button class="btn" data-act="copy">📋 '+L('複製','Copy')+'</button><button class="btn" id="vrtTgAiBtn" data-act="ai" title="Claude">🤖 '+L('AI 摘要','AI summary')+'</button><button class="btn p" id="vrtTgSend" data-act="send">✈️ '+L('確認傳送','Send')+'</button></div></div>';
-    document.body.appendChild(m);els.modal=m;els.seg=m.querySelector('#vrtTgSeg');els.period=m.querySelector('#vrtTgPeriod');els.chat=m.querySelector('#vrtTgChat');els.preview=m.querySelector('#vrtTgPreview');els.stat=m.querySelector('#vrtTgStat');els.send=m.querySelector('#vrtTgSend');els.kind=m.querySelector('#vrtTgKind');els.ai=m.querySelector('#vrtTgAi');els.aiBtn=m.querySelector('#vrtTgAiBtn');
+    document.body.appendChild(m);els.modal=m;els.seg=m.querySelector('#vrtTgSeg');els.period=m.querySelector('#vrtTgPeriod');els.chat=m.querySelector('#vrtTgChat');els.preview=m.querySelector('#vrtTgPreview');els.stat=m.querySelector('#vrtTgStat');els.send=m.querySelector('#vrtTgSend');els.kind=m.querySelector('#vrtTgKind');els.ai=m.querySelector('#vrtTgAi');els.aiBtn=m.querySelector('#vrtTgAiBtn');els.tl=m.querySelector('#vrtTgLang');try{state.tl=localStorage.getItem(TL_KEY)||'bi'}catch(_){state.tl='bi'}els.tl.value=state.tl;els.tl.addEventListener('change',()=>{state.tl=els.tl.value;try{localStorage.setItem(TL_KEY,state.tl)}catch(_){}preview()});
     const S=TGS();els.seg.innerHTML=S.PERIODS.map(p=>'<button data-p="'+p+'">'+S.PERIOD_LABEL[p].zh+' '+S.PERIOD_LABEL[p].en+'</button>').join('');
     m.addEventListener('click',e=>{const t=e.target.closest('[data-act],[data-p]');if(!t)return;if(t.dataset.p){setPeriod(t.dataset.p);return}const a=t.dataset.act;if(a==='close')close();else if(a==='copy')copy();else if(a==='send')send();else if(a==='ai')aiSummary()});
     m.addEventListener('click',e=>{if(e.target===m)close()});
