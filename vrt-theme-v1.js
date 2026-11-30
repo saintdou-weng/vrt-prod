@@ -36,3 +36,6 @@
 
 /* 2026-11-30 Paul：卡片傾斜、吸頂導航、平滑滾動（共用 ac-admin/shared/motion-fx.js） */
 (function(){try{if(window.VRTMotionFx||document.querySelector('script[src*="motion-fx.js"]'))return;var s=document.createElement('script');s.src='https://saintdou-weng.github.io/ac-admin/shared/motion-fx.js?v=1';s.defer=true;(document.head||document.documentElement).appendChild(s)}catch(_){}})();
+
+/* 2026-11-30：localStorage 空間守門（備份搬進 IndexedDB、滿了自動騰空間，不刪資料） */
+(function(){try{if(window.VRTLsVault||document.querySelector('script[src*="ls-guard.js"]'))return;var s=document.createElement('script');s.src='https://saintdou-weng.github.io/ac-admin/shared/ls-guard.js?v=1';(document.head||document.documentElement).appendChild(s)}catch(_){}})();
