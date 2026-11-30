@@ -69,7 +69,7 @@ function idbGet(db,key){return new Promise(res=>{try{const q=indexedDB.open(db);
    原因：PSJERP 10/28 起把 BOM、採購單價、採購拆到另一把鍵（db_real_v5#bom／#price／#purchase），舊版只讀主鍵 → 料價全空、BOM 全空，成本被算得太低。
    現在：BOM 用 ERP 訂單用料（W_COD550，每張訂單的主料／副料總用量），單價用 ERP 採購單價（W_CPU795，沒有再用採購單 W_CPU350），單位不同自動換算。 */
 const UNIT=u=>{u=String(u||'').toUpperCase().replace(/[^A-Z一-鿿]/g,'');if(/^(Y|YD|YDS|YARD|碼)$/.test(u))return 'YD';if(/^(M|MT|MTR|MTRS|METER|米|公尺)$/.test(u))return 'M';if(/^(PC|PCS|件|個|EA|SET|只|支|PR|PAIR|雙)$/.test(u))return 'PC';if(/^(DZ|DOZ|DOZEN|打)$/.test(u))return 'DZ';if(/^(GRS|GROSS|籮)$/.test(u))return 'GRS';if(/^(KG|KGS|公斤)$/.test(u))return 'KG';if(/^(LB|LBS|磅)$/.test(u))return 'LB';if(/^(CM)$/.test(u))return 'CM';return u};
-const FX={'YD>M':0.9144,'M>YD':1.0936,'PC>DZ':1/12,'DZ>PC':12,'PC>GRS':1/144,'GRS>PC':144,'DZ>GRS':1/12,'GRS>DZ':12,'KG>LB':2.2046,'LB>KG':0.4536,'CM>M':0.01,'CM>YD':0.010936};
+const FX={'YD>M':0.9144,'M>YD':1.0936,'PC>DZ':1/12,'DZ>PC':12,'PC>GRS':1/144,'GRS>PC':144,'DZ>GRS':1/12,'GRS>DZ':12,'KG>LB':2.2046,'LB>KG':0.4536,'CM>M':0.01,'PC>K':0.001,'K>PC':1000,'CONE>CONE':1,'CM>YD':0.010936};
 function convF(from,to){const a=UNIT(from),b=UNIT(to);if(!a||!b||a===b)return {f:1,ok:true};const f=FX[a+'>'+b];return f?{f,ok:true}:{f:1,ok:false}}
 async function loadErp(){const [db,acc,bom,price,pur]=await Promise.all([idbGet('psjerp','db_real_v5'),idbGet('psjerp','psjerp_acc_cache'),idbGet('psjerp','db_real_v5#bom'),idbGet('psjerp','db_real_v5#price'),idbGet('psjerp','db_real_v5#purchase')]);
   const P=new Map(),put=(k,o)=>{if(!k)return;const x=P.get(k);if(!x||o.d>x.d)P.set(k,o)};
@@ -85,7 +85,7 @@ async function loadErp(){const [db,acc,bom,price,pur]=await Promise.all([idbGet(
   const O=new Map();EO.forEach((a,k)=>{a.forEach(o=>{const v=+o.price||0;if(!(v>0))return;const d=o.order_date||o.od_date||o.delivery||'';const x=O.get(k);if(!x||d>x.d)O.set(k,{v,d,cust:o.cust||''})})});ST.oprice=O;
   /* ERP BOM（W_COD550）依訂單號／自編單號，再彙總到款號 */
   const BO=new Map(),BS=new Map();(Array.isArray(bom)?bom:(db&&db.bom)||[]).forEach(b=>{if(!b||b.deleted_at)return;const k=b.od_no||('#'+N(b.my_no));(BO.get(k)||BO.set(k,[]).get(k)).push(b);const sk=N(b.style);if(sk){const x=BS.get(sk)||BS.set(sk,new Map()).get(sk);x.set(k,1)}});
-  const PB=new Map();BO.forEach((rows,od)=>{rows.slice(0,1).forEach(b=>{[b.my_no,b.po_no].forEach(x=>{const k=N(x);if(k&&!PB.has(k))PB.set(k,od)})})});ST.pob=PB;const OQ=new Map();EO.forEach(a=>a.forEach(o=>{if(o.od_no)OQ.set(o.od_no,(OQ.get(o.od_no)||0)+(+o.qty||0))}));ST.odq=OQ;
+  const PB=new Map();BO.forEach((rows,od)=>{rows.slice(0,1).forEach(b=>{[b.my_no,b.po_no].forEach(x=>{const k=N(x);if(k&&!PB.has(k))PB.set(k,od)})})});ST.pob=PB;const OQ=new Map(),seenL=new Set();EO.forEach(a=>a.forEach(o=>{if(!o.od_no)return;const lk=o.od_no+'|'+(o.od_seq||'')+'|'+(o.clr||'')+'|'+(o.size||'');if(seenL.has(lk))return;seenL.add(lk);OQ.set(o.od_no,(OQ.get(o.od_no)||0)+(+o.qty||0))}));ST.odq=OQ;/* 同一行重複匯入只算一次 */
   const PO=new Map();EO.forEach(a=>a.forEach(o=>{[o.my_no,o.po_no].forEach(x=>{const k=N(x);if(k){(PO.get(k)||PO.set(k,[]).get(k)).push(o)}})}));ST.poo=PO;
   ST.ebo=BO;ST.ebs=BS;ST.erp=!!db;try{EK.clear()}catch(_){}ST.bomRows=[...BO.values()].reduce((a,x)=>a+x.length,0)}
 /* 一款的 ERP BOM：取這款最近一張有 BOM 的訂單（期間內的優先），算每件用量 × 單價 */
@@ -97,9 +97,11 @@ function erpBom(g,a,b,pos){/* 11/30：先用這款排單／車縫的 PO（ERP �
 function bomCalc(best,ek){const R=best.rows;
   /* 11/30：同一張訂單的 BOM 會按顏色／尺寸分很多列，每列用量÷該列件數再加總會重複算 → 改成「整張訂單總用料金額 ÷ 整張訂單件數」（件數用 ERP 訂單數量） */
   const grpQ={};R.forEach(r=>{const k=r.type+'|'+N(r.material)+'|'+N(r.color);grpQ[k]=(grpQ[k]||0)+(+r.order_qty||0)});const maxG=Math.max(1,...Object.values(grpQ));
-  const oq=Math.max(1,(ST.odq&&ST.odq.get(best.od))||maxG);let main=0,trim=0,miss=0,erpN=0,uBad=0;
+  const eq=(ST.odq&&ST.odq.get(best.od))||0,oq=Math.max(1,eq&&eq<=maxG*3?Math.max(eq,maxG):maxG);let main=0,trim=0,miss=0,erpN=0,uBad=0;
   const lines=R.map(r=>{const q=(+r.total_use||0)/oq;const nm=N(r.material),c=N(r.color);const hit=ST.price&&(ST.price.get(nm+'|'+c)||ST.price.get(nm)||ST.price.get(N(r.material_no)));let pr=null,src='',cv={f:1,ok:true};
-    if(hit){cv=convF(r.unit,r.buy_unit||hit.u);pr=hit.v;src=hit.src+' '+String(hit.d).slice(0,7);erpN++;if(!cv.ok)uBad++}
+    /* 11/30：照 PSJERP 成本算法——BOM 列本身有單價就用它（跟 ERP 成本頁一致），沒有才查採購單價；單位對不上又不會換算的，不算進成本、標出來（不再當 1:1 硬算） */
+    if(+r.price>0){pr=+r.price;src='BOM';erpN++}
+    else if(hit){cv=convF(r.unit,r.buy_unit||hit.u);if(cv.ok){pr=hit.v;src=hit.src+' '+String(hit.d).slice(0,7);erpN++}else{uBad++}}
     const c2=pr!=null&&q?q*cv.f*pr:null;if(c2==null&&q)miss++;else if(c2){if(r.type==='main')main+=c2;else trim+=c2}
     return {type:r.type,name:r.material,cat:r.type==='main'?T('主料','Main','សម្ភារៈចម្បង'):T('副料','Trim','គ្រឿងបន្ថែម'),desc:[r.position,r.supplier].filter(Boolean).join(' · '),color:r.color||'',q,u:r.unit||'',pr,pu:r.buy_unit||(hit&&hit.u)||'',src,c:c2,uBad:!cv.ok}});
   const MG=new Map();lines.forEach(l=>{const k=l.type+'|'+N(l.name)+'|'+N(l.color);const x=MG.get(k);if(!x)MG.set(k,Object.assign({},l));else{x.q+=l.q;x.c=(x.c==null&&l.c==null)?null:(x.c||0)+(l.c||0);x.uBad=x.uBad||l.uBad}});
