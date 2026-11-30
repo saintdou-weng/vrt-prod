@@ -85,19 +85,24 @@ async function loadErp(){const [db,acc,bom,price,pur]=await Promise.all([idbGet(
   const O=new Map();EO.forEach((a,k)=>{a.forEach(o=>{const v=+o.price||0;if(!(v>0))return;const d=o.order_date||o.od_date||o.delivery||'';const x=O.get(k);if(!x||d>x.d)O.set(k,{v,d,cust:o.cust||''})})});ST.oprice=O;
   /* ERP BOM（W_COD550）依訂單號／自編單號，再彙總到款號 */
   const BO=new Map(),BS=new Map();(Array.isArray(bom)?bom:(db&&db.bom)||[]).forEach(b=>{if(!b||b.deleted_at)return;const k=b.od_no||('#'+N(b.my_no));(BO.get(k)||BO.set(k,[]).get(k)).push(b);const sk=N(b.style);if(sk){const x=BS.get(sk)||BS.set(sk,new Map()).get(sk);x.set(k,1)}});
-  ST.ebo=BO;ST.ebs=BS;ST.erp=!!db;ST.bomRows=[...BO.values()].reduce((a,x)=>a+x.length,0)}
+  ST.ebo=BO;ST.ebs=BS;ST.erp=!!db;try{EK.clear()}catch(_){}ST.bomRows=[...BO.values()].reduce((a,x)=>a+x.length,0)}
 /* 一款的 ERP BOM：取這款最近一張有 BOM 的訂單（期間內的優先），算每件用量 × 單價 */
-function erpBom(g,a,b){const k=N(g.title),ods=ST.ebs&&ST.ebs.get(k);if(!ods)return null;let best=null;
+function erpBom(g,a,b){const ek=erpKey(g.title),k=ek.k,ods=ST.ebs&&ST.ebs.get(k);if(!ods)return null;let best=null;
   [...ods.keys()].forEach(od=>{const rows=ST.ebo.get(od)||[];const d=(rows[0]&&rows[0].order_date)||'';const inP=a&&d&&d>=a&&d<=b;const sc=(inP?1e9:0)+(+String(d).replace(/\D/g,'')||0);if(!best||sc>best.sc)best={od,rows,d,sc}});
   if(!best)return null;const R=best.rows,oq=Math.max(1,+(R.find(r=>+r.order_qty>0)||{}).order_qty||1);let main=0,trim=0,miss=0,erpN=0,uBad=0;
   const lines=R.map(r=>{const q=(+r.total_use||0)/(+r.order_qty||oq);const nm=N(r.material),c=N(r.color);const hit=ST.price&&(ST.price.get(nm+'|'+c)||ST.price.get(nm)||ST.price.get(N(r.material_no)));let pr=null,src='',cv={f:1,ok:true};
     if(hit){cv=convF(r.unit,r.buy_unit||hit.u);pr=hit.v;src=hit.src+' '+String(hit.d).slice(0,7);erpN++;if(!cv.ok)uBad++}
     const c2=pr!=null&&q?q*cv.f*pr:null;if(c2==null&&q)miss++;else if(c2){if(r.type==='main')main+=c2;else trim+=c2}
     return {type:r.type,name:r.material,cat:r.type==='main'?T('主料','Main','សម្ភារៈចម្បង'):T('副料','Trim','គ្រឿងបន្ថែម'),desc:[r.position,r.supplier].filter(Boolean).join(' · '),color:r.color||'',q,u:r.unit||'',pr,pu:r.buy_unit||(hit&&hit.u)||'',src,c:c2,uBad:!cv.ok}});
-  return {od:best.od,d:best.d,oq,main,trim,mat:main+trim,miss,erpN,uBad,lines,n:R.length}}
+  return {od:best.od,d:best.d,oq,main,trim,mat:main+trim,miss,erpN,uBad,lines,n:R.length,ek}}
 /* 價格條件：WPL 是到府價（DDP，VRT 付美國關稅＋運到客戶的費用）；其他預設 FOB。可在頁面改，存在這台裝置 */
 const TERMS_DEF={WPL:{t:'DDP',fr:0.18,duty:10,base:0}};
 let TERMS=(()=>{try{return Object.assign({},TERMS_DEF,JSON.parse(localStorage.getItem('vrt_bc_terms')||'{}'))}catch(_){return Object.assign({},TERMS_DEF)}})();
+/* 11/30：生產平台的款號常帶顏色／尺寸／版次（1117KWHT-MC、A1544GWHT、WPL203-50），ERP 用基本款號（1117K、A1544、WPL203）→ 先完全相同，再找最長的 ERP 款號前綴，再用「-」前面的基本款號找 */
+const EK=new Map();function erpKey(title){const t=N(title);if(EK.has(t))return EK.get(t);let k=null,how='';const has=x=>(ST.ebs&&ST.ebs.has(x))||(ST.eo&&ST.eo.has(x));
+  if(has(t)){k=t;how='='}else{const keys=[...new Set([...(ST.ebs?ST.ebs.keys():[]),...(ST.eo?ST.eo.keys():[])])];let best='';keys.forEach(x=>{if(x.length>=4&&x.length>best.length&&t.startsWith(x))best=x});
+    if(best){k=best;how='prefix'}else{const base=N(String(title).split(/[-_\s]/)[0]);if(base.length>=4){const c=keys.filter(x=>x.startsWith(base)&&(ST.ebs&&ST.ebs.has(x))).sort((a,b)=>a.length-b.length);if(c.length){k=c[0];how='base'}}}}
+  const r={k:k||t,how,ok:!!k};EK.set(t,r);return r}
 function termOf(cust){const k=String(cust||'').toUpperCase();for(const c in TERMS){if(k.includes(c))return Object.assign({c},TERMS[c])}return {c:'',t:'FOB',fr:0,duty:0,base:0}}
 const accAt=p=>{const M=ST.acc||[];if(!M.length||!p)return null;const m=String(p).slice(0,7);let best=null;M.forEach(x=>{if(x.p<=m)best=x});return best||M[0]};
 /* ── 預擬 BOM：同客戶、品名相近、最近 ── */
@@ -121,10 +126,10 @@ function cost(g,rg,a,b){const cs=g.bom&&g.bom.costingSummary||{},prof=g.bom&&g.b
     if(cc==null&&q)miss++;else if(cc){if(isMain)main+=cc;else trim+=cc}return {type:isMain?'main':'trim',name:i.itemName||i.item||'',cat:isMain?T('主料','Main',''):T('副料','Trim',''),desc:i.description||'',color:i.color||'',q,u:i.unit||'',pr,src:s2,c:cc}});
   const has=eb||items.length;
   /* 工：SMV ÷ 這款實際車縫效率 × 每分鐘工資；費：工 × 50%（或 ACC 實際比例） */
-  const R=ST.rates,eo=(ST.eo&&ST.eo.get(N(g.title)))||[],smvE=(eo.find(o=>+o.smv>0.01)||{}).smv,smv=+g.smv||+smvE||0,effP=effW(rg&&rg.sew&&rg.sew.length?rg.sew:(g.sew||[]));const eff=effP&&effP>=30&&effP<=130?effP:null,useEff=eff||85;
+  const R=ST.rates,eo=(ST.eo&&ST.eo.get(erpKey(g.title).k))||[],smvE=(eo.find(o=>+o.smv>0.01)||{}).smv,smv=+g.smv||+smvE||0,effP=effW(rg&&rg.sew&&rg.sew.length?rg.sew:(g.sew||[]));const eff=effP&&effP>=30&&effP<=130?effP:null,useEff=eff||85;
   const lab=R&&smv?smv/(useEff/100)*R.lpm:null,lab100=R&&smv?smv*R.lpm:null,ohPct=OHM==='acc'&&R?R.ratio*100:50,oh=lab!=null?lab*ohPct/100:null;
   /* 售價、價格條件（DDP 要扣運費、關稅） */
-  const op=ST.oprice&&ST.oprice.get(N(g.title));const price=op?op.v:(A.price||null);const tm=termOf(g.cust||(op&&op.cust));
+  const op=ST.oprice&&ST.oprice.get(erpKey(g.title).k);const price=op?op.v:(A.price||null);const tm=termOf(g.cust||(op&&op.cust));
   const fr=tm.t==='DDP'?+tm.fr||0:0,dRate=tm.t==='DDP'?((+tm.duty||0)+(+tm.base||0))/100:0,duty=price&&dRate?(price-fr)*dRate/(1+dRate):0,other=0.02;
   const B={main:has?main:null,trim:has?trim:null,mat:has?main+trim:null,lab,lab100,oh,ohPct,fr,duty,other,term:tm,eff,useEff,smv,miss,erpN,uBad,lines,draft,src,eb};
   B.cost=B.mat!=null&&lab!=null?B.mat+lab+oh+fr+duty+other:null;B.price=price;B.priceSrc=op?'ERP '+String(op.d).slice(0,7):A.price?'BOM':'';B.fob=price!=null?price-fr-duty:null;
@@ -183,7 +188,7 @@ function cardHtml(r){const g=r.g,c=r.c,A=c.A,B=c.B,ph=photoOf(g),open=OPEN===g.k
 function detHtml(r){const g=r.g,A=r.c.A,B=r.c.B,R=ST.rates;
   const row=(l,a,b,d)=>`<tr><td>${l}</td><td class="n a">${a}</td><td class="n b">${b}</td><td class="note" style="margin:0">${d||''}</td></tr>`;
   const tm=B.term;let h=`<table class="cmp"><tr><th>${T('每件成本組成','Cost per piece','')}</th><th class="n">A ${T('報價當時','Quote time','')}</th><th class="n">B ${T('現在工廠','Current','')}</th><th>${T('怎麼來的','How','')}</th></tr>`+
-   row('🟦 '+T('主料（布）','Main fabric',''),'',$$(B.main),B.src==='erp'?T('ERP 訂單用料 ','ERP BOM order ','')+E(B.eb.od)+' · '+B.erpN+'/'+B.lines.length+T(' 項有採購單價',' lines priced',''):B.src==='draft'?T('預擬：用 ','Draft from ','')+E(B.draft.src.title):B.src==='prod'?T('生產平台 BOM','Platform BOM',''):'—')+
+   row('🟦 '+T('主料（布）','Main fabric',''),'',$$(B.main),B.src==='erp'?T('ERP 訂單用料 ','ERP BOM order ','')+E(B.eb.od)+(B.eb.ek&&B.eb.ek.how&&B.eb.ek.how!=='='?' · '+T('對到 ERP 款號 ','matched ERP style ','')+E(B.eb.ek.k):'')+' · '+B.erpN+'/'+B.lines.length+T(' 項有採購單價',' lines priced',''):B.src==='draft'?T('預擬：用 ','Draft from ','')+E(B.draft.src.title):B.src==='prod'?T('生產平台 BOM','Platform BOM',''):'—')+
    row('🟪 '+T('副料（輔料、包材）','Trims & packing',''),'',$$(B.trim),'')+
    row('<b>'+T('材料小計','Material','')+'</b>',$$(A.mat),'<b>'+$$(B.mat)+'</b>',B.price&&B.mat!=null?T('佔售價 ','of price ','')+F(B.mat/B.price*100,1)+'%':'')+
    row('🟩 '+T('工資','Labour',''),$$(A.conv),$$(B.lab),R&&B.smv?`SMV ${F(B.smv,2)} ÷ ${T('車縫效率','eff.','')} ${F(B.useEff,1)}%${B.eff?'':T('（沒車縫紀錄先用 85%）','(85% assumed)','')} × $${F(R.lpm,4)}/${T('分','min','')}；${T('效率 100% 時','at 100%','')} ${$$(B.lab100)}`:T('缺 SMV','no SMV',''))+
