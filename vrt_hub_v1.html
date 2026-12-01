@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>VRT 生產平台</title>
 <script src="vrt-deploy-config.js?v=4.25.0"></script>
-<script src="vrt-platform-v40.js?v=4.60.0"></script>
+<script src="vrt-platform-v40.js?v=4.60.1"></script>
 <script>/* 先套主題，免得閃一下 */(function(){var t='';try{t=localStorage.getItem('vrt_theme')||''}catch(e){}if(!t)t=(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';document.documentElement.setAttribute('data-theme',t)})();</script>
 <script src="vrt-theme-v1.js?v=4.59.0"></script>
 <script src="vrt-item-photos-v1.js?v=4.63.0"></script>
@@ -91,7 +91,7 @@ table.dt td.r,table.dt th.r{text-align:right}
 .sh-hero .ph.none{border:2px dashed var(--line);font-size:13px}.sh-hero .ph.none:hover{border-color:var(--acc);color:var(--acc)}
 .sh-hero .tx{flex:1;min-width:0}.sh-hero .kpis{margin:10px 0 0}.sh-hero .tx b{font-size:22px;display:block;word-break:break-all}.sh-hero .sub{color:var(--mut);font-size:13px;margin:4px 0 8px}.sh-hero .chips .tag{margin-right:6px}
 .sh-cont{margin-top:22px;padding-top:4px;border-top:3px dashed var(--line)}
-.sh-cont-hd{display:flex;align-items:center;gap:12px;margin:10px 0;padding:8px;border-radius:12px;background:var(--card);border:1px solid var(--line);cursor:pointer}
+.tw{overflow:auto;-webkit-overflow-scrolling:touch}.sh-body .tw{max-height:none!important;overflow-x:auto;overflow-y:visible}/* 2026-12-02 表格不再溢出蓋到下一位 */.sh-cont-hd{display:flex;align-items:center;gap:12px;margin:10px 0;padding:8px;border-radius:12px;background:var(--card);border:1px solid var(--line);cursor:pointer}
 .sh-cont-hd:hover{border-color:var(--acc)}.sh-cont-hd .ph{width:84px;height:84px;flex:none;border-radius:10px;background:var(--chip) center/cover no-repeat;display:grid;place-items:center;color:var(--mut);font-size:12px}
 .sh-cont-hd .tx{flex:1;min-width:0}.sh-cont-hd b{font-size:18px;display:block}.sh-cont-hd span{color:var(--mut);font-size:12px}.sh-cont-hd .pos{flex:none;font-size:11px}
 .bi-en{font-weight:400;font-size:10.5px;color:var(--mut)}th .bi-en,.kpi .bi-en{display:block;font-size:10px}
@@ -608,7 +608,7 @@ function empGroups(){return once('emp',async()=>{await loadJs('vrt-people-v1.js?
    return {lines:AS.lines,job:JB?JB[1]:'',key:String(p.id),kind:'員工',title:p.name||p.en||p.id,alt:p.en||'',sub:E([p.id,p.grp||p.dept,p.pos].filter(Boolean).join(' · ')),line:p.line||'',chip:dn(p.d).split(' ')[1]||'',search:[p.id,p.name,p.en,p.grp,p.dept,p.pos,dn(p.d)].join(' '),pid:VP.pid(p.id),
     badge:`<span class="tag">${E(rn(p.role))}</span>`,
     kpis:[[E(dn(p.d)),'部門'],[E(p.line||p.grp||'—'),'線別／組別'],[sim!=null?P(sim):'—','🧪 個人效率（模擬）',effCls(sim)],[E(tenure(p.join)||'—'),'年資']],
-    detail:()=>{const mates=(byGrp.get(p.grp||p.dept||'—')||[]).filter(x=>x.id!==p.id),heads=mates.filter(x=>x.role!=='member');
+    detail:()=>{const isSew=p.d==='sew'||!!lnum(p.line);const mates=(byGrp.get(p.grp||p.dept||'—')||[]).filter(x=>x.id!==p.id),heads=mates.filter(x=>x.role!=='member');
      const st=[...groupBy(ls,r=>r.styleNo)].map(([s,b])=>[s,sum(b,r=>r.pieces)]).sort((a,b)=>b[1]-a[1]).slice(0,8);const mv=VP.moves().filter(m=>VP.pid(m.emp)===VP.pid(p.id)).slice(-10).reverse();
      const chip=x=>link('emp',x.id,(x.name||x.en||x.id)+(x.role!=='member'?' · '+rn(x.role):''));
      return `<div class="hrPh" data-pid="${E(VP.pid(p.id))}" style="float:right;margin:0 0 8px 10px"></div><h4>基本資料</h4>${kv([['工號 Emp No.',p.id],['姓名 Name',p.name],['英文 EN',p.en],['部門（平台）',dn(p.d)],['組別 Group',p.grp||p.dept],['職稱 Position',p.pos],['角色',rn(p.role)],['到職 Join',p.join],['年資',tenure(p.join)]])}
@@ -618,9 +618,9 @@ function empGroups(){return once('emp',async()=>{await loadJs('vrt-people-v1.js?
       <h4>📈 效率</h4>${kv([['🧪 個人效率（模擬）',sim!=null?P(sim)+(ls.length?'（依所在線近 30 天）':'（依全廠車縫平均）'):'—'],['所在線近 30 天',ls.length?P(le):'—'],['所在線近 30 天件數',ls.length?F(sum(ls,r=>r.pieces)):'—']])}<p class="note">🧪 模擬值：還沒有個人計件資料，先用所在線（或全廠）效率代入；只供參考，不能拿來算績效或獎金。</p>
       ${ls.length?CH.bars(dailySeries(ls,days,x=>x.pieces,b=>effW(b)),{v2:true,v2Unit:'%',legend:'長條＝所在線每天件數，橘線＝效率'}):''}
       <h4>📊 歷史效率（依出勤，每天／每月）</h4><div class="empEh" data-id="${E(p.id)}"><p class="note">⏳</p></div>
-      <h4>🧩 多能工</h4><div class="empSk" data-pid="${E(VP.pid(p.id))}"><p class="note">⏳</p></div>
+      ${isSew?`<h4>🧩 多能工</h4><div class="empSk" data-pid="${E(VP.pid(p.id))}"><p class="note">⏳</p></div>`:''}
       <h4>📅 近 30 天出勤（PSJHR）</h4><div class="empAt" data-id="${E(p.id)}"><p class="note">⏳</p></div>
-      <h4>🔁 停工／支援／調動</h4>${mv.length?table([['日期',m=>E(m.date)],['類型',m=>E(m.type)],['從',m=>E(m.fromGrp||'')],['到',m=>E(m.toGrp||'')],['原因',m=>E(m.reason||'')]],mv):'<p class="note">沒有紀錄（在「👥 人員」分頁新增）。</p>'}
+      ${isSew?`<h4>🔁 停工／支援／調動</h4>${mv.length?table([['日期',m=>E(m.date)],['類型',m=>E(m.type)],['從',m=>E(m.fromGrp||'')],['到',m=>E(m.toGrp||'')],['原因',m=>E(m.reason||'')]],mv):'<p class="note">沒有紀錄（在「👥 人員」分頁新增）。</p>'}`:''}
       <p class="note"><a href="vrt_people_v1.html" target="_blank" rel="noopener">👥 部門人員頁 ↗</a> · <a href="https://saintdou-weng.github.io/psjhr/#empno-${encodeURIComponent(p.id)}" target="_blank" rel="noopener">PSJHR 完整檔案 ↗</a></p>`}}})
    .sort((a,b)=>String(a.line||'~').localeCompare(String(b.line||'~'),'en',{numeric:true})||a.title.localeCompare(b.title))})}
 /* v4.57 2026-12-01 Paul：員工卡加「歷史效率」：車工＝當天所在線；品管／機修＝負責線（2 組、3 組…）的平均；沒來的日子不算。每天＋每月，可切 30 天／90 天／12 個月。 */

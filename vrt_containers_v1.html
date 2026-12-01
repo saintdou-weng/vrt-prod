@@ -1,7 +1,7 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>🚛 上下櫃 · 倉庫人員 · VRT 生產平台</title>
 <script src="vrt-deploy-config.js?v=4.25.0"></script>
-<script src="vrt-platform-v40.js?v=4.60.0"></script>
+<script src="vrt-platform-v40.js?v=4.60.1"></script>
 <script src="vrt-theme-v1.js?v=4.59.0"></script>
 <script src="vrt-smart-sync-v3.js?v=4.19.0"></script>
 <script src="vrt-people-v1.js?v=2.0.1"></script>
@@ -32,6 +32,7 @@ table{border-collapse:collapse;width:100%;font-size:12.5px}th,td{border-bottom:1
 .ov>div{background:var(--bg);border-radius:16px;max-width:620px;width:100%;padding:14px;border:1px solid var(--line)}
 .form{display:grid;grid-template-columns:1fr 1fr;gap:8px}.form label{font-size:12px;color:var(--mut);display:grid;gap:3px}.form .w{grid-column:1/-1}
 @media(max-width:560px){.form{grid-template-columns:1fr}.mg{grid-template-columns:repeat(3,1fr)}}
+.av{width:38px;height:38px;border-radius:10px;background:#e2e8f0 center/cover;display:flex;align-items:center;justify-content:center}.av.big{width:92px;height:116px;border-radius:14px;font-size:34px;margin:0 0 8px 10px}
 </style></head><body>
 <header><a href="vrt_hub_v1.html#ship">◀</a><h1>🚛 <span id="ttl">上下櫃・倉庫人員</span></h1>
  <span class="seg" id="lng"><button data-l="zh">中</button><button data-l="en">EN</button><button data-l="km">ខ្មែរ</button></span></header>
@@ -79,16 +80,19 @@ function monthView(){const all=conts(),ys=[...new Set(all.map(c=>String(c.date).
 function staffView(){const R=roster(),all=conts(),m=MON;
   let h=`<p class="note">${T('自動列出倉庫、船務、出貨、包裝組別的在職人員；可以加人或拿掉。拿掉只是不列在這裡，人員資料不會刪。','Auto-lists active staff in warehouse/shipping/packing groups; add or remove people here (removing only hides them from this list).','')}</p>
    <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap"><input id="addId" placeholder="${T('工號','Employee ID','លេខបុគ្គលិក')}" style="width:130px"><button class="btn p" id="addS">＋ ${T('加入名單','Add to list','បន្ថែម')}</button></div>
-   <div class="tw"><table><tr><th>${T('工號','ID','លេខ')}</th><th>${T('姓名','Name','ឈ្មោះ')}</th><th>${T('組別','Group','ក្រុម')}</th><th>${m} ${T('櫃數','containers','')}</th><th>${T('全部','All','')}</th><th></th></tr>
-   ${R.map(x=>{const mine=all.filter(c=>c.crew.some(i=>pid(i)===pid(x.id)));return `<tr><td>${E(x.id)}</td><td><a href="javascript:void 0" data-p="${E(x.id)}">${E(x.p?x.p.name:'—')}</a>${x.auto?'':' <span class="chip">'+T('手動加入','added','')+'</span>'}</td><td>${E(x.p?x.p.grp:'')}</td><td>${mine.filter(c=>String(c.date).startsWith(m)).length}</td><td>${mine.length}</td><td><button class="btn s" data-rm="${E(x.id)}">${T('拿掉','Remove','ដកចេញ')}</button></td></tr>`}).join('')||`<tr><td colspan="6" class="note">${T('還沒有人。','Nobody yet.','')}</td></tr>`}</table></div>`;
-  $('view').innerHTML=h;bind($('view'));
+   <div class="tw"><table data-keynote="off" data-nopd><tr><th></th><th>${T('工號','ID','លេខ')}</th><th>${T('姓名','Name','ឈ្មោះ')}</th><th>${T('組別','Group','ក្រុម')}</th><th>${m} ${T('櫃數','containers','')}</th><th>${T('全部','All','')}</th><th></th></tr>
+   ${R.map(x=>{const mine=all.filter(c=>c.crew.some(i=>pid(i)===pid(x.id)));return `<tr><td><div class="av" data-ph="${E(x.id)}">👤</div></td><td>${E(x.id)}</td><td><a href="javascript:void 0" data-p="${E(x.id)}">${E(x.p?x.p.name:'—')}</a>${x.auto?'':' <span class="chip">'+T('手動加入','added','')+'</span>'}</td><td>${E(x.p?x.p.grp:'')}</td><td>${mine.filter(c=>String(c.date).startsWith(m)).length}</td><td>${mine.length}</td><td><button class="btn s" data-rm="${E(x.id)}">${T('拿掉','Remove','ដកចេញ')}</button></td></tr>`}).join('')||`<tr><td colspan="7" class="note">${T('還沒有人。','Nobody yet.','')}</td></tr>`}</table></div>`;
+  $('view').innerHTML=h;bind($('view'));photos($('view'));
   $('addS').onclick=()=>{const id=$('addId').value.trim();if(!id)return;if(!person(id)&&!confirm(T('PSJHR 找不到這個工號，還是要加嗎？','Not found in PSJHR. Add anyway?','')))return;push(P.upsert({id:'CS_'+pid(id),kind:'contStaff',emp:id,on:true,date:today()}),T('已加入 ✅','Added ✅',''))};
   $('view').querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>push(P.upsert({id:'CS_'+pid(b.dataset.rm),kind:'contStaff',emp:b.dataset.rm,on:false,date:today()}),T('已從名單拿掉（人員資料保留）','Removed from list','')));}
 function personView(){const id=PERSON,p=person(id),mine=conts().filter(c=>c.crew.some(i=>pid(i)===pid(id)));const M=new Map();mine.forEach(c=>{const k=String(c.date).slice(0,7);M.set(k,(M.get(k)||0)+1)});
-  $('view').innerHTML=`<button class="btn s" id="bk">↩ ${T('回上一頁','Back','ថយក្រោយ')}</button><h3>👤 ${E(p?p.name:id)} <small class="note">${E(id)} · ${E(p?p.grp:'')}</small></h3>
+  $('view').innerHTML=`<button class="btn s" id="bk">↩ ${T('回上一頁','Back','ថយក្រោយ')}</button><div class="av big" data-ph="${E(id)}" style="float:right">👤</div><h3>👤 ${E(p?p.name:id)} <small class="note">${E(id)} · ${E(p?p.grp:'')}</small></h3>
+   <p class="note">${E(p?[p.en,p.pos,p.join?T('到職 ','Joined ','')+String(p.join).slice(0,10):''].filter(Boolean).join(' · '):T('PSJHR 找不到這個工號','Not found in PSJHR',''))} · <a href="vrt_hub_v1.html#open=${encodeURIComponent('emp|'+id)}" target="_blank" rel="noopener">${T('完整員工卡（出勤、歷史）','Full employee card','')} ↗</a></p>
    <div class="mg">${[...M].sort((a,b)=>b[0].localeCompare(a[0])).map(([k,n])=>`<div class="mc"><b>${k}</b><div class="n">${n}</div><small>${T('櫃','containers','')}</small></div>`).join('')}</div>
    ${mine.map(c=>`<div class="day"><h3>${E(c.date)}</h3>${ctLine(c)}</div>`).join('')||'<p class="note">'+T('還沒有他的上下櫃紀錄。','No records yet.','')+'</p>'}`;
-  $('bk').onclick=()=>{VIEW='month';PERSON=null;render()};bind($('view'));}
+  $('bk').onclick=()=>{VIEW='month';PERSON=null;render()};bind($('view'));photos($('view'));}
+/* 2026-12-02 Paul：倉庫人員接 PSJHR 員工照片 */
+async function photos(root){for(const el of root.querySelectorAll('[data-ph]:not([data-done])')){el.dataset.done=1;try{const d=await P.photo(el.dataset.ph);if(d&&el.isConnected){el.style.backgroundImage='url("'+d+'")';el.textContent=''}}catch(_){}}}
 function dataView(){$('view').innerHTML=`<div class="card"><p class="note">${T('倉庫用範本填：日期、進／出口、20／40 呎、櫃號、人數、工號（逗號分開）、幾點到幾點、箱數。','Template: date, in/out, 20/40 ft, container no., people, employee IDs, start, end, cartons.','')}</p>
   <a class="btn" href="templates/VRT_Container_Loading_Template_EN_KM.xlsx" download>📄 ${T('空白範本（英／柬）','Blank template (EN/KM)','គំរូទទេ')}</a> <label class="btn p">⬆️ ${T('匯入 Excel','Import Excel','នាំចូល')}<input type="file" id="ci" accept=".xlsx,.xls,.csv" hidden></label> <button class="btn" id="cx">⬇️ ${T('匯出全部','Export all','នាំចេញ')}</button></div>`;
   $('cx').onclick=()=>{const a=conts();const ws=XLSX.utils.aoa_to_sheet([['Date','In/Out','Size','Container No.','People','Employee IDs','Names','Start','End','Cartons']].concat(a.map(c=>[c.date,c.io==='out'?'Out':'In',c.size||'',c.no,c.ppl||c.crew.length,c.crew.join(','),c.crew.map(nm).join(', '),c.from,c.to,c.qty])));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Containers');XLSX.writeFile(wb,'VRT_containers.xlsx')};

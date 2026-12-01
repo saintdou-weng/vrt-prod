@@ -68,7 +68,7 @@ const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+Stri
 function periodOf(v,yr){v=String(v||'').trim();let m;
   if((m=v.match(/^(20\d\d)-(\d\d)-(\d\d)/)))return [m[0],m[0]];
   if((m=v.match(/^(20\d\d)[-\/](\d{1,2})(?!\d)/))&&!/^(20\d\d)[-\/]\d{1,2}[-\/]\d/.test(v)){const a=m[1]+'-'+m[2].padStart(2,'0');return [a+'-01',a+'-'+String(new Date(+m[1],+m[2],0).getDate()).padStart(2,'0')]}
-  if((m=v.match(/^(20\d\d)(年)?$/)))return [m[1]+'-01-01',m[1]+'-12-31'];
+  if((m=v.match(/^(20\d\d)(年)?$/))&&+m[1]>=2019&&+m[1]<=new Date().getFullYear()+1)return [m[1]+'-01-01',m[1]+'-12-31'];
   if((m=v.match(/(\d{1,2})\/(\d{1,2})\s*[–~～\-至]\s*(\d{1,2})\/(\d{1,2})/))){const a=ymd(new Date(yr,m[1]-1,+m[2])),b=ymd(new Date(+m[3]<+m[1]?yr+1:yr,m[3]-1,+m[4]));return [a,b]}
   if((m=v.match(/^(\d{1,2})\/(\d{1,2})$/))){const a=ymd(new Date(yr,m[1]-1,+m[2]));return [a,a]}
   return null}
@@ -77,14 +77,14 @@ let IDX=null;
 function dbIdx(db){if(IDX&&IDX.db===db&&IDX.n===db.length)return IDX;const by=new Map();let mx='';db.forEach(x=>{if(x.tSrc!=null&&x.tSrc!=='norm')return;const d=String(x.date||'').slice(0,10);if(!/^20\d\d-\d\d-\d\d$/.test(d))return;let a=by.get(d);if(!a)by.set(d,a=[]);a.push(x);if(d>mx)mx=d});return IDX={db,n:db.length,by,yr:mx?+mx.slice(0,4):new Date().getFullYear()}}
 function daysIn(a,b){const out=[];const d=new Date(a+'T00:00:00'),e=new Date(b+'T00:00:00');for(let k=0;d<=e&&k<400;k++){out.push(ymd(d));d.setDate(d.getDate()+1)}return out}
 /* ── v1.2（2026-11-23 Paul）PSJ 生產連動：這一列有日期／期間（和線別）→ 接 PSJHR 那段時間的出勤人員（這條線的車工、組長；全廠品管、包裝、裁剪），由 PSJERP/psj-links.js 畫卡 ── */
-function psjLoad(){if(g.PSJLinks||document.getElementById('psjLinksJs'))return;const s=document.createElement('script');s.id='psjLinksJs';s.src='https://saintdou-weng.github.io/PSJERP/psj-links.js?v=14';s.async=true;(document.head||document.documentElement).appendChild(s)}
+function psjLoad(){if(g.PSJLinks||document.getElementById('psjLinksJs'))return;const s=document.createElement('script');s.id='psjLinksJs';s.src='https://saintdou-weng.github.io/PSJERP/psj-links.js?v=15';s.async=true;(document.head||document.documentElement).appendChild(s)}
 setTimeout(function(){try{psjLoad()}catch(_){}},0);   /* 頁面一開就先載，第一張卡才不會少那一段 */
 function staffHtml(M,r){try{psjLoad();if(!g.PSJLinks)return '';const cells=[...r.cells];const db=pageDB();const yr=db?dbIdx(db).yr:new Date().getFullYear();let pr=null;
   const ci=M.cols.filter(c=>/期間|日期|date|週|week|月份|month|年|year/i.test(c.h)).map(c=>c.i);for(const i of ci.concat([0])){if(cells[i]&&(pr=periodOf(txt(cells[i]),yr)))break}
   if(!pr){/* 列裡沒有日期（例如每日報告的線別彙整表）→ 用同一頁上方選的日期 */let n=r.closest&&r.closest('table');for(let up=0;n&&up<8&&!pr;up++){n=n.parentElement;if(!n)break;for(const f of n.querySelectorAll('select,input')){const v=String(f.value||'');if(f.offsetParent!==null&&/^20\d\d-\d\d(-\d\d)?$/.test(v)&&(pr=periodOf(v,yr)))break}}}
   if(!pr)return '';let line='';for(const c of M.cols){const k=kindOf(c.h);if(k&&k[1]==='line'&&cells[c.i]){line=g.PSJLinks.lineOf(txt(cells[c.i]).split(/[\s,，/]+/)[0]);if(line)break}}
   if(!line)for(let i=0;i<Math.min(3,cells.length);i++){const l=g.PSJLinks.lineOf(txt(cells[i]));if(l){line=l;break}}
-  const o={line:line,from:pr[0],to:pr[1]};return `<div class="vk-pt" style="margin-top:10px">👥 ${E((line||'全廠')+' · '+(pr[0]===pr[1]?pr[0]:pr[0]+' ～ '+pr[1]))} 出勤人員（PSJHR 組別；點人看員工卡）</div><div class="vk-staff" data-o="${E(JSON.stringify(o))}"></div>`}catch(_){return ''}}
+  const o={line:line,from:pr[0],to:pr[1]};if(/qc/i.test(location.pathname))o.only='qc';return `<div class="vk-pt" style="margin-top:10px">👥 ${E((line||'全廠')+' · '+(pr[0]===pr[1]?pr[0]:pr[0]+' ～ '+pr[1]))} 出勤人員（PSJHR 組別；點人看員工卡）</div><div class="vk-staff" data-o="${E(JSON.stringify(o))}"></div>`}catch(_){return ''}}
 function mountStaff(B){try{if(!g.PSJLinks||!g.PSJLinks.mount){psjLoad();setTimeout(()=>{if(g.PSJLinks&&g.PSJLinks.mount)mountStaff(B)},800);return}B.querySelectorAll('.vk-staff:not([data-done])').forEach(n=>{n.dataset.done=1;g.PSJLinks.mount(n,JSON.parse(n.dataset.o))})}catch(_){}}
 function periodHtml(M,r){const db=pageDB();if(!db)return '';const X=dbIdx(db);const cells=[...r.cells];let pr=null;
   const ci=M.cols.filter(c=>/期間|日期|date|週|week|月份|month|年|year/i.test(c.h)).map(c=>c.i);for(const i of ci.concat([0])){if(cells[i]&&(pr=periodOf(txt(cells[i]),X.yr)))break}

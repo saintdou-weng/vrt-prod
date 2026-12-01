@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
 <script src="vrt-deploy-config.js?v=4.19.0"></script>
-<script src="vrt-platform-v40.js?v=4.60.0"></script>
+<script src="vrt-platform-v40.js?v=4.60.1"></script>
 <meta charset="UTF-8"><script src="vrt-dialog-v1.js?v=4.19.0"></script><script src="vrt-i18n-v1.js?v=4.19.0"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>VRT 機修零件與機針管理 · Spare Parts &amp; Needle v4.13</title>
@@ -714,16 +714,20 @@ async function renderMech(){const app=$('app');app.innerHTML='<div class="sec on
   let h=`<div class="sec on"><div class="al al-i" style="margin-bottom:10px">👷 ${spL('機修人員','Mechanics','ជាងជួសជុល')} ${list.length} · ${spL('績效＝負責組別的平均效率（沒來的日子不算）；換件＝近 30 天負責組別的換零件／換針數。負責組別自動判斷（日報有寫誰負責哪組就照日報）。','Performance = average efficiency of the lines each mechanic serves (absent days excluded); changes = last 30 days on those lines. Lines are detected automatically.','')}</div>
    <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap"><input id="mechAddId" placeholder="${spL('工號','Employee ID','លេខ')}" style="width:130px"><button class="btn" onclick="mechAddStaff()">＋ ${spL('加入名單','Add','បន្ថែម')}</button></div>
    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px">`+list.map((x,i)=>`<div class="card" style="cursor:pointer" onclick="mechOpen(${i})">
-     <div style="display:flex;justify-content:space-between;gap:6px"><b>${escapeHtml(x.p.name||x.p.id)}</b><small style="color:#64748b">${escapeHtml(x.p.id)} · ${escapeHtml(x.p.grp||'')}</small></div>
+     <div style="display:flex;gap:8px;align-items:center"><div data-mph="${escapeHtml(x.p.id)}" style="width:46px;height:46px;flex:0 0 46px;border-radius:12px;background:#e2e8f0 center/cover;display:flex;align-items:center;justify-content:center;font-size:20px">👤</div><div style="flex:1;min-width:0"><b>${escapeHtml(x.p.name||x.p.id)}</b><div style="font-size:11.5px;color:#64748b">${escapeHtml(x.p.id)} · ${escapeHtml(x.p.grp||'')} · ${escapeHtml(x.p.pos||'')}</div></div></div>
      <div style="margin:6px 0">${x.lines.length?x.lines.map(l=>`<span class="pill" style="display:inline-block;background:#eef2ff;color:#3730a3;border-radius:99px;padding:1px 8px;margin:1px;font-size:12px">${escapeHtml(l)}</span>`).join(''):`<small style="color:#b45309">${spL('還沒有負責組別：備件日報的「MECH LINES」打 ✓ 後匯入就會自動帶入','No lines yet: tick them in the MECH LINES sheet and import','')}</small>`}</div>
      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center">
       <div style="background:#f1f5f9;border-radius:10px;padding:6px"><b style="font-size:18px">${pc(x.effM)}</b><div style="font-size:11px;color:#64748b">${spL('本月效率','Eff. this month','')}</div></div>
       <div style="background:#f1f5f9;border-radius:10px;padding:6px"><b style="font-size:18px">${x.pcM}</b><div style="font-size:11px;color:#64748b">${spL('本月換零件','Parts this month','')}</div></div>
       <div style="background:#f1f5f9;border-radius:10px;padding:6px"><b style="font-size:18px">${x.ncM}</b><div style="font-size:11px;color:#64748b">${spL('本月換針','Needles this month','')}</div></div></div>
      <div style="font-size:11px;color:#64748b;margin-top:6px">${spL('近 30 天平均','30-day avg','')} ${pc(x.R&&x.R.avg)} · ${x.auto?spL('自動帶入','auto',''):spL('手動加入','added','')} · <a href="javascript:void 0" onclick="event.stopPropagation();mechRemove('${escapeHtml(x.p.id)}')">${spL('拿掉','Remove','ដកចេញ')}</a></div></div>`).join('')+`</div></div>`;
-  MECH.list=list;app.innerHTML=h;}
+  MECH.list=list;app.innerHTML=h;mechPhotos(app);}
+/* 2026-12-02 Paul：機修人員接 PSJHR 員工照片與資料 */
+async function mechPhotos(root){let P;try{P=await mechLoadP()}catch(e){return}for(const el of root.querySelectorAll('[data-mph]:not([data-done])')){el.dataset.done=1;try{const d=await P.photo(el.dataset.mph);if(d&&el.isConnected){el.style.backgroundImage='url("'+d+'")';el.textContent=''}}catch(_){}}}
 function mechOpen(i){const x=MECH.list[i];if(!x)return;const pc=v=>v==null?'—':v.toFixed(1)+'%';const R=x.R||{rows:[],months:[]};
-  openModal(`<h3>👷 ${escapeHtml(x.p.name||'')} <small>${escapeHtml(x.p.id)}</small></h3><p>${spL('負責組別','Lines','')}：${x.lines.join('、')||'—'} · ${spL('近 30 天平均效率','30-day avg eff.','')} <b>${pc(R.avg)}</b></p>
+  setTimeout(()=>mechPhotos($('modalBox')),50);
+  openModal(`<div data-mph="${escapeHtml(x.p.id)}" style="float:right;width:96px;height:120px;margin:0 0 8px 10px;border-radius:14px;background:#e2e8f0 center/cover;display:flex;align-items:center;justify-content:center;font-size:36px">👤</div><h3>👷 ${escapeHtml(x.p.name||'')} <small>${escapeHtml(x.p.id)}</small></h3>
+   <p style="font-size:12.5px;color:#475569">${escapeHtml(x.p.en||'')} · ${escapeHtml(x.p.grp||'')} · ${escapeHtml(x.p.pos||'')}${x.p.join?' · '+spL('到職','Joined','')+' '+escapeHtml(String(x.p.join).slice(0,10)):''} · <a href="vrt_hub_v1.html#open=${encodeURIComponent('emp|'+x.p.id)}" target="_blank" rel="noopener">${spL('完整員工卡','Full employee card','')} ↗</a></p><p>${spL('負責組別','Lines','')}：${x.lines.join('、')||'—'} · ${spL('近 30 天平均效率','30-day avg eff.','')} <b>${pc(R.avg)}</b></p>
    <h4>📈 ${spL('每天效率（負責組別平均）','Daily efficiency (lines avg)','')}</h4><div style="max-height:220px;overflow:auto"><table class="tbl"><tr><th>${spL('日期','Date','')}</th><th>${spL('組別','Lines','')}</th><th>${spL('效率','Eff.','')}</th><th>${spL('出勤','Att.','')}</th></tr>${R.rows.slice().reverse().map(r=>`<tr style="${r.present===false||r.stop?'opacity:.5':''}"><td>${r.d}</td><td>${escapeHtml(r.ln||'')}</td><td><b>${pc(r.eff)}</b></td><td>${r.stop?'🛑':r.present===true?'✅':r.present===false?'—':''}</td></tr>`).join('')}</table></div>
    <h4>🔧 ${spL('近 30 天換零件','Part changes (30 days)','')}（${x.pc.length}）</h4><div style="max-height:200px;overflow:auto"><table class="tbl"><tr><th>${spL('日期','Date','')}</th><th>${spL('組','Line','')}</th><th>${spL('零件','Part','')}</th><th>${spL('數量','Qty','')}</th><th>${spL('原因','Reason','')}</th></tr>${x.pc.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(r=>`<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.line)}</td><td>${escapeHtml(r.partType)} ${escapeHtml(r.size||'')}</td><td>${r.qty||1}</td><td>${escapeHtml(r.reason||'')}</td></tr>`).join('')||'<tr><td colspan="5">—</td></tr>'}</table></div>
    <h4>🪡 ${spL('近 30 天換針','Needle changes (30 days)','')}（${x.nc.length}）</h4>
