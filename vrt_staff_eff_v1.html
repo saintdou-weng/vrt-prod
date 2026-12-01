@@ -58,7 +58,7 @@ const today=()=>new Date(Date.now()+7*3600e3).toISOString().slice(0,10);
 const addD=(d,n)=>{const t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)};
 const pc=v=>v==null||isNaN(v)?'—':(+v).toFixed(1)+'%';
 let DAY=today(),HR=null,MAP=null,H=null,GROUPS=[],CACHE={};
-function range(){if(PER==='d')return [DAY,DAY];if(PER==='w'){const t=new Date(DAY+'T00:00:00Z'),wd=(t.getUTCDay()+6)%7,a=addD(DAY,-wd);return [a,addD(a,6)]}if(PER==='m')return [DAY.slice(0,7)+'-01',DAY.slice(0,7)+'-31'];return [DAY.slice(0,4)+'-01-01',DAY.slice(0,4)+'-12-31']}
+function range(){if(PER==='d')return [DAY,DAY];if(PER==='w'){const t=new Date(DAY+'T00:00:00Z'),wd=(t.getUTCDay()+6)%7,a=addD(DAY,-wd);return [a,addD(a,6)]}if(PER==='m'){const y=+DAY.slice(0,4),m=+DAY.slice(5,7),ld=new Date(Date.UTC(y,m,0)).getUTCDate();return [DAY.slice(0,7)+'-01',DAY.slice(0,7)+'-'+String(ld).padStart(2,'0')]}return [DAY.slice(0,4)+'-01-01',DAY.slice(0,4)+'-12-31']}
 const CATS=[['sew',/^l(ine)?\s*\d+$/i,'🧵 車縫各組','🧵 Sewing lines','🧵 ខ្សែដេរ'],['qc',/qc|quality/i,'✅ 品管','✅ QC','✅ QC'],['mech',/mechanic|machine\s*on\s*line|mechine|m\s*&\s*e|^me$|maint/i,'🔧 機修','🔧 Mechanics','🔧 ជាងជួសជុល'],
   ['cut',/cut|marker/i,'✂️ 裁剪','✂️ Cutting','✂️ កាត់'],['wh',/warehouse|export|finish|packing|loading/i,'📦 倉庫／船務／包裝','📦 Warehouse / shipping','📦 ឃ្លាំង'],['etc',/./,'🧩 其他','🧩 Other','🧩 ផ្សេងៗ']];
 const catOf=g=>{g=String(g||'').trim();for(const c of CATS)if(c[1].test(g))return c[0];return 'etc'};
