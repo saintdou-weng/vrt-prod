@@ -290,6 +290,7 @@ select,input[type=text],input[type=number],input[type=date]{background:var(--car
   <div class="tab" onclick="goTab('needle',this)" data-zh="🪡 機針庫存" data-en="🪡 Needle Stock" data-km="🪡 ស្តុកម្ជុល">🪡 機針庫存</div>
   <div class="tab" onclick="goTab('needlechange',this)" data-zh="🪡 換針紀錄" data-en="🪡 Needle Change" data-km="🪡 ដូរម្ជុល">🪡 換針紀錄</div>
   <div class="tab" onclick="goTab('partchange',this)" data-zh="🔧 換零件紀錄" data-en="🔧 Part Change" data-km="🔧 ដូរគ្រឿង">🔧 換零件紀錄</div>
+  <div class="tab" onclick="goTab('mech',this)" data-zh="👷 機修人員" data-en="👷 Mechanics" data-km="👷 ជាងជួសជុល">👷 機修人員</div>
   <div class="tab" onclick="goTab('changeanalysis',this)" data-zh="📈 換件分析" data-en="📈 Change Analytics" data-km="📈 វិភាគការដូរ">📈 換件分析</div>
   <div class="tab" onclick="goTab('monthly',this)" data-zh="📅 日週月年" data-en="📅 Period" data-km="📅 រយៈពេល">📅 日週月年</div>
   <div class="tab" onclick="goTab('price',this)" data-zh="💲 價格分析" data-en="💲 Price" data-km="💲 តម្លៃ">💲 價格分析</div>
@@ -685,15 +686,60 @@ function fillFilterSelects(){
 }
 
 /* ===== Tab 路由 ===== */
+/* 2026-12-01 Paul：機修要有人員列表 → 追蹤每位機修負責的組（自動判斷，不用人工勾），用那幾組的平均效率當他的績效，
+   並算他負責的組換了多少零件／機針；卡片上顯示。名單＝PSJHR 機修相關組別自動帶入，可以加人或拿掉（存生產人員雲端 kind:'mechStaff'）。 */
+const MECH_RE=/mechanic|machine\s*on\s*line|mechine\s*on\s*line|m\s*&\s*e|^me$|maint|mainternace|機修|工務/i;
+let MECH={HR:null,sel:null};
+function mechLoadP(){return window.VRTPeople?Promise.resolve(window.VRTPeople):new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='vrt-people-v1.js?v=1.9.0';sc.onload=()=>res(window.VRTPeople);sc.onerror=()=>rej(new Error('vrt-people-v1.js'));document.head.appendChild(sc)})}
+const mechLn=v=>{const m=String(v==null?'':v).match(/(\d{1,2})/);return m?'L'+(+m[1]):String(v||'').trim().toUpperCase()};
+function mechDay(){const d=new Date(Date.now()+7*3600e3);return d.toISOString().slice(0,10)}
+function mechAdd(d,n){const t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)}
+async function renderMech(){const app=$('app');app.innerHTML='<div class="sec on"><div class="card">⏳ '+spL('讀取機修人員、負責組別、效率與換件…','Loading mechanics, lines, efficiency and part changes…','កំពុងផ្ទុក…')+'</div></div>';
+  let P;try{P=await mechLoadP();await P.loadCloud();MECH.HR=MECH.HR||await P.loadHR()}catch(e){app.innerHTML='<div class="sec on"><div class="al al-w">⚠ '+escapeHtml(String(e.message||e))+'</div></div>';return}
+  const map=P.groupMap(),today=mechDay(),from30=mechAdd(today,-29),ym=today.slice(0,7);
+  const rows=P.rows().filter(r=>r.kind==='mechStaff'&&!r.deleted),set=new Map();
+  MECH.HR.people.filter(p=>MECH_RE.test(String(p.grp||''))&&(!P.activeOn||P.activeOn(p,today))).forEach(p=>set.set(P.pid(p.id),{p,auto:true}));
+  rows.forEach(r=>{const k=P.pid(r.emp);if(r.on===false)set.delete(k);else{const p=MECH.HR.people.find(x=>P.pid(x.id)===k);if(p)set.set(k,{p,auto:false})}});
+  const st=(window.VRTParts39&&VRTParts39.getState&&VRTParts39.getState())||{},M=st.maintenance||{},PC=M.partChanges||[],NC=M.needleChanges||[];
+  const list=[...set.values()];
+  for(const x of list){const p=Object.assign({},x.p,{d:P.deptOf(x.p,map),role:P.roleOf(x.p),line:P.lineOf(x.p)});x.pp=p;const A=P.assignOf(p);x.lines=(A.lines||[]).map(mechLn);
+    try{x.R=await P.effPerson(p,from30,today)}catch(e){x.R=null}
+    const mineL=new Set(x.lines),by=r=>[r.mechanic,r.mechanicId,r.repairBy,r.by,r.technician].some(v=>v&&(P.pid(v)===P.pid(p.id)||String(v).toLowerCase().indexOf(String(p.name||'').toLowerCase())>=0&&String(p.name||'').length>2));
+    const inL=r=>by(r)||(mineL.size&&mineL.has(mechLn(r.line)));
+    const pc=PC.filter(r=>String(r.date)>=from30&&inL(r)),nc=NC.filter(r=>String(r.date)>=from30&&inL(r));
+    x.pc=pc;x.nc=nc;x.pcM=pc.filter(r=>String(r.date).startsWith(ym)).reduce((a,r)=>a+(+r.qty||1),0);x.ncM=nc.filter(r=>String(r.date).startsWith(ym)).reduce((a,r)=>a+(+r.qty||1),0);
+    const mrows=x.R?x.R.rows.filter(r=>r.d.startsWith(ym)&&r.eff!=null&&r.present!==false&&!r.stop):[];x.effM=mrows.length?mrows.reduce((a,r)=>a+r.eff,0)/mrows.length:null;}
+  list.sort((a,b)=>(b.effM||0)-(a.effM||0));
+  const pc=v=>v==null?'—':v.toFixed(1)+'%';
+  let h=`<div class="sec on"><div class="al al-i" style="margin-bottom:10px">👷 ${spL('機修人員','Mechanics','ជាងជួសជុល')} ${list.length} · ${spL('績效＝負責組別的平均效率（沒來的日子不算）；換件＝近 30 天負責組別的換零件／換針數。負責組別自動判斷（日報有寫誰負責哪組就照日報）。','Performance = average efficiency of the lines each mechanic serves (absent days excluded); changes = last 30 days on those lines. Lines are detected automatically.','')}</div>
+   <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap"><input id="mechAddId" placeholder="${spL('工號','Employee ID','លេខ')}" style="width:130px"><button class="btn" onclick="mechAddStaff()">＋ ${spL('加入名單','Add','បន្ថែម')}</button></div>
+   <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px">`+list.map((x,i)=>`<div class="card" style="cursor:pointer" onclick="mechOpen(${i})">
+     <div style="display:flex;justify-content:space-between;gap:6px"><b>${escapeHtml(x.p.name||x.p.id)}</b><small style="color:#64748b">${escapeHtml(x.p.id)} · ${escapeHtml(x.p.grp||'')}</small></div>
+     <div style="margin:6px 0">${x.lines.length?x.lines.map(l=>`<span class="pill" style="display:inline-block;background:#eef2ff;color:#3730a3;border-radius:99px;padding:1px 8px;margin:1px;font-size:12px">${escapeHtml(l)}</span>`).join(''):`<small style="color:#b45309">${spL('還沒判斷出負責組別（日報寫了就會自動帶入）','No lines detected yet','')}</small>`}</div>
+     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center">
+      <div style="background:#f1f5f9;border-radius:10px;padding:6px"><b style="font-size:18px">${pc(x.effM)}</b><div style="font-size:11px;color:#64748b">${spL('本月效率','Eff. this month','')}</div></div>
+      <div style="background:#f1f5f9;border-radius:10px;padding:6px"><b style="font-size:18px">${x.pcM}</b><div style="font-size:11px;color:#64748b">${spL('本月換零件','Parts this month','')}</div></div>
+      <div style="background:#f1f5f9;border-radius:10px;padding:6px"><b style="font-size:18px">${x.ncM}</b><div style="font-size:11px;color:#64748b">${spL('本月換針','Needles this month','')}</div></div></div>
+     <div style="font-size:11px;color:#64748b;margin-top:6px">${spL('近 30 天平均','30-day avg','')} ${pc(x.R&&x.R.avg)} · ${x.auto?spL('自動帶入','auto',''):spL('手動加入','added','')} · <a href="javascript:void 0" onclick="event.stopPropagation();mechRemove('${escapeHtml(x.p.id)}')">${spL('拿掉','Remove','ដកចេញ')}</a></div></div>`).join('')+`</div></div>`;
+  MECH.list=list;app.innerHTML=h;}
+function mechOpen(i){const x=MECH.list[i];if(!x)return;const pc=v=>v==null?'—':v.toFixed(1)+'%';const R=x.R||{rows:[],months:[]};
+  openModal(`<h3>👷 ${escapeHtml(x.p.name||'')} <small>${escapeHtml(x.p.id)}</small></h3><p>${spL('負責組別','Lines','')}：${x.lines.join('、')||'—'} · ${spL('近 30 天平均效率','30-day avg eff.','')} <b>${pc(R.avg)}</b></p>
+   <h4>📈 ${spL('每天效率（負責組別平均）','Daily efficiency (lines avg)','')}</h4><div style="max-height:220px;overflow:auto"><table class="tbl"><tr><th>${spL('日期','Date','')}</th><th>${spL('組別','Lines','')}</th><th>${spL('效率','Eff.','')}</th><th>${spL('出勤','Att.','')}</th></tr>${R.rows.slice().reverse().map(r=>`<tr style="${r.present===false||r.stop?'opacity:.5':''}"><td>${r.d}</td><td>${escapeHtml(r.ln||'')}</td><td><b>${pc(r.eff)}</b></td><td>${r.stop?'🛑':r.present===true?'✅':r.present===false?'—':''}</td></tr>`).join('')}</table></div>
+   <h4>🔧 ${spL('近 30 天換零件','Part changes (30 days)','')}（${x.pc.length}）</h4><div style="max-height:200px;overflow:auto"><table class="tbl"><tr><th>${spL('日期','Date','')}</th><th>${spL('組','Line','')}</th><th>${spL('零件','Part','')}</th><th>${spL('數量','Qty','')}</th><th>${spL('原因','Reason','')}</th></tr>${x.pc.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(r=>`<tr><td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.line)}</td><td>${escapeHtml(r.partType)} ${escapeHtml(r.size||'')}</td><td>${r.qty||1}</td><td>${escapeHtml(r.reason||'')}</td></tr>`).join('')||'<tr><td colspan="5">—</td></tr>'}</table></div>
+   <h4>🪡 ${spL('近 30 天換針','Needle changes (30 days)','')}（${x.nc.length}）</h4>
+   <p style="font-size:11px;color:#64748b">${spL('效率是推算值（負責組別的平均），不是個人計件。','Efficiency is estimated from the lines served, not personal piecework.','')}</p><button class="btn" onclick="closeModal()">${spL('關閉','Close','បិទ')}</button>`)}
+async function mechAddStaff(){const id=($('mechAddId')||{}).value;if(!id)return;const P=await mechLoadP();await P.save(P.upsert({id:'MS_'+P.pid(id),kind:'mechStaff',emp:id.trim(),on:true,date:mechDay()}));renderMech()}
+async function mechRemove(id){const P=await mechLoadP();await P.save(P.upsert({id:'MS_'+P.pid(id),kind:'mechStaff',emp:id,on:false,date:mechDay()}));renderMech()}
 function goTab(name,el){
   _curTab=name;
   document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));
   if(el)el.classList.add('on');
-  else{const m={dashboard:0,inventory:1,history:2,machine:3,machines:4,needle:5,needlechange:6,partchange:7,changeanalysis:8,monthly:9,price:10,reports:11,ocr:12,settings:13};
+  else{const m={dashboard:0,inventory:1,history:2,machine:3,machines:4,needle:5,needlechange:6,partchange:7,mech:8,changeanalysis:9,monthly:10,price:11,reports:12,ocr:13,settings:14};
        document.querySelectorAll('.tab')[m[name]]?.classList.add('on');}
   renderTab(name);
 }
 function renderTab(name){
+  if(name==='mech'){try{renderMech()}catch(e){console.warn(e)}return}
   try{syncGlobalPeriodUi43()}catch(_){}
   const fn={dashboard:renderDashboard,inventory:renderInventory,history:renderHistory,
     monthly:renderMonthly,price:renderPrice,stock:renderStock,reports:renderReports,ocr:renderOCR,settings:renderSettings}[name];
