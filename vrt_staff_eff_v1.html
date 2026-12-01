@@ -11,7 +11,7 @@
 [data-theme=dark]{--bg:#0f1626;--card:#16213a;--ink:#f1f5f9;--mut:#a3adbd;--line:#25324f;--acc:#818cf8;--acc2:#1e2a4a;--chip:#1e2a45}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:"Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif;font-size:14px}
 header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:10px 12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-header h1{margin:0;font-size:16px;flex:1;min-width:160px}
+header{flex-direction:column;align-items:stretch;gap:6px}header .r1{padding-right:min(240px,45vw);min-height:30px}header .r2{display:flex;gap:6px;align-items:center;flex-wrap:wrap}header .r2 .seg{flex-wrap:wrap}header h1{margin:0;font-size:16px}#dept button{font-weight:700}
 .btn,.seg button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:7px 11px;font:inherit;cursor:pointer;white-space:nowrap}
 .btn.p,.seg button.on{background:var(--acc);border-color:var(--acc);color:#fff}.btn.s{padding:4px 8px;font-size:12px}.seg{display:inline-flex;gap:3px;flex-wrap:nowrap}
 input,select{font:inherit;border:1px solid var(--line);border-radius:9px;padding:6px 8px;background:var(--card);color:var(--ink)}
@@ -34,10 +34,10 @@ tr.go{cursor:pointer}tr.go:hover td{background:var(--acc2)}
 @media print{header .noprint,.noprint,button{display:none!important}header{position:static}.tw{max-height:none;overflow:visible}body{background:#fff}}
 @media(max-width:560px){.grid{grid-template-columns:repeat(2,1fr)}header h1{font-size:14px}}
 </style></head><body>
-<header><h1>📊 <span id="ttl">各部門人員效率</span></h1>
- <span class="seg noprint" id="per"><button data-p="d">日</button><button data-p="w">週</button><button data-p="m">月</button><button data-p="y">年</button></span>
- <input type="date" id="day" class="noprint">
- <span class="seg noprint" id="lng"><button data-l="zh">中</button><button data-l="en">EN</button><button data-l="km">ខ្មែរ</button></span>
+<header><div class="r1"><h1>📊 <span id="ttl">各部門人員效率</span></h1></div>
+ <div class="r2 noprint"><span class="seg" id="dept"></span></div>
+ <div class="r2 noprint"><span class="seg" id="per"><button data-p="d">日</button><button data-p="w">週</button><button data-p="m">月</button><button data-p="y">年</button></span>
+ <input type="date" id="day"><span class="seg" id="lng"><button data-l="zh">中</button><button data-l="en">EN</button><button data-l="km">ខ្មែរ</button></span></div>
 </header>
 <main>
  <div class="noprint" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">
@@ -59,8 +59,12 @@ const addD=(d,n)=>{const t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()+
 const pc=v=>v==null||isNaN(v)?'—':(+v).toFixed(1)+'%';
 let DAY=today(),HR=null,MAP=null,H=null,GROUPS=[],CACHE={};
 function range(){if(PER==='d')return [DAY,DAY];if(PER==='w'){const t=new Date(DAY+'T00:00:00Z'),wd=(t.getUTCDay()+6)%7,a=addD(DAY,-wd);return [a,addD(a,6)]}if(PER==='m'){const y=+DAY.slice(0,4),m=+DAY.slice(5,7),ld=new Date(Date.UTC(y,m,0)).getUTCDate();return [DAY.slice(0,7)+'-01',DAY.slice(0,7)+'-'+String(ld).padStart(2,'0')]}return [DAY.slice(0,4)+'-01-01',DAY.slice(0,4)+'-12-31']}
-const CATS=[['sew',/^l(ine)?\s*\d+$/i,'🧵 車縫各組','🧵 Sewing lines','🧵 ខ្សែដេរ'],['qc',/qc|quality/i,'✅ 品管','✅ QC','✅ QC'],['mech',/mechanic|machine\s*on\s*line|mechine|m\s*&\s*e|^me$|maint/i,'🔧 機修','🔧 Mechanics','🔧 ជាងជួសជុល'],
-  ['cut',/cut|marker/i,'✂️ 裁剪','✂️ Cutting','✂️ កាត់'],['wh',/warehouse|export|finish|packing|loading/i,'📦 倉庫／船務／包裝','📦 Warehouse / shipping','📦 ឃ្លាំង'],['etc',/./,'🧩 其他','🧩 Other','🧩 ផ្សេងៗ']];
+/* 2026-12-02 Paul：只先列 6 個部門（車縫、倉庫、機修、品管、包裝、裁剪）；主管、Service on line、Training line 算進車縫，包裝獨立；其他等有效率算法再列 */
+const CATS=[['sew',/^l(ine)?\s*\d+$|supervisor|service\s*on\s*line|training\s*line|^sewing|line\s*leader/i,'🧵 車縫','🧵 Sewing','🧵 ដេរ'],['wh',/warehouse|export|finish\s*good|loading|shipping|store/i,'📦 倉庫','📦 Warehouse','📦 ឃ្លាំង'],
+  ['mech',/mechanic|machine\s*on\s*line|mechine|m\s*&\s*e|^me$|maint/i,'🔧 機修','🔧 Mechanics','🔧 ជាងជួសជុល'],['qc',/qc|quality/i,'✅ 品管','✅ QC','✅ QC'],
+  ['pack',/pack|iron|press|finishing/i,'🎁 包裝','🎁 Packing','🎁 វេចខ្ចប់'],['cut',/cut|marker|spread/i,'✂️ 裁剪','✂️ Cutting','✂️ កាត់'],['etc',/./,'🧩 其他（等有效率算法再列）','🧩 Other','🧩 ផ្សេងៗ']];
+const SHOW=['sew','wh','mech','qc','pack','cut'];
+let DEPT=(()=>{try{return localStorage.getItem('vrt_se_dept')||'sew'}catch(e){return 'sew'}})();
 const catOf=g=>{g=String(g||'').trim();for(const c of CATS)if(c[1].test(g))return c[0];return 'etc'};
 const normEff=v=>v==null?null:(v>1.5?v:v*100);
 function buildGroups(){const d=today(),by=new Map();HR.people.filter(p=>!P.activeOn||P.activeOn(p,d)).forEach(p=>{let g=String(p.grp||'—').trim().replace(/\s+/g,' ');const lm=g.match(/^l(?:ine)?\s*0*(\d{1,2})$/i);if(lm)g='Line '+(+lm[1]);if(!by.has(g))by.set(g,[]);by.get(g).push(p)});
@@ -75,15 +79,17 @@ async function render(){const [a,b]=range();$('ttl').textContent=T('各部門人
   $('msg').textContent='⏳ '+T('讀日報與出勤…','Loading reports and attendance…','កំពុងផ្ទុក…');
   try{H=await P.effHistory(a<'2020-01-01'?'2020-01-01':a,b>today()?today():b)}catch(e){H=null}
   $('msg').innerHTML=`📅 <b>${a}～${b}</b> · ${T('效率是推算值（車工＝所在線；品管、機修＝負責組平均；沒來的日子不算）。點卡片看人員，點人看每天，可往下滑接著看下一位。','Estimated: sewers = own line; QC/mechanics = lines served; absent days excluded. Tap a card for people, a person for daily detail; scroll for the next person.','')}`;
-  let h='';for(const c of CATS){const gs=GROUPS.filter(G=>G.cat===c[0]);if(!gs.length)continue;h+=`<h2>${T(c[2],c[3],c[4])} <small class="note">${gs.reduce((s,G)=>s+G.ps.length,0)} ${T('人','people','នាក់')}</small></h2><div class="grid">`+gs.map((G,i)=>`<button class="gc" data-g="${E(G.g)}"><b>${E(G.g)}</b><div class="n" data-e="${E(G.g)}">…</div><small>👤 ${G.ps.length}${G.line?' · '+T('線效率','line eff.',''):' · '+T('成員平均','member avg','')}</small><div class="bar"><i data-b="${E(G.g)}" style="width:0"></i></div></button>`).join('')+'</div>'}
+  $('dept').innerHTML=SHOW.map(k=>{const c=CATS.find(x=>x[0]===k),n=GROUPS.filter(G=>G.cat===k).reduce((s,G)=>s+G.ps.length,0);return `<button data-d="${k}" class="${k===DEPT?'on':''}">${T(c[2],c[3],c[4])} <small>${n}</small></button>`}).join('');
+  $('dept').querySelectorAll('button').forEach(x=>x.onclick=()=>{DEPT=x.dataset.d;try{localStorage.setItem('vrt_se_dept',DEPT)}catch(e){}render()});
+  let h='';for(const c of CATS){if(c[0]!==DEPT)continue;const gs=GROUPS.filter(G=>G.cat===c[0]);if(!gs.length){h+='<p class="note">'+T('這個部門目前沒有在職人員。','No active staff.','')+'</p>';continue}h+=`<h2>${T(c[2],c[3],c[4])} <small class="note">${gs.reduce((s,G)=>s+G.ps.length,0)} ${T('人','people','នាក់')}</small></h2><div class="grid">`+gs.map((G,i)=>`<button class="gc" data-g="${E(G.g)}"><b>${E(G.g)}</b><div class="n" data-e="${E(G.g)}">…</div><small>👤 ${G.ps.length}${G.line?' · '+T('線效率','line eff.',''):' · '+T('成員平均','member avg','')}</small><div class="bar"><i data-b="${E(G.g)}" style="width:0"></i></div></button>`).join('')+'</div>'}
   $('view').innerHTML=h;$('view').querySelectorAll('[data-g]').forEach(btn=>btn.onclick=()=>openGroup(GROUPS.find(G=>G.g===btn.dataset.g)));
-  for(const G of GROUPS){if(G.cat==='etc'&&!G.line)continue;const v=await groupEff(G,a,b);const el=document.querySelector(`[data-e="${CSS.escape(G.g)}"]`);if(el){el.textContent=pc(v);el.className='n '+(v==null?'':v>=60?'ok':v>=40?'warn':'bad')}const bi=document.querySelector(`[data-b="${CSS.escape(G.g)}"]`);if(bi)bi.style.width=Math.min(100,v||0)+'%'}
+  for(const G of GROUPS){if(G.cat!==DEPT)continue;const v=await groupEff(G,a,b);const el=document.querySelector(`[data-e="${CSS.escape(G.g)}"]`);if(el){el.textContent=pc(v);el.className='n '+(v==null?'':v>=60?'ok':v>=40?'warn':'bad')}const bi=document.querySelector(`[data-b="${CSS.escape(G.g)}"]`);if(bi)bi.style.width=Math.min(100,v||0)+'%'}
   document.querySelectorAll('.n').forEach(el=>{if(el.textContent==='…')el.textContent=T('點開計算','tap to calc','')})}
 let OPEN=null;
 async function openGroup(G){const [a,b]=range();const ov=mk(`👥 ${E(G.g)} · ${a}～${b}`);ov.bc.innerHTML='⏳';
   const rows=[];for(const p of G.ps){const R=await personEff(p,a,b);const ml=P.linesFor?P.linesFor(p.id,b):null;const A=P.assignOf(Object.assign({},p,{d:P.deptOf(p,MAP),line:P.lineOf(p)}));rows.push({p,R,lines:(ml&&ml.length?ml:A.lines||[]),fromSheet:!!(ml&&ml.length)})}
   rows.sort((x,y)=>((y.R&&y.R.avg)||0)-((x.R&&x.R.avg)||0));OPEN={G,rows};
-  const canEdit=G.cat==='qc'||G.cat==='mech'||G.cat==='etc';
+  const canEdit=G.cat!=='sew'||!G.line;
   ov.bc.innerHTML=`<div class="tw"><table><tr><th>#</th><th>${T('工號','ID','លេខ')}</th><th>${T('姓名','Name','ឈ្មោះ')}</th><th>${T('職務','Position','តួនាទី')}</th><th>${T('負責組別','Lines','ខ្សែ')}</th><th>${T('平均效率','Avg eff.','')}</th><th>${T('有算天數','Days','')}</th><th>${T('沒來','Absent','')}</th></tr>`+
    rows.map((r,i)=>{const cnt=r.R?r.R.rows.filter(x=>x.eff!=null&&x.present!==false&&!x.stop).length:0,ab=r.R?r.R.rows.filter(x=>x.present===false).length:0;
      return `<tr class="go" data-i="${i}"><td>${i+1}</td><td>${E(r.p.id)}</td><td>${E(r.p.name)}</td><td>${E(r.p.pos||'')}</td><td>${canEdit?`<input data-ln="${i}" value="${E(r.lines.join(','))}" placeholder="L1,L5" style="width:96px" onclick="event.stopPropagation()">`:E(r.lines.join(',')||(r.p.grp||''))}</td><td><b>${pc(r.R&&r.R.avg)}</b></td><td>${cnt}</td><td>${ab||'—'}</td></tr>`}).join('')+`</table></div>
@@ -109,7 +115,7 @@ function mk(title){const ov=document.createElement('div');ov.className='ov';ov.i
   const o={el:ov,bc:ov.querySelector('.bc'),close:()=>ov.remove(),title:t=>ov.querySelector('.bh b').textContent=t};o.title(title.replace(/<[^>]+>/g,''));ov.addEventListener('click',e=>{if(e.target===ov||e.target.closest('[data-x]'))ov.remove();if(e.target.closest('[data-pr]'))window.print()});return o}
 function toast(t){$('msg').innerHTML='<b>'+E(t)+'</b>'}
 async function exportX(){const [a,b]=range();const aoa=[[T('類別','Category',''),T('組別','Group',''),T('工號','ID',''),T('姓名','Name',''),T('職務','Position',''),T('負責組別','Lines',''),T('期間','Period',''),T('平均效率 %','Avg eff %',''),T('有算天數','Days',''),T('沒來','Absent','')]];
-  $('msg').textContent='⏳ '+T('整理中…','Preparing…','');for(const G of GROUPS){const c=CATS.find(x=>x[0]===G.cat);for(const p of G.ps){const R=await personEff(p,a,b);const ml=P.linesFor?P.linesFor(p.id,b):null;aoa.push([T(c[2],c[3],c[4]),G.g,p.id,p.name,p.pos||'',(ml||[]).join(','),a+'~'+b,R&&R.avg!=null?+R.avg.toFixed(1):'',R?R.rows.filter(x=>x.eff!=null&&x.present!==false&&!x.stop).length:'',R?R.rows.filter(x=>x.present===false).length:''])}}
+  $('msg').textContent='⏳ '+T('整理中…','Preparing…','');for(const G of GROUPS){if(!SHOW.includes(G.cat))continue;const c=CATS.find(x=>x[0]===G.cat);for(const p of G.ps){const R=await personEff(p,a,b);const ml=P.linesFor?P.linesFor(p.id,b):null;aoa.push([T(c[2],c[3],c[4]),G.g,p.id,p.name,p.pos||'',(ml||[]).join(','),a+'~'+b,R&&R.avg!=null?+R.avg.toFixed(1):'',R?R.rows.filter(x=>x.eff!=null&&x.present!==false&&!x.stop).length:'',R?R.rows.filter(x=>x.present===false).length:''])}}
   const ws=XLSX.utils.aoa_to_sheet(aoa);ws['!cols']=[{wch:14},{wch:16},{wch:8},{wch:22},{wch:16},{wch:12},{wch:22},{wch:10},{wch:8},{wch:8}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Staff efficiency');XLSX.writeFile(wb,'VRT_staff_efficiency_'+a+'_'+b+'.xlsx');toast('✅ Excel')}
 async function importX(f){try{const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});let recs=P.parseMechSheet?P.parseMechSheet(XLSX,wb):[];
    if(!recs.length){const ws=wb.Sheets[wb.SheetNames[0]],rows=XLSX.utils.sheet_to_json(ws,{defval:''}),ym=today().slice(0,7);rows.forEach(r=>{const id=String(r['工號']||r['ID']||r['Tech ID']||'').trim(),ln=String(r['負責組別']||r['Lines']||'').trim();if(!/^\d{1,6}$/.test(id)||!ln)return;const lines=ln.split(/[\s,，、;]+/).filter(Boolean).map(v=>{const m=v.match(/(\d{1,2})/);return m?'L'+(+m[1]):v.toUpperCase()});recs.push({id:'ML_'+P.pid(id)+'_'+ym,kind:'mechLines',emp:id,from:ym,lines,date:ym+'-01'})})}
