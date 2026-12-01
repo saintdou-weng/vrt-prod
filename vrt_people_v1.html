@@ -45,8 +45,9 @@ const P=VRTPeople,$=id=>document.getElementById(id),E=v=>String(v==null?'':v).re
 let LG=(()=>{try{return localStorage.getItem('vrt_lang')||'zh'}catch(_){return 'zh'}})();if(!/^(zh|en|km)$/.test(LG))LG='zh';
 const T=(z,e,k)=>LG==='zh'?z:LG==='km'?(k||e):e;const L3=a=>LG==='zh'?a[2]:LG==='km'?a[4]:a[3];
 const today=()=>new Date(Date.now()+7*3600e3).toISOString().slice(0,10);
+if(/[?&]view=cont/.test(location.search))location.replace('vrt_containers_v1.html');
 let PER='d',FROM='',VIEW=(()=>{try{const v=new URLSearchParams(location.search).get('view')||String(location.hash).slice(1);return /^(dept|people|cmp|moves|skill|cont|map)$/.test(v)?v:'dept'}catch(e){return 'dept'}})(),DAY='',SEL='',PICK=null,ATT=null,PEOPLE=[],LIST=[],PROD=null,SK=new Map();
-const TABS=[['dept','🏭 部門','🏭 Departments','🏭 ផ្នែក'],['people','👤 人員名單','👤 People','👤 បុគ្គលិក'],['cmp','📊 出勤對照','📊 Attendance check','📊 ផ្ទៀងផ្ទាត់វត្តមាន'],['moves','🔁 停工／支援紀錄','🔁 Shutdown / support','🔁 ផ្អាក / ជួយ'],['skill','🧠 多能工','🧠 Multi-skill','🧠 ជំនាញច្រើន'],['cont','🚛 上下櫃','🚛 Containers','🚛 កុងតឺន័រ'],['map','🧩 未分類對照','🧩 Group mapping','🧩 ផ្គូផ្គងក្រុម']];
+const TABS=[['dept','🏭 部門','🏭 Departments','🏭 ផ្នែក'],['people','👤 人員名單','👤 People','👤 បុគ្គលិក'],['cmp','📊 出勤對照','📊 Attendance check','📊 ផ្ទៀងផ្ទាត់វត្តមាន'],['moves','🔁 停工／支援紀錄','🔁 Shutdown / support','🔁 ផ្អាក / ជួយ'],['skill','🧠 多能工','🧠 Multi-skill','🧠 ជំនាញច្រើន'],['map','🧩 未分類對照','🧩 Group mapping','🧩 ផ្គូផ្គងក្រុម']];
 function msg(t,bad){$('msg').innerHTML=t?`<div class="note" style="color:${bad?'var(--crit)':'var(--ok)'};font-weight:700">${t}</div>`:''}
 const dName=k=>{const d=P.DEPTS.find(x=>x[0]===k);return d?d[1]+' '+L3(d):'❔ '+T('未分類','Unclassified','មិនទាន់ចាត់ថ្នាក់')};
 const rName=k=>{const r=P.ROLE.find(x=>x[0]===k);return r?(LG==='zh'?r[1]:LG==='km'?r[3]:r[2]):T('組員','Member','សមាជិក')};

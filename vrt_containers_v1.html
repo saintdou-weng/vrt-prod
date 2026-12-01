@@ -1,0 +1,126 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>🚛 上下櫃 · 倉庫人員 · VRT 生產平台</title>
+<script src="vrt-deploy-config.js?v=4.25.0"></script>
+<script src="vrt-platform-v40.js?v=4.60.0"></script>
+<script src="vrt-theme-v1.js?v=4.59.0"></script>
+<script src="vrt-smart-sync-v3.js?v=4.19.0"></script>
+<script src="vrt-people-v1.js?v=1.9.0"></script>
+<script src="vendor/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--ink:#0f172a;--mut:#5b6678;--line:#e2e8f0;--acc:#0f766e;--acc2:#ecfdf5;--in:#2563eb;--out:#ea580c;--chip:#f1f5f9}
+[data-theme=dark]{--bg:#0f1626;--card:#16213a;--ink:#f1f5f9;--mut:#a3adbd;--line:#25324f;--acc:#34d399;--acc2:#12302a;--chip:#1e2a45}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:"Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif;font-size:14px}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:10px 12px 8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+header h1{margin:0;font-size:16px;flex:1;min-width:140px}header a{color:var(--acc);font-weight:700;text-decoration:none}
+.btn,.seg button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:7px 11px;font:inherit;cursor:pointer;white-space:nowrap}
+.btn.p,.seg button.on{background:var(--acc);border-color:var(--acc);color:#fff}.btn.s{padding:4px 8px;font-size:12px}
+.seg{display:inline-flex;gap:4px}input,select{font:inherit;border:1px solid var(--line);border-radius:9px;padding:7px 9px;background:var(--card);color:var(--ink)}
+main{max-width:1100px;margin:0 auto;padding:12px}.note{font-size:12px;color:var(--mut);line-height:1.55;margin:6px 0 10px}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:10px;padding-bottom:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.mg{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-bottom:10px}
+.mc{border:1.5px solid var(--line);border-radius:12px;padding:8px;background:var(--card);cursor:pointer;text-align:left}
+.mc.on{border-color:var(--acc);background:var(--acc2)}.mc b{display:block;font-size:13px}.mc .n{font-size:20px;font-weight:800}.mc small{color:var(--mut);font-size:11px}
+.day{border-left:4px solid var(--acc);padding:8px 10px;margin:8px 0;background:var(--card);border-radius:0 12px 12px 0;border-top:1px solid var(--line);border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.day h3{margin:0 0 6px;font-size:14px}.ct{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px dashed var(--line);flex-wrap:wrap}
+.io{font-weight:800;border-radius:8px;padding:2px 8px;font-size:12px;color:#fff}.io.in{background:var(--in)}.io.out{background:var(--out)}
+.chip{display:inline-flex;align-items:center;gap:4px;border-radius:99px;padding:2px 8px;background:var(--chip);font-size:12px;margin:2px;cursor:pointer;border:0;color:var(--ink)}
+.chip.sel{background:var(--acc);color:#fff}.chip.x{background:#fee2e2;color:#991b1b}
+table{border-collapse:collapse;width:100%;font-size:12.5px}th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left}th{background:var(--chip)}
+.tw{overflow:auto;max-height:65vh;border:1px solid var(--line);border-radius:10px}
+.ov{position:fixed;inset:0;z-index:50;background:rgba(2,6,23,.55);display:flex;align-items:flex-start;justify-content:center;padding:12px;overflow:auto}
+.ov>div{background:var(--bg);border-radius:16px;max-width:620px;width:100%;padding:14px;border:1px solid var(--line)}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:8px}.form label{font-size:12px;color:var(--mut);display:grid;gap:3px}.form .w{grid-column:1/-1}
+@media(max-width:560px){.form{grid-template-columns:1fr}.mg{grid-template-columns:repeat(3,1fr)}}
+</style></head><body>
+<header><a href="vrt_hub_v1.html#ship">◀</a><h1>🚛 <span id="ttl">上下櫃・倉庫人員</span></h1>
+ <span class="seg" id="lng"><button data-l="zh">中</button><button data-l="en">EN</button><button data-l="km">ខ្មែរ</button></span></header>
+<main>
+ <div class="tabs" id="tabs"></div>
+ <div id="msg"></div><div id="view"></div>
+</main>
+<script>
+/* 2026-12-01 Paul：上下櫃只要倉庫／船務相關人員，可以新增、拿掉；主要看「哪一天、哪些人、搬了哪個櫃」。
+   資料存在生產人員同一個雲端（kind:'cont' 每一櫃一筆；kind:'contStaff' 名單的新增／拿掉）。 */
+const P=window.VRTPeople,$=id=>document.getElementById(id);
+let LG=(()=>{try{return localStorage.getItem('vrt_cont_lang')||'zh'}catch(e){return 'zh'}})();
+const T=(z,e,k)=>LG==='zh'?z:LG==='km'?(k||e):e;
+const E=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>{const d=new Date(Date.now()+7*3600e3);return d.toISOString().slice(0,10)};
+let VIEW='month',YEAR=today().slice(0,4),MON=today().slice(0,7),HR={people:[]},PERSON=null;
+const WH=/warehouse|export|shipping|loading|finish\s*good|fg\b|packing|倉|船務|出貨|ឃ្លាំង/i;
+function msg(t,bad){$('msg').innerHTML=t?`<div class="note" style="color:${bad?'#b91c1c':'#047857'};font-weight:700">${t}</div>`:''}
+const staffRows=()=>P.rows().filter(r=>r.kind==='contStaff'&&!r.deleted);
+const conts=()=>P.containers();
+const pid=x=>P.pid(x);
+function person(id){return HR.people.find(p=>pid(p.id)===pid(id))}
+function nm(id){const p=person(id);return p?(p.name||id):String(id)}
+/* 名單＝倉庫／船務組別的在職人員（自動）＋手動加的 − 手動拿掉的 */
+function roster(){const d=today(),set=new Map();
+  HR.people.filter(p=>WH.test(String(p.grp||''))&&(!P.activeOn||P.activeOn(p,d))).forEach(p=>set.set(pid(p.id),{id:p.id,auto:true}));
+  staffRows().forEach(r=>{const k=pid(r.emp);if(r.on===false)set.delete(k);else set.set(k,{id:r.emp,auto:false})});
+  return [...set.values()].map(x=>Object.assign(x,{p:person(x.id)})).sort((a,b)=>String((a.p||{}).grp||'').localeCompare(String((b.p||{}).grp||''))||String(a.id).localeCompare(String(b.id),undefined,{numeric:true}));}
+async function push(rows,ok){msg(T('上傳雲端中…','Uploading…','កំពុងផ្ទុក…'));try{await P.save(rows);await P.loadCloud();msg(ok);render()}catch(e){msg(T('上傳失敗：','Upload failed: ','')+(e.message||e),true)}}
+function tabs(){$('tabs').innerHTML=[['month','📅 '+T('每月／每天','By month / day','តាមខែ')],['staff','👥 '+T('倉庫船務人員','Warehouse & shipping staff','បុគ្គលិកឃ្លាំង')],['data','📥 '+T('匯入／匯出','Import / export','នាំចូល')]].map(([k,l])=>`<button class="btn ${VIEW===k?'p':''}" data-v="${k}">${l}</button>`).join('')+`<button class="btn" id="addC">＋ ${T('登記一櫃','Add container','បន្ថែម')}</button>`;
+  $('tabs').querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{VIEW=b.dataset.v;PERSON=null;render()});$('addC').onclick=()=>form();}
+function ctLine(c){return `<div class="ct"><span class="io ${c.io==='out'?'out':'in'}">${c.io==='out'?'⬆ '+T('出口','Export','ចេញ'):'⬇ '+T('進口','Import','ចូល')}</span>
+  <b>${E(c.no||'—')}</b><span class="note" style="margin:0">${c.size?E(c.size)+T('呎','ft',' ហ្វីត'):''} ${c.qty?'· '+E(c.qty)+T(' 箱',' ctn',' កេស'):''} ${c.from||c.to?'· ⏱ '+E([c.from,c.to].filter(Boolean).join('–')):''}</span>
+  <div style="flex-basis:100%">${(c.crew||[]).map(id=>`<button class="chip" data-p="${E(id)}">👤 ${E(nm(id))} <small>${E(id)}</small></button>`).join('')||'<span class="note">'+T('沒寫人員','No crew listed','')+'</span>'} <button class="btn s" data-e="${E(c.id)}">✏️</button></div></div>`}
+function bind(root){root.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{PERSON=b.dataset.p;VIEW='person';render()});root.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>form(conts().find(x=>x.id===b.dataset.e)))}
+function monthView(){const all=conts(),ys=[...new Set(all.map(c=>String(c.date).slice(0,4)).concat([YEAR]))].sort().reverse();
+  const inY=all.filter(c=>String(c.date).startsWith(YEAR));
+  let h=`<div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap"><select id="yr">${ys.map(y=>`<option ${y===YEAR?'selected':''}>${y}</option>`).join('')}</select>
+   <span class="note" style="margin:0">${YEAR}：${inY.length} ${T('櫃','containers','កុងតឺន័រ')} · ⬇ ${inY.filter(c=>c.io!=='out').length} · ⬆ ${inY.filter(c=>c.io==='out').length}</span></div><div class="mg">`;
+  for(let i=1;i<=12;i++){const m=YEAR+'-'+String(i).padStart(2,'0'),v=inY.filter(c=>String(c.date).startsWith(m)),ppl=new Set(v.flatMap(c=>c.crew.map(pid)));
+    h+=`<button class="mc ${m===MON?'on':''}" data-m="${m}"><b>${m}</b><div class="n">${v.length}</div><small>⬇ ${v.filter(c=>c.io!=='out').length} · ⬆ ${v.filter(c=>c.io==='out').length} · 👤 ${ppl.size}</small></button>`}
+  h+='</div>';const mv=all.filter(c=>String(c.date).startsWith(MON));const D=new Map();mv.forEach(c=>{if(!D.has(c.date))D.set(c.date,[]);D.get(c.date).push(c)});
+  h+=`<h3 style="margin:6px 0">📋 ${MON}（${mv.length} ${T('櫃','containers','')}）</h3>`+([...D].sort((a,b)=>b[0].localeCompare(a[0])).map(([d,v])=>`<div class="day"><h3>${E(d)} · ${v.length} ${T('櫃','containers','')} · 👤 ${new Set(v.flatMap(c=>c.crew.map(pid))).size}</h3>${v.map(ctLine).join('')}</div>`).join('')||`<p class="note">${T('這個月還沒有上下櫃紀錄。按「＋ 登記一櫃」或用範本匯入。','No records this month yet.','')}</p>`);
+  $('view').innerHTML=h;$('yr').onchange=e=>{YEAR=e.target.value;MON=YEAR+MON.slice(4);render()};$('view').querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{MON=b.dataset.m;render()});bind($('view'));}
+function staffView(){const R=roster(),all=conts(),m=MON;
+  let h=`<p class="note">${T('自動列出倉庫、船務、出貨、包裝組別的在職人員；可以加人或拿掉。拿掉只是不列在這裡，人員資料不會刪。','Auto-lists active staff in warehouse/shipping/packing groups; add or remove people here (removing only hides them from this list).','')}</p>
+   <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap"><input id="addId" placeholder="${T('工號','Employee ID','លេខបុគ្គលិក')}" style="width:130px"><button class="btn p" id="addS">＋ ${T('加入名單','Add to list','បន្ថែម')}</button></div>
+   <div class="tw"><table><tr><th>${T('工號','ID','លេខ')}</th><th>${T('姓名','Name','ឈ្មោះ')}</th><th>${T('組別','Group','ក្រុម')}</th><th>${m} ${T('櫃數','containers','')}</th><th>${T('全部','All','')}</th><th></th></tr>
+   ${R.map(x=>{const mine=all.filter(c=>c.crew.some(i=>pid(i)===pid(x.id)));return `<tr><td>${E(x.id)}</td><td><a href="javascript:void 0" data-p="${E(x.id)}">${E(x.p?x.p.name:'—')}</a>${x.auto?'':' <span class="chip">'+T('手動加入','added','')+'</span>'}</td><td>${E(x.p?x.p.grp:'')}</td><td>${mine.filter(c=>String(c.date).startsWith(m)).length}</td><td>${mine.length}</td><td><button class="btn s" data-rm="${E(x.id)}">${T('拿掉','Remove','ដកចេញ')}</button></td></tr>`}).join('')||`<tr><td colspan="6" class="note">${T('還沒有人。','Nobody yet.','')}</td></tr>`}</table></div>`;
+  $('view').innerHTML=h;bind($('view'));
+  $('addS').onclick=()=>{const id=$('addId').value.trim();if(!id)return;if(!person(id)&&!confirm(T('PSJHR 找不到這個工號，還是要加嗎？','Not found in PSJHR. Add anyway?','')))return;push(P.upsert({id:'CS_'+pid(id),kind:'contStaff',emp:id,on:true,date:today()}),T('已加入 ✅','Added ✅',''))};
+  $('view').querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>push(P.upsert({id:'CS_'+pid(b.dataset.rm),kind:'contStaff',emp:b.dataset.rm,on:false,date:today()}),T('已從名單拿掉（人員資料保留）','Removed from list','')));}
+function personView(){const id=PERSON,p=person(id),mine=conts().filter(c=>c.crew.some(i=>pid(i)===pid(id)));const M=new Map();mine.forEach(c=>{const k=String(c.date).slice(0,7);M.set(k,(M.get(k)||0)+1)});
+  $('view').innerHTML=`<button class="btn s" id="bk">↩ ${T('回上一頁','Back','ថយក្រោយ')}</button><h3>👤 ${E(p?p.name:id)} <small class="note">${E(id)} · ${E(p?p.grp:'')}</small></h3>
+   <div class="mg">${[...M].sort((a,b)=>b[0].localeCompare(a[0])).map(([k,n])=>`<div class="mc"><b>${k}</b><div class="n">${n}</div><small>${T('櫃','containers','')}</small></div>`).join('')}</div>
+   ${mine.map(c=>`<div class="day"><h3>${E(c.date)}</h3>${ctLine(c)}</div>`).join('')||'<p class="note">'+T('還沒有他的上下櫃紀錄。','No records yet.','')+'</p>'}`;
+  $('bk').onclick=()=>{VIEW='month';PERSON=null;render()};bind($('view'));}
+function dataView(){$('view').innerHTML=`<div class="card"><p class="note">${T('倉庫用範本填：日期、進／出口、20／40 呎、櫃號、人數、工號（逗號分開）、幾點到幾點、箱數。','Template: date, in/out, 20/40 ft, container no., people, employee IDs, start, end, cartons.','')}</p>
+  <a class="btn" href="templates/VRT_Container_Loading_Template_EN_KM.xlsx" download>📄 ${T('空白範本（英／柬）','Blank template (EN/KM)','គំរូទទេ')}</a> <label class="btn p">⬆️ ${T('匯入 Excel','Import Excel','នាំចូល')}<input type="file" id="ci" accept=".xlsx,.xls,.csv" hidden></label> <button class="btn" id="cx">⬇️ ${T('匯出全部','Export all','នាំចេញ')}</button></div>`;
+  $('cx').onclick=()=>{const a=conts();const ws=XLSX.utils.aoa_to_sheet([['Date','In/Out','Size','Container No.','People','Employee IDs','Names','Start','End','Cartons']].concat(a.map(c=>[c.date,c.io==='out'?'Out':'In',c.size||'',c.no,c.ppl||c.crew.length,c.crew.join(','),c.crew.map(nm).join(', '),c.from,c.to,c.qty])));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Containers');XLSX.writeFile(wb,'VRT_containers.xlsx')};
+  $('ci').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});const aoa=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:''});
+    const hi=Math.max(0,aoa.findIndex(r=>r.some(c=>/^(date|日期)|កាលបរិច្ឆេទ/i.test(String(c).trim()))));const hd=(aoa[hi]||[]).map(c=>String(c).replace(/\s+/g,' ').trim());
+    const rows=aoa.slice(hi+1).filter(r=>r.some(c=>String(c).trim())&&!r.some(c=>/example|ឧទាហរណ៍/i.test(String(c)))).map(r=>{const o={};hd.forEach((h,i)=>{if(h)o[h]=r[i]});return o});
+    const pick=(r,re)=>{const k=Object.keys(r).find(k=>re.test(k));return k?String(r[k]).trim():''};let rs=P.rows().slice(),n=0,dup=0;
+    rows.forEach(r=>{let date=pick(r,/日期|date|កាលបរិច្ឆេទ/i);if(/^\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4}$/.test(date)){const q=date.split(/[\/.-]/);date=q[2]+'-'+q[1].padStart(2,'0')+'-'+q[0].padStart(2,'0')}date=date.slice(0,10).replace(/\//g,'-');if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return;
+      const no=pick(r,/櫃號|container.?no|លេខកុងតឺន័រ/i),io=/出|out|export|load|ចេញ/i.test(pick(r,/進出|in.?out|ចូល/i))?'out':'in',size=/20/.test(pick(r,/櫃型|size|呎|ft|ទំហំ/i))?'20':'40';
+      if(conts().some(x=>x.date===date&&x.no===no&&x.io===io)){dup++;return}
+      rs.push({id:'CT'+Date.now().toString(36)+(n++),kind:'cont',date,no,io,size,ppl:+pick(r,/人數|people|ចំនួនមនុស្ស/i)||'',qty:+pick(r,/箱|carton|កេស/i)||'',from:pick(r,/開始|start|ចាប់ផ្តើម/i),to:pick(r,/結束|end|បញ្ចប់/i),crew:pick(r,/工號|emp.?id|employee|លេខបុគ្គលិក/i).split(/[\s,，、;]+/).filter(Boolean).join(','),createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()})});
+    await push(rs,T('匯入 ','Imported ','')+n+T(' 櫃',' containers','')+(dup?T('，重複略過 ',', skipped ','')+dup:''))}catch(err){msg(String(err.message||err),true)}};}
+function form(c){c=c||{date:today(),io:'in',size:'40',crew:[]};const R=roster(),sel=new Set((c.crew||[]).map(pid));
+  const ov=document.createElement('div');ov.className='ov';ov.innerHTML=`<div><h3 style="margin-top:0">🚛 ${c.id?T('修改這一櫃','Edit container',''):T('登記一櫃','Add container','')}</h3><div class="form">
+   <label>${T('日期','Date','កាលបរិច្ឆេទ')}<input type="date" class="f-d" value="${E(c.date)}"></label><label>${T('櫃號','Container no.','លេខកុងតឺន័រ')}<input class="f-n" value="${E(c.no||'')}"></label>
+   <label>${T('進／出','In / out','ចូល / ចេញ')}<select class="f-io"><option value="in" ${c.io!=='out'?'selected':''}>⬇ ${T('進口（下櫃）','Import (unload)','ចូល')}</option><option value="out" ${c.io==='out'?'selected':''}>⬆ ${T('出口（上櫃）','Export (load)','ចេញ')}</option></select></label>
+   <label>${T('櫃型','Size','ទំហំ')}<select class="f-z"><option value="40" ${String(c.size)!=='20'?'selected':''}>40 ${T('呎','ft','')}</option><option value="20" ${String(c.size)==='20'?'selected':''}>20 ${T('呎','ft','')}</option></select></label>
+   <label>${T('開始','Start','ចាប់ផ្តើម')}<input type="time" class="f-s" value="${E(c.from||'')}"></label><label>${T('結束','End','បញ្ចប់')}<input type="time" class="f-e" value="${E(c.to||'')}"></label>
+   <label>${T('箱數','Cartons','កេស')}<input type="number" class="f-q" value="${E(c.qty||'')}"></label><label>${T('其他工號（逗號）','Other IDs (comma)','')}<input class="f-x" value="${E((c.crew||[]).filter(i=>!R.some(x=>pid(x.id)===pid(i))).join(', '))}"></label>
+   <div class="w"><div class="note" style="margin:2px 0">${T('點選上下櫃的人（再點一次取消）','Tap the crew (tap again to unselect)','')}</div>${R.map(x=>`<button type="button" class="chip ${sel.has(pid(x.id))?'sel':''}" data-c="${E(x.id)}">${E(x.p?x.p.name:x.id)} <small>${E(x.id)}</small></button>`).join('')}</div></div>
+   <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><button class="btn p f-ok">💾 ${T('儲存','Save','រក្សាទុក')}</button><button class="btn f-c">${T('取消','Cancel','បោះបង់')}</button>${c.id?`<button class="btn f-del" style="margin-left:auto;color:#b91c1c">🗑 ${T('刪除這一櫃','Delete this container','')}</button>`:''}</div></div>`;
+  document.body.appendChild(ov);ov.addEventListener('click',e=>{if(e.target===ov)ov.remove()});
+  ov.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{const k=pid(b.dataset.c);if(sel.has(k)){sel.delete(k);b.classList.remove('sel')}else{sel.add(k);b.classList.add('sel')}});
+  ov.querySelector('.f-c').onclick=()=>ov.remove();
+  const del=ov.querySelector('.f-del');if(del)del.onclick=()=>{if(!confirm(T('確定刪除這一櫃的紀錄？','Delete this record?','')))return;ov.remove();push(P.upsert({id:c.id,kind:'cont',date:c.date,deleted:true}),T('已刪除','Deleted',''))};
+  ov.querySelector('.f-ok').onclick=()=>{const crew=R.filter(x=>sel.has(pid(x.id))).map(x=>String(x.id)).concat(ov.querySelector('.f-x').value.split(/[\s,，、;]+/).filter(Boolean));
+    const rec=Object.assign(c.id?{id:c.id}:{},{kind:'cont',date:ov.querySelector('.f-d').value,no:ov.querySelector('.f-n').value.trim(),io:ov.querySelector('.f-io').value,size:ov.querySelector('.f-z').value,from:ov.querySelector('.f-s').value,to:ov.querySelector('.f-e').value,qty:+ov.querySelector('.f-q').value||'',crew:[...new Set(crew)].join(','),ppl:new Set(crew).size});
+    if(!rec.date){return}if(!c.id&&rec.no&&conts().some(x=>x.date===rec.date&&x.no===rec.no&&x.io===rec.io)){msg(T('這一櫃已經登記過（同日期、櫃號、進出），不重複新增。','Already recorded.',''),true);ov.remove();return}
+    ov.remove();MON=rec.date.slice(0,7);YEAR=rec.date.slice(0,4);push(P.upsert(rec),T('已儲存 ✅','Saved ✅','បានរក្សាទុក ✅'))};}
+function render(){document.documentElement.lang=LG==='zh'?'zh-Hant':LG;$('ttl').textContent=T('上下櫃・倉庫人員','Containers · warehouse crew','កុងតឺន័រ · ឃ្លាំង');
+  $('lng').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.l===LG));tabs();
+  if(VIEW==='staff')staffView();else if(VIEW==='data')dataView();else if(VIEW==='person'&&PERSON)personView();else monthView();}
+$('lng').querySelectorAll('button').forEach(b=>b.onclick=()=>{LG=b.dataset.l;try{localStorage.setItem('vrt_cont_lang',LG)}catch(e){}render()});
+(async()=>{msg(T('讀取中…','Loading…','កំពុងផ្ទុក…'));try{await P.loadCloud()}catch(e){}try{HR=await P.loadHR()}catch(e){}msg('');render()})();
+</script></body></html>
