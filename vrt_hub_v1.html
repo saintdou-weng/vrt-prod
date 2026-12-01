@@ -594,7 +594,7 @@ function sewerGroupsOld(){return once('sewer',async()=>{const db=await hrIdb();c
   return out.sort((a,b)=>String(a.line).localeCompare(String(b.line),'en',{numeric:true})||a.title.localeCompare(b.title))})}
 /* v4.56（Paul 11/29）每一位員工都是一張卡（不只車工）：出勤、效率（🧪 模擬）、多能工、停工／支援，
    而且每一段都能再點下去 → 線別 → 款式 → 這條線的人 → 回到員工（循環）；同組同事、組長也能點。資料只讀 PSJHR 與平台雲端，不虛構。 */
-function empGroups(){return once('emp',async()=>{await loadJs('vrt-people-v1.js?v=1.7.0');const VP=window.VRTPeople;if(!VP)throw new Error('人員模組載入失敗');
+function empGroups(){return once('emp',async()=>{await loadJs('vrt-people-v1.js?v=1.8.0');const VP=window.VRTPeople;if(!VP)throw new Error('人員模組載入失敗');
   const h=await VP.loadHR();if(h.none||!h.people.length){const e=new Error('這台還沒有 PSJHR 員工資料。請先在這台打開一次 PSJHR（會自動下載），再回來這裡。');e.hr=true;throw e}
   await VP.loadCloud().catch(()=>{});const map=VP.groupMap(),today=ymdToday();
   const {rows:sw}=await loadTool('sewing',keepMonths(2)).catch(()=>({rows:[]}));const days=lastDays(sw,30,r=>r.date),D=new Set(days);
@@ -617,11 +617,27 @@ function empGroups(){return once('emp',async()=>{await loadJs('vrt-people-v1.js?
       <h4>🛠️ 負責工作／線別</h4><div class="empWork" data-id="${E(p.id)}"><p class="note">⏳</p></div>
       <h4>📈 效率</h4>${kv([['🧪 個人效率（模擬）',sim!=null?P(sim)+(ls.length?'（依所在線近 30 天）':'（依全廠車縫平均）'):'—'],['所在線近 30 天',ls.length?P(le):'—'],['所在線近 30 天件數',ls.length?F(sum(ls,r=>r.pieces)):'—']])}<p class="note">🧪 模擬值：還沒有個人計件資料，先用所在線（或全廠）效率代入；只供參考，不能拿來算績效或獎金。</p>
       ${ls.length?CH.bars(dailySeries(ls,days,x=>x.pieces,b=>effW(b)),{v2:true,v2Unit:'%',legend:'長條＝所在線每天件數，橘線＝效率'}):''}
+      <h4>📊 歷史效率（依出勤，每天／每月）</h4><div class="empEh" data-id="${E(p.id)}"><p class="note">⏳</p></div>
       <h4>🧩 多能工</h4><div class="empSk" data-pid="${E(VP.pid(p.id))}"><p class="note">⏳</p></div>
       <h4>📅 近 30 天出勤（PSJHR）</h4><div class="empAt" data-id="${E(p.id)}"><p class="note">⏳</p></div>
       <h4>🔁 停工／支援／調動</h4>${mv.length?table([['日期',m=>E(m.date)],['類型',m=>E(m.type)],['從',m=>E(m.fromGrp||'')],['到',m=>E(m.toGrp||'')],['原因',m=>E(m.reason||'')]],mv):'<p class="note">沒有紀錄（在「👥 人員」分頁新增）。</p>'}
       <p class="note"><a href="vrt_people_v1.html" target="_blank" rel="noopener">👥 部門人員頁 ↗</a> · <a href="https://saintdou-weng.github.io/psjhr/#empno-${encodeURIComponent(p.id)}" target="_blank" rel="noopener">PSJHR 完整檔案 ↗</a></p>`}}})
    .sort((a,b)=>String(a.line||'~').localeCompare(String(b.line||'~'),'en',{numeric:true})||a.title.localeCompare(b.title))})}
+/* v4.57 2026-12-01 Paul：員工卡加「歷史效率」：車工＝當天所在線；品管／機修＝負責線（2 組、3 組…）的平均；沒來的日子不算。每天＋每月，可切 30 天／90 天／12 個月。 */
+async function empEhPaint(el,rg){const VP=window.VRTPeople;if(!VP||!VP.effPerson){el.innerHTML='<p class="note">人員模組太舊，請重新整理。</p>';return}el.innerHTML='<p class="note">⏳ 讀日報與出勤推算中…</p>';
+  try{const h=await VP.loadHR();const map=VP.groupMap();const r=h.people.find(x=>String(x.id)===String(el.dataset.id));if(!r){el.innerHTML='<p class="note">PSJHR 找不到這位員工。</p>';return}
+   const p=Object.assign({},r,{d:VP.deptOf(r,map),role:VP.roleOf(r),line:VP.lineOf(r)});const to=ymdToday();const from=rg==='365'?addD(to,-364):addD(to,-(+rg-1));
+   const R=await VP.effPerson(p,from,to);if(!el.isConnected)return;const pc=v=>v==null?'—':v.toFixed(1)+'%';const ms=R.months,cur=ms[0];
+   const basis=R.basis==='cut'?'裁剪日報':R.basis==='lines'?'負責線 '+R.lines.join('、')+' 的平均':'當天所在線';const last=R.rows.filter(x=>x.eff!=null).slice(-1)[0];
+   const btn=(v,l)=>`<button class="btn s ${rg===v?'p':''}" data-ehr="${v}">${l}</button>`;
+   el.innerHTML=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">${btn('30','近 30 天')}${btn('90','近 90 天')}${btn('365','近 12 個月')}</div>
+    ${R.rows.length?`<p>🧪 依據：<b>${E(basis)}</b> · 最近一天 ${last?E(last.d.slice(5))+' <b>'+pc(last.eff)+'</b>':'—'} · 本月 <b>${pc(cur&&cur.avg)}</b> · 期間平均 <b>${pc(R.avg)}</b>${R.hasAtt?'':' · <span class="note">這台沒有他的出勤檔，未扣掉沒來的日子</span>'}</p>
+    ${CH.bars(R.rows.slice(-60).map(x=>({label:x.d.slice(5),v:x.present===false||x.stop?0:+x.eff.toFixed(1)})),{legend:'每天效率 %（沒來／停工＝0，不算平均）'})}
+    <div class="tw" style="max-height:220px"><table><tr><th>月份</th><th>平均效率</th><th>最高</th><th>有算天數</th><th>沒來</th><th>停工</th><th>工時</th>${ms.some(m=>m.rate!=null)?'<th>負責線不良率</th>':''}</tr>${ms.map(m=>`<tr><td>${E(m.ym)}</td><td><b>${pc(m.avg)}</b></td><td>${pc(m.best)}</td><td>${m.counted}</td><td>${m.absent||'—'}</td><td>${m.stop||'—'}</td><td>${m.hrs||'—'}</td>${ms.some(x=>x.rate!=null)?`<td>${m.rate==null?'—':(m.rate*100).toFixed(1)+'%'}</td>`:''}</tr>`).join('')}</table></div>
+    <details><summary>每天明細 ${R.rows.length} 天</summary><div class="tw" style="max-height:240px"><table><tr><th>日期</th><th>線別</th><th>效率</th><th>出勤</th><th>工時</th></tr>${R.rows.slice().reverse().map(x=>`<tr style="${x.present===false||x.stop?'opacity:.5':''}"><td>${E(x.d)}</td><td>${E(x.ln||'—')}</td><td><b>${pc(x.eff)}</b></td><td>${x.stop?'🛑':x.present===true?'✅':x.present===false?'—':''}</td><td>${x.hrs||'—'}</td></tr>`).join('')}</table></div></details>`
+    :'<p class="note">這段期間沒有可推算的車縫／裁剪日報。</p>'}
+    <p class="note">🧪 推算值，不是個人計件：只供參考，不拿來算績效或獎金。有個人計件後會自動改用實績。</p>`;
+   el.querySelectorAll('[data-ehr]').forEach(b=>b.onclick=e=>{e.stopPropagation();el.dataset.eh=b.dataset.ehr;empEhPaint(el,b.dataset.ehr)})}catch(e){el.innerHTML='<p class="note">⚠️ '+E(e.message||e)+'</p>'}}
 function lineFill(B){
   B.querySelectorAll('.fabUse:not([data-done])').forEach(async el=>{el.dataset.done=1;try{const k=nk(el.dataset.k);const l=await bomGroups();const hit=l.filter(g=>(g.search||'').toUpperCase().replace(/[^A-Z0-9]/g,'').indexOf(k)>=0);if(!el.isConnected)return;
     el.innerHTML=hit.length?`<p style="line-height:2">${hit.slice(0,40).map(g=>link('style',g.key,g.title)+' '+link('bom',g.key,'📋')).join('、')}</p><p class="note">點款號看款式卡（線別、效率、PO、客戶），📋 看 BOM 用料。</p>`:'<p class="note">BOM 裡還沒寫到這個布號。</p>'}catch(e){el.innerHTML='<p class="note">'+E(e.message||e)+'</p>'}});const num=v=>(String(v||'').match(/(\d{1,2})\s*$/)||[])[1];
@@ -652,6 +668,7 @@ async function empFill(B){lineFill(B);
     if(el.isConnected)el.innerHTML=h2}catch(e){el.innerHTML='<p class="note">'+E(e.message||e)+'</p>'}});
   B.querySelectorAll('.empAt:not([data-done])').forEach(async el=>{el.dataset.done=1;const to=ymdToday(),from=new Date(Date.now()-29*864e5).toISOString().slice(0,10);const rs=await VP.attRange(el.dataset.id,from,to).catch(()=>[]);if(!el.isConnected)return;
    el.innerHTML=rs.length?CH.bars(rs.map(([d,a])=>({label:d.slice(5),v:+a.hrs||(a.tin||a.tout?8:0)})),{legend:'每天工時（小時）'})+`<p class="note">有出勤 ${rs.filter(([d,a])=>a.tin||a.tout||+a.hrs).length} / ${rs.length} 天（這台裝置上的 PSJHR 出勤）</p>`:'<p class="note">這段期間這台裝置沒有他的出勤資料。</p>'});
+  B.querySelectorAll('.empEh:not([data-done])').forEach(el=>{el.dataset.done=1;empEhPaint(el,el.dataset.eh||'90')});
   B.querySelectorAll('.empSk:not([data-done])').forEach(async el=>{el.dataset.done=1;const M=await VP.skills().catch(()=>new Map());const a=M.get(el.dataset.pid)||[];if(!el.isConnected)return;const LV=['','⊕','◔','◑','◕','●'];
    el.innerHTML=a.length?`<p><b>${a.filter(x=>+x.level>=4).length>=3?'✅ 多能工':'單能／培訓中'}</b>（◕ 以上 ${a.filter(x=>+x.level>=4).length} 項）</p><p>${a.map(x=>`<span class="tag">${LV[+x.level]||''} ${E(x.op||x.opName||'')}</span>`).join(' ')}</p>`:'<p class="note">PSJHR 技能矩陣還沒有他的評定（⊕◔◑◕● 矩陣建好後自動出現）。</p>'})}
 function hrPhFill(B){B.querySelectorAll('#hrPh,.hrPh').forEach(hp=>{if(hp.dataset.done)return;hp.dataset.done=1;hrPhoto(hp.dataset.pid).then(d=>{if(!d||!hp.isConnected)return;const u=typeof d==='string'?d:(d.data||'');if(!u)return;hp.innerHTML=`<img src="${u}" alt="" title="點了放大" style="width:110px;height:138px;object-fit:cover;border-radius:12px;border:2px solid var(--line);cursor:zoom-in">`;

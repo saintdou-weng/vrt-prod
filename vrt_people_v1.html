@@ -4,7 +4,7 @@
 <script src="vrt-platform-v40.js?v=4.60.0"></script>
 <script src="vrt-theme-v1.js?v=4.59.0"></script>
 <script src="vrt-smart-sync-v3.js?v=4.19.0"></script>
-<script src="vrt-people-v1.js?v=1.7.0"></script>
+<script src="vrt-people-v1.js?v=1.8.0"></script>
 <style>
 :root{--bg:#f4f6fb;--card:#fff;--ink:#0f172a;--mut:#5b6678;--line:#e2e8f0;--acc:#4f46e5;--acc2:#eef2ff;--ok:#047857;--warn:#b45309;--crit:#b91c1c;--chip:#f1f5f9}
 [data-theme=dark]{--bg:#0f1626;--card:#16213a;--ink:#f1f5f9;--mut:#a3adbd;--line:#25324f;--acc:#818cf8;--acc2:#1e2a4a;--ok:#34d399;--warn:#fbbf24;--crit:#f87171;--chip:#1e2a45}
@@ -117,7 +117,7 @@ function effBlock(p){const pct=v=>v==null?'—':(v>1.5?v:v*100).toFixed(1)+'%';
    品管／機修／組長＝負責線別的效率（品管再加負責線的不良率）；裁剪＝裁剪日報效率；其他沒有線別的＝全廠車縫平均。
    有 PSJHR 出勤的話，沒來的日子灰掉、不算進他的平均。 */
 let EHR=30;
-function ehRange(){const to=DAY;let from;if(EHR==='y')from=DAY.slice(0,4)+'-01-01';else from=new Date(new Date(DAY).getTime()-(EHR-1)*864e5).toISOString().slice(0,10);return [from,to]}
+function ehRange(){const to=DAY;let from;if(EHR==='y')from=DAY.slice(0,4)+'-01-01';else if(EHR==='12m')from=new Date(new Date(DAY).getTime()-364*864e5).toISOString().slice(0,10);else from=new Date(new Date(DAY).getTime()-(EHR-1)*864e5).toISOString().slice(0,10);return [from,to]}
 function ehSeries(p,H,att){const A=P.assignOf(p),mv=P.moves().filter(m=>P.pid(m.emp)===P.pid(p.id));const qcJob=/qc|inline|endline/.test(A.job||''),cutJob=p.d==='cut'||A.job==='cutting';
   const lineOn=d=>{const sp=mv.find(m=>m.type==='support'&&m.date===d&&m.toGrp);if(sp){const l=P.lineOf({grp:sp.toGrp});if(l)return [l,'🔀']}
     const tr=mv.filter(m=>m.type==='transfer'&&m.date<=d).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];if(tr){const l=P.lineOf({grp:tr.toGrp});if(l)return [l,'']}
@@ -141,12 +141,14 @@ async function ehFill(ov,p){const box=ov.querySelector('#eh');if(!box)return;box
   const [H,att]=await Promise.all([P.effHistory(from,to),Promise.all([P.attRange(p.id,from,to),P.loadHR()]).then(([a,h])=>{const fs=(h&&h.files)||[];const s=new Set(a.filter(([d,o])=>o&&(o.tin||o.tout||o.hrs>0)).map(x=>x[0]));s.cov=d=>fs.some(f=>f.r&&d>=f.r[0]&&d<=(f.r[1]||f.r[0]));return fs.length?s:null}).catch(()=>null)]);if(!box.isConnected)return;
   const rows=ehSeries(p,H,att),mine=rows.filter(r=>r.eff!=null&&r.present!==false&&!r.stop),avg=mine.length?mine.reduce((a,r)=>a+r.eff,0)/mine.length:null,best=mine.length?Math.max(...mine.map(r=>r.eff)):null,rt=rows.filter(r=>r.rate!=null);
   const btn=(v,l)=>`<button class="btn s ${EHR===v?'p':''}" data-eh="${v}">${l}</button>`;
-  box.className='';box.innerHTML=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">${btn(30,T('近 30 天','30 days',''))}${btn(90,T('近 90 天','90 days',''))}${btn('y',T('今年','This year',''))}<button class="btn s" data-ehx>⬇️ Excel</button></div>
+  box.className='';box.innerHTML=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">${btn(30,T('近 30 天','30 days',''))}${btn(90,T('近 90 天','90 days',''))}${btn('y',T('今年','This year',''))}${btn('12m',T('近 12 個月','12 months',''))}<button class="btn s" data-ehx>⬇️ Excel</button></div>
    ${rows.length?`<p>🧪 ${T('推算平均','Est. average','')} <b>${avg==null?'—':avg.toFixed(1)+'%'}</b> · ${T('最高','Best','')} ${best==null?'—':best.toFixed(1)+'%'} · ${T('有算的天數','Days counted','')} ${mine.length}${rt.length?` · ${T('負責線不良率','Defect rate (lines)','')} <b>${(rt.reduce((a,r)=>a+r.rate,0)/rt.length*100).toFixed(1)}%</b>`:''}</p>${ehChart(rows)}
+   ${(()=>{const M=new Map();rows.forEach(r=>{const k=r.d.slice(0,7);if(!M.has(k))M.set(k,[]);M.get(k).push(r)});const ok=r=>r.eff!=null&&r.present!==false&&!r.stop;
+     return M.size>1||rows.length?`<div class="tw" style="max-height:200px;margin-bottom:6px"><table><tr><th>${T('月份','Month','')}</th><th>${T('平均效率','Avg eff.','')}</th><th>${T('有算天數','Days','')}</th><th>${T('沒來','Absent','')}</th><th>${T('停工','Stopped','')}</th></tr>${[...M].sort((a,b)=>b[0].localeCompare(a[0])).map(([ym,a])=>{const c=a.filter(ok);return `<tr><td>${E(ym)}</td><td><b>${c.length?(c.reduce((s,r)=>s+r.eff,0)/c.length).toFixed(1)+'%':'—'}</b></td><td>${c.length}</td><td>${a.filter(r=>r.present===false).length||'—'}</td><td>${a.filter(r=>r.stop).length||'—'}</td></tr>`}).join('')}</table></div>`:''})()}
    <div class="tw" style="max-height:240px"><table><tr><th>${T('日期','Date','')}</th><th>${T('線別','Line','')}</th><th>${T('效率','Eff.','')}</th>${rt.length?`<th>${T('不良率','Defect %','')}</th>`:''}<th>${T('依據','Basis','')}</th><th>${T('出勤','Att.','')}</th></tr>${rows.slice().reverse().map(r=>`<tr style="${r.present===false||r.stop?'opacity:.5':''}"><td>${E(r.d)}</td><td>${E(r.ln||'—')}</td><td><b>${r.eff==null?'—':r.eff.toFixed(1)+'%'}</b></td>${rt.length?`<td>${r.rate==null?'—':(r.rate*100).toFixed(1)+'%'}</td>`:''}<td class="note">${E(r.src)}</td><td>${r.stop?'🛑':r.present===true?'✅':r.present===false?'—':''}</td></tr>`).join('')}</table></div>`
    :`<p class="note">${T('這段期間沒有可推算的日報。','No reports in this period.','')}</p>`}
    <p class="note">${T('🧪 推算值，不是個人實績：車工用當天所在線（有支援／調動紀錄就換線），品管／機修用負責線，裁剪用裁剪日報。灰色＝那天沒來或停工，不算平均。','🧪 Estimate, not personal output.','')}</p>`;
-  box.querySelectorAll('[data-eh]').forEach(b=>b.onclick=()=>{EHR=b.dataset.eh==='y'?'y':+b.dataset.eh;ehFill(ov,p)});
+  box.querySelectorAll('[data-eh]').forEach(b=>b.onclick=()=>{EHR=(b.dataset.eh==='y'||b.dataset.eh==='12m')?b.dataset.eh:+b.dataset.eh;ehFill(ov,p)});
   const x=box.querySelector('[data-ehx]');if(x)x.onclick=()=>xlsx([['日期 Date','線別 Line','效率 Eff %','不良率 Defect %','依據 Basis','出勤 Att.']].concat(rows.map(r=>[r.d,r.ln,r.eff==null?'':+r.eff.toFixed(1),r.rate==null?'':+(r.rate*100).toFixed(1),r.src,r.stop?'停工':r.present===true?'Y':r.present===false?'N':''])),'效率歷史_'+p.id+'_'+from+'_'+to+'.xlsx')}
 const LV=['','⊕','◔','◑','◕','●'];
 function skillBlock(p){const a=SK.get(P.pid(p.id))||[];if(!a.length)return `<p class="note">${T('PSJHR 技能矩陣還沒有他的紀錄（多能工矩陣建好後會自動出現）。','No skill-matrix record yet.','')}</p>`;

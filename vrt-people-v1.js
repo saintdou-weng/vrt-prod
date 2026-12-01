@@ -121,9 +121,32 @@ function effHistory(from,to){const k=from+'|'+to;if(EH[k])return EH[k];return EH
   const cD=new Map();ct.forEach(r=>{const d=inR(r);if(!d)return;if(!cD.has(d))cD.set(d,[]);cD.get(d).push(r)});cD.forEach((a,d)=>cut.set(d,{eff:effW(a),pieces:a.reduce((s,x)=>s+(+x.pieces||0),0),workers:Math.max(...a.map(x=>+x.workers||0))}));
   qc.filter(r=>r&&!r._vrtEntity&&r.reportKind!=='sewingkpi').forEach(r=>{const d=inR(r);if(!d)return;const l=lnK(r)||'ALL';const m=gb(q,l),o=m.get(d)||{ins:0,rej:0};o.ins+=+r.inspected||0;o.rej+=+r.rejected||0;m.set(d,o)});
   return {sew,fac,cut,qc:q,from,to}})()}
+
+/* v1.8 2026-12-01 Paul：每位員工都要有「歷史效率」，跟出勤一樣可以往回看（每天＋每月）。
+   車工＝當天所在線（有支援／調動紀錄就換線）的效率；品管／機修／組長等＝負責的線（2 組、3 組…）平均效率；裁剪＝裁剪日報；
+   都沒有＝全廠車縫平均。有 PSJHR 出勤時：沒打卡的日子不算進他的平均（只列出來、灰色）。推算值，不是個人計件。 */
+async function effPerson(p,from,to){
+  const [H,att]=await Promise.all([effHistory(from,to),Promise.all([attRange(p.id,from,to),loadHR()]).then(([a,h])=>{const fs=(h&&h.files)||[];if(!fs.length)return null;const s=new Set(a.filter(([d,o])=>o&&(o.tin||o.tout||o.hrs>0)).map(x=>x[0]));const hr=new Map(a.map(([d,o])=>[d,+o.hrs||0]));return {has:d=>s.has(d),hrs:d=>hr.get(d)||0,cov:d=>fs.some(f=>f.r&&d>=f.r[0]&&d<=(f.r[1]||f.r[0]))}}).catch(()=>null)]);
+  const A=assignOf(p),mv=moves().filter(m=>pid(m.emp)===pid(p.id));const qcJob=/qc|inline|endline/.test(A.job||''),cutJob=p.d==='cut'||A.job==='cutting';
+  const lineOn=d=>{const sp=mv.find(m=>m.type==='support'&&m.date===d&&m.toGrp);if(sp){const l=lineOf({grp:sp.toGrp});if(l)return [l,'support']}
+    const tr=mv.filter(m=>m.type==='transfer'&&m.date<=d).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];if(tr){const l=lineOf({grp:tr.toGrp});if(l)return [l,'']}
+    const nx=mv.filter(m=>m.type==='transfer'&&m.date>d).sort((a,b)=>String(a.date).localeCompare(String(b.date)))[0];if(nx&&nx.fromGrp){const l=lineOf({grp:nx.fromGrp});if(l)return [l,'']}return [p.line,'']};
+  const lines=A.lines&&A.lines.length&&!(p.d==='sew'&&p.line&&!qcJob&&A.job!=='mechanic')?A.lines:null;
+  const stop=new Set(mv.filter(m=>m.type==='stop').map(m=>m.date));
+  const days=[...new Set([...H.fac.keys(),...H.cut.keys()])].sort();
+  const rows=days.map(d=>{let eff=null,src='',ln='',rate=null;
+    if(cutJob){const c=H.cut.get(d);eff=c?c.eff:null;src='cut'}
+    else if(lines){let a=0,b=0;lines.forEach(l=>{const x=H.sew.get(l)&&H.sew.get(l).get(d);if(x&&x.eff!=null){const w=x.workers||1;a+=x.eff*w;b+=w}});eff=b?a/b:null;ln=lines.join(',');src='lines';
+      if(qcJob){let i=0,r=0;lines.forEach(l=>{const x=H.qc.get(l)&&H.qc.get(l).get(d);if(x){i+=x.ins;r+=x.rej}});rate=i?r/i:null}}
+    else{const [l,tag]=lineOn(d);ln=l?(l+(tag?' 🔀':'')):'';const x=l&&H.sew.get(l)&&H.sew.get(l).get(d);if(x){eff=x.eff;src='line'}else if(!l){const f=H.fac.get(d);eff=f?f.eff:null;src='factory'}}
+    const pr=att&&att.cov(d)?att.has(d):null;return {d,eff:eff==null?null:(eff>1.5?eff:eff*100),rate,ln,src,present:pr,hrs:att?att.hrs(d):0,stop:stop.has(d)}}).filter(r=>r.eff!=null||r.rate!=null);
+  const counted=r=>r.eff!=null&&r.present!==false&&!r.stop;const avgOf=a=>{const b=a.filter(counted);return b.length?b.reduce((s,r)=>s+r.eff,0)/b.length:null};
+  const M=new Map();rows.forEach(r=>{const k=r.d.slice(0,7);if(!M.has(k))M.set(k,[]);M.get(k).push(r)});
+  const months=[...M].sort((a,b)=>b[0].localeCompare(a[0])).map(([ym,a])=>{const rt=a.filter(r=>r.rate!=null);return {ym,avg:avgOf(a),best:a.filter(counted).length?Math.max(...a.filter(counted).map(r=>r.eff)):null,counted:a.filter(counted).length,absent:a.filter(r=>r.present===false).length,stop:a.filter(r=>r.stop).length,hrs:Math.round(a.reduce((s,r)=>s+(r.hrs||0),0)*10)/10,rate:rt.length?rt.reduce((s,r)=>s+r.rate,0)/rt.length:null}});
+  return {rows,months,avg:avgOf(rows),basis:cutJob?'cut':lines?'lines':'line',lines:lines||[],hasAtt:!!att,from,to}}
 /* 技能矩陣（PSJHR 多能工，模組 3 完成後由雲端工具 skills 提供；還沒有就回空） */
 let SKP=null;function skills(){return SKP||(SKP=(async()=>{const G=gas();if(!G)return new Map();try{const m=await fetch(G+'?action=smartManifest&tool=skills&t='+Date.now(),{redirect:'follow',cache:'no-store'}).then(r=>r.json());const H=(m.data||m).hashes||{};const ks=Object.keys(H);
   const bs=await Promise.all(ks.map(x=>fetch(G+'?action=smartBucket&tool=skills&bucket='+encodeURIComponent(x)+'&hash='+encodeURIComponent(H[x]),{redirect:'follow'}).then(r=>r.json()).then(j=>((j.data&&j.data.records)||[]).map(r=>r._vrtValue||r)).catch(()=>[])));const M=new Map();
   bs.flat().filter(r=>r&&r.emp&&!r.deleted&&r.kind!=='op').forEach(r=>{const k=pid(r.emp);if(!M.has(k))M.set(k,[]);M.get(k).push(r)});return M}catch(_){return new Map()}})())}
-g.VRTPeople={version:'1.7.0',effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
+g.VRTPeople={version:'1.8.0',effPerson,effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
 })(window);
