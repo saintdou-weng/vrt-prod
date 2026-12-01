@@ -99,7 +99,8 @@ async function rawpunch(date){const D=await rpAll();const out={map:new Map(),ok:
   (D.att||[]).forEach(a=>{if(String(a.d).padStart(2,'0')!==dd)return;out.map.set(pid(a.id),{tin:T(a.i),tout:T(a.o),present:!!T(a.i)||!!T(a.o),abs:+a.hh||0,late:+a.lt||0})});return out}
 const lineOf=p=>{const s=N([p.grp,p.dept,p.bestGrp].join(' '));const m=s.match(/LINE\s*0*(\d{1,2})\b/)||s.match(/(?:^|\s)L\s*0*(\d{1,2})\b/)||s.match(/第\s*0*(\d{1,2})\s*線/)||s.match(/(?:SEW|縫|車)[^0-9]{0,8}0*(\d{1,2})\b/);return m?'L'+(+m[1]):''};
 const PT={};
-async function prodTool(tool,month){const k=tool+month;if(PT[k])return PT[k];return PT[k]=(async()=>{const G=gas();if(!G)return [];try{const m=await fetch(G+'?action=smartManifest&tool='+tool+'&t='+Date.now(),{redirect:'follow',cache:'no-store'}).then(r=>r.json());const H=(m.data||m).hashes||{};
+const MF={};function manifest(tool){const G=gas();if(!G)return Promise.resolve({});return MF[tool]||(MF[tool]=fetch(G+'?action=smartManifest&tool='+tool+'&t='+Date.now(),{redirect:'follow',cache:'no-store'}).then(r=>r.json()).then(m=>(m.data||m).hashes||{}).catch(()=>{delete MF[tool];return {}}))}
+async function prodTool(tool,month){const k=tool+month;if(PT[k])return PT[k];return PT[k]=(async()=>{const G=gas();if(!G)return [];try{const H=await manifest(tool);
   const ks=Object.keys(H).filter(x=>x.indexOf(month)>=0);const bs=await Promise.all(ks.map(x=>fetch(G+'?action=smartBucket&tool='+tool+'&bucket='+encodeURIComponent(x)+'&hash='+encodeURIComponent(H[x]),{redirect:'follow'}).then(r=>r.json()).then(j=>((j.data&&j.data.records)||[]).map(r=>r._vrtValue||r)).catch(()=>[])));return bs.flat()}catch(_){return []}})()}
 const effW=rows=>{let a=0,b=0;rows.forEach(r=>{const w=+r.workers||0,e=+r.efficiency;if(e>0&&w>0){a+=e*w;b+=w}});return b?a/b:null};
 async function production(date){const mo=date.slice(0,7);const [sw,ct]=await Promise.all([prodTool('sewing',mo),prodTool('cutting',mo)]);const ln=r=>'L'+String(r.lineNo||r.line||'').replace(/^Line\s*/i,'').replace(/^L/i,'').replace(/^0+/,'');
@@ -110,7 +111,7 @@ async function production(date){const mo=date.slice(0,7);const [sw,ct]=await Pro
   return {line,sewDays:sd.length,cutWorkers:cd.length?Math.max(...cd.map(x=>+x.workers||0)):null,cutDays:cd.length,eff30}}
 /* v1.7 2026-11-29 Paul：效率歷史（推算）——每條線每天效率（車縫日報，人數加權）、裁剪每天效率、品管每線每天檢驗／不良。給員工卡畫歷史表與圖表。 */
 const lnK=r=>{const v=String(r.lineNo||r.line||r.lineName||'').replace(/^Line\s*/i,'').replace(/^L/i,'').replace(/^0+/,'');return /^\d{1,2}$/.test(v)?'L'+v:''};
-function monthsIn(from,to){const out=[];let y=+from.slice(0,4),m=+from.slice(5,7);const ey=+to.slice(0,4),em=+to.slice(5,7);while(y<ey||(y===ey&&m<=em)){out.push(y+'-'+String(m).padStart(2,'0'));m++;if(m>12){m=1;y++}if(out.length>24)break}return out}
+function monthsIn(from,to){const out=[];let y=+from.slice(0,4),m=+from.slice(5,7);const ey=+to.slice(0,4),em=+to.slice(5,7);while(y<ey||(y===ey&&m<=em)){out.push(y+'-'+String(m).padStart(2,'0'));m++;if(m>12){m=1;y++}if(out.length>120)break}return out}
 const EH={};
 function effHistory(from,to){const k=from+'|'+to;if(EH[k])return EH[k];return EH[k]=(async()=>{const ms=monthsIn(from,to);const [sw,ct,qc]=await Promise.all(['sewing','cutting','qc'].map(t=>Promise.all(ms.map(m=>prodTool(t,m))).then(a=>a.flat())));
   const inR=r=>{const d=String(r.date||'').slice(0,10);return /^20\d\d-\d\d-\d\d$/.test(d)&&d>=from&&d<=to?d:''};
@@ -120,7 +121,11 @@ function effHistory(from,to){const k=from+'|'+to;if(EH[k])return EH[k];return EH
   const byD=new Map();sw.forEach(r=>{const d=inR(r);if(!d)return;if(!byD.has(d))byD.set(d,[]);byD.get(d).push(r)});byD.forEach((a,d)=>fac.set(d,{eff:effW(a),pieces:a.reduce((s,x)=>s+(+x.pieces||0),0)}));
   const cD=new Map();ct.forEach(r=>{const d=inR(r);if(!d)return;if(!cD.has(d))cD.set(d,[]);cD.get(d).push(r)});cD.forEach((a,d)=>cut.set(d,{eff:effW(a),pieces:a.reduce((s,x)=>s+(+x.pieces||0),0),workers:Math.max(...a.map(x=>+x.workers||0))}));
   qc.filter(r=>r&&!r._vrtEntity&&r.reportKind!=='sewingkpi').forEach(r=>{const d=inR(r);if(!d)return;const l=lnK(r)||'ALL';const m=gb(q,l),o=m.get(d)||{ins:0,rej:0};o.ins+=+r.inspected||0;o.rej+=+r.rejected||0;m.set(d,o)});
-  return {sew,fac,cut,qc:q,from,to}})()}
+  /* 2026-12-01 Paul：以後品管、機修、倉庫的報告會寫「誰負責哪幾組」→ 智慧匯入後自動讀：某人某天出現在哪幾組的報告，那天就用那幾組的平均，不用人工勾。 */
+  const who=new Map(),EK=/^(emp|empno|emp_no|empid|staff|staffid|staffno|inspector|inspectorid|qcby|qc|mechanic|mechanicid|by|worker|operator|person|people|members|crew|responsible|incharge)$/i;
+  const addW=(id,d,l)=>{id=String(id||'').trim();if(!/^\d{1,6}$/.test(id)||!l)return;const k=pid(id)+'|'+d;if(!who.has(k))who.set(k,new Set());who.get(k).add(l)};
+  qc.concat(sw).forEach(r=>{if(!r||typeof r!=='object')return;const d=inR(r),l=lnK(r);if(!d||!l)return;Object.keys(r).forEach(k=>{if(!EK.test(k))return;const v=r[k];(Array.isArray(v)?v:String(v==null?'':v).split(/[\s,，、;]+/)).forEach(x=>{const id=typeof x==='object'&&x?(x.id||x.emp||x.empNo):String(x).match(/^\d{1,6}/)?String(x).match(/^\d{1,6}/)[0]:'';addW(id,d,l)})})});
+  return {sew,fac,cut,qc:q,who,from,to}})()}
 
 /* v1.8 2026-12-01 Paul：每位員工都要有「歷史效率」，跟出勤一樣可以往回看（每天＋每月）。
    車工＝當天所在線（有支援／調動紀錄就換線）的效率；品管／機修／組長等＝負責的線（2 組、3 組…）平均效率；裁剪＝裁剪日報；
@@ -131,22 +136,24 @@ async function effPerson(p,from,to){
   const lineOn=d=>{const sp=mv.find(m=>m.type==='support'&&m.date===d&&m.toGrp);if(sp){const l=lineOf({grp:sp.toGrp});if(l)return [l,'support']}
     const tr=mv.filter(m=>m.type==='transfer'&&m.date<=d).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];if(tr){const l=lineOf({grp:tr.toGrp});if(l)return [l,'']}
     const nx=mv.filter(m=>m.type==='transfer'&&m.date>d).sort((a,b)=>String(a.date).localeCompare(String(b.date)))[0];if(nx&&nx.fromGrp){const l=lineOf({grp:nx.fromGrp});if(l)return [l,'']}return [p.line,'']};
-  const lines=A.lines&&A.lines.length&&!(p.d==='sew'&&p.line&&!qcJob&&A.job!=='mechanic')?A.lines:null;
+  const lines0=A.lines&&A.lines.length&&!(p.d==='sew'&&p.line&&!qcJob&&A.job!=='mechanic')?A.lines:null;
   const stop=new Set(mv.filter(m=>m.type==='stop').map(m=>m.date));
   const days=[...new Set([...H.fac.keys(),...H.cut.keys()])].sort();
-  const rows=days.map(d=>{let eff=null,src='',ln='',rate=null;
+  const rows=days.map(d=>{let eff=null,src='',ln='',rate=null;const dl=H.who&&H.who.get(pid(p.id)+'|'+d);const lines=dl&&dl.size?[...dl]:lines0;
     if(cutJob){const c=H.cut.get(d);eff=c?c.eff:null;src='cut'}
-    else if(lines){let a=0,b=0;lines.forEach(l=>{const x=H.sew.get(l)&&H.sew.get(l).get(d);if(x&&x.eff!=null){const w=x.workers||1;a+=x.eff*w;b+=w}});eff=b?a/b:null;ln=lines.join(',');src='lines';
+    else if(lines){let a=0,b=0;lines.forEach(l=>{const x=H.sew.get(l)&&H.sew.get(l).get(d);if(x&&x.eff!=null){const w=x.workers||1;a+=x.eff*w;b+=w}});eff=b?a/b:null;ln=lines.join(',');src=dl&&dl.size?'report':'lines';
       if(qcJob){let i=0,r=0;lines.forEach(l=>{const x=H.qc.get(l)&&H.qc.get(l).get(d);if(x){i+=x.ins;r+=x.rej}});rate=i?r/i:null}}
     else{const [l,tag]=lineOn(d);ln=l?(l+(tag?' 🔀':'')):'';const x=l&&H.sew.get(l)&&H.sew.get(l).get(d);if(x){eff=x.eff;src='line'}else if(!l){const f=H.fac.get(d);eff=f?f.eff:null;src='factory'}}
     const pr=att&&att.cov(d)?att.has(d):null;return {d,eff:eff==null?null:(eff>1.5?eff:eff*100),rate,ln,src,present:pr,hrs:att?att.hrs(d):0,stop:stop.has(d)}}).filter(r=>r.eff!=null||r.rate!=null);
   const counted=r=>r.eff!=null&&r.present!==false&&!r.stop;const avgOf=a=>{const b=a.filter(counted);return b.length?b.reduce((s,r)=>s+r.eff,0)/b.length:null};
   const M=new Map();rows.forEach(r=>{const k=r.d.slice(0,7);if(!M.has(k))M.set(k,[]);M.get(k).push(r)});
   const months=[...M].sort((a,b)=>b[0].localeCompare(a[0])).map(([ym,a])=>{const rt=a.filter(r=>r.rate!=null);return {ym,avg:avgOf(a),best:a.filter(counted).length?Math.max(...a.filter(counted).map(r=>r.eff)):null,counted:a.filter(counted).length,absent:a.filter(r=>r.present===false).length,stop:a.filter(r=>r.stop).length,hrs:Math.round(a.reduce((s,r)=>s+(r.hrs||0),0)*10)/10,rate:rt.length?rt.reduce((s,r)=>s+r.rate,0)/rt.length:null}});
-  return {rows,months,avg:avgOf(rows),basis:cutJob?'cut':lines?'lines':(rows.some(r=>r.src==='line')?'line':'factory'),job:A.job||'',lines:lines||[],hasAtt:!!att,from,to}}
+  return {rows,months,avg:avgOf(rows),basis:cutJob?'cut':rows.some(r=>r.src==='report')?'report':lines0?'lines':(rows.some(r=>r.src==='line')?'line':'factory'),job:A.job||'',lines:lines0||[],hasAtt:!!att,from,to,cont:containers().filter(c=>(c.crew||[]).some(x=>pid(x)===pid(p.id))&&c.date>=from&&c.date<=to)}}
+/* 倉庫上下櫃（人員績效）：每一櫃一筆，記日期、櫃號、進／出、人員工號、箱數、起訖時間 */
+const containers=()=>ROWS.filter(r=>r.kind==='cont'&&!r.deleted).map(r=>Object.assign({},r,{crew:String(r.crew||'').split(/[\s,，、;]+/).filter(Boolean)})).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
 /* 技能矩陣（PSJHR 多能工，模組 3 完成後由雲端工具 skills 提供；還沒有就回空） */
 let SKP=null;function skills(){return SKP||(SKP=(async()=>{const G=gas();if(!G)return new Map();try{const m=await fetch(G+'?action=smartManifest&tool=skills&t='+Date.now(),{redirect:'follow',cache:'no-store'}).then(r=>r.json());const H=(m.data||m).hashes||{};const ks=Object.keys(H);
   const bs=await Promise.all(ks.map(x=>fetch(G+'?action=smartBucket&tool=skills&bucket='+encodeURIComponent(x)+'&hash='+encodeURIComponent(H[x]),{redirect:'follow'}).then(r=>r.json()).then(j=>((j.data&&j.data.records)||[]).map(r=>r._vrtValue||r)).catch(()=>[])));const M=new Map();
   bs.flat().filter(r=>r&&r.emp&&!r.deleted&&r.kind!=='op').forEach(r=>{const k=pid(r.emp);if(!M.has(k))M.set(k,[]);M.get(k).push(r)});return M}catch(_){return new Map()}})())}
-g.VRTPeople={version:'1.8.0',effPerson,effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
+g.VRTPeople={version:'1.9.0',containers,effPerson,effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
 })(window);
