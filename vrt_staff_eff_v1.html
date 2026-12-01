@@ -1,0 +1,122 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>📊 各部門人員效率 · VRT</title>
+<script src="vrt-deploy-config.js?v=4.25.0"></script>
+<script src="vrt-platform-v40.js?v=4.60.0"></script>
+<script src="vrt-theme-v1.js?v=4.59.0"></script>
+<script src="vrt-smart-sync-v3.js?v=4.19.0"></script>
+<script src="vrt-people-v1.js?v=2.0.1"></script>
+<script src="vendor/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--ink:#0f172a;--mut:#5b6678;--line:#e2e8f0;--acc:#4f46e5;--acc2:#eef2ff;--ok:#047857;--warn:#b45309;--bad:#b91c1c;--chip:#f1f5f9}
+[data-theme=dark]{--bg:#0f1626;--card:#16213a;--ink:#f1f5f9;--mut:#a3adbd;--line:#25324f;--acc:#818cf8;--acc2:#1e2a4a;--chip:#1e2a45}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:"Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif;font-size:14px}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:10px 12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+header h1{margin:0;font-size:16px;flex:1;min-width:160px}
+.btn,.seg button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:7px 11px;font:inherit;cursor:pointer;white-space:nowrap}
+.btn.p,.seg button.on{background:var(--acc);border-color:var(--acc);color:#fff}.btn.s{padding:4px 8px;font-size:12px}.seg{display:inline-flex;gap:3px;flex-wrap:nowrap}
+input,select{font:inherit;border:1px solid var(--line);border-radius:9px;padding:6px 8px;background:var(--card);color:var(--ink)}
+main{max-width:1180px;margin:0 auto;padding:12px}.note{font-size:12px;color:var(--mut);line-height:1.55;margin:6px 0 10px}
+h2{font-size:15px;margin:14px 0 8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.gc{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:10px;cursor:pointer;text-align:left;font:inherit;color:inherit}
+.gc:hover,.gc.on{border-color:var(--acc)}.gc b{display:block;font-size:13px}.gc .n{font-size:22px;font-weight:800;margin:2px 0}.gc small{color:var(--mut);font-size:11.5px}
+.bar{height:6px;border-radius:9px;background:var(--chip);overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--acc)}
+table{border-collapse:collapse;width:100%;font-size:12.5px}th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left}th{background:var(--chip);position:sticky;top:0}
+.tw{overflow:auto;max-height:62vh;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+tr.go{cursor:pointer}tr.go:hover td{background:var(--acc2)}
+.ov{position:fixed;inset:0;z-index:50;background:rgba(2,6,23,.5);display:flex;align-items:flex-end;justify-content:center}
+.ov>.box{background:var(--bg);width:min(820px,100%);max-height:92vh;border-radius:16px 16px 0 0;display:flex;flex-direction:column}
+@media(min-width:760px){.ov{align-items:center}.ov>.box{border-radius:16px}}
+.bh{display:flex;gap:6px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line)}.bh b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bc{overflow:auto;padding:10px 12px 20px}.sq{border-bottom:2px dashed var(--line);padding-bottom:12px;margin-bottom:12px}.sqh{font-weight:700;color:var(--acc);margin:4px 0 8px;font-size:12.5px}
+.ch{display:flex;align-items:flex-end;gap:2px;height:80px;border-bottom:1px solid var(--line);margin:6px 0}.ch i{flex:1;background:var(--acc);border-radius:3px 3px 0 0;min-height:2px}.ch i.z{background:var(--line)}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+@media print{header .noprint,.noprint,button{display:none!important}header{position:static}.tw{max-height:none;overflow:visible}body{background:#fff}}
+@media(max-width:560px){.grid{grid-template-columns:repeat(2,1fr)}header h1{font-size:14px}}
+</style></head><body>
+<header><h1>📊 <span id="ttl">各部門人員效率</span></h1>
+ <span class="seg noprint" id="per"><button data-p="d">日</button><button data-p="w">週</button><button data-p="m">月</button><button data-p="y">年</button></span>
+ <input type="date" id="day" class="noprint">
+ <span class="seg noprint" id="lng"><button data-l="zh">中</button><button data-l="en">EN</button><button data-l="km">ខ្មែរ</button></span>
+</header>
+<main>
+ <div class="noprint" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">
+  <button class="btn" id="bX">⬇️ Excel</button><label class="btn">⬆️ <span data-t="imp">匯入負責組別</span><input type="file" id="fI" accept=".xlsx,.xls" hidden></label><button class="btn" id="bP">🖨 <span data-t="prt">列印</span></button>
+  <a class="btn" href="vrt_people_v1.html" target="_blank">👥 <span data-t="ppl">生產人員頁</span> ↗</a>
+ </div>
+ <div id="msg" class="note"></div><div id="view"></div>
+</main>
+<script>
+/* 2026-12-02 Paul：在 PSJERP 開一個分頁，把各組、各部門有效率的人員分門別類，依日／週／月／年列出；
+   卡片按了有列表、圖表、可連續下滑；可編輯（負責組別）、存雲端、匯出／匯入 Excel、列印；跟 PSJHR 出勤、車縫／裁剪／品管日報、機修 MECH LINES 連動。
+   效率是推算值：車工＝所在線，品管／機修＝負責組平均，沒來的日子不算。 */
+const P=window.VRTPeople,$=id=>document.getElementById(id);
+let LG=(()=>{try{return localStorage.getItem('vrt_se_lang')||'zh'}catch(e){return 'zh'}})(),PER=(()=>{try{return localStorage.getItem('vrt_se_per')||'m'}catch(e){return 'm'}})();
+const T=(z,e,k)=>LG==='zh'?z:LG==='km'?(k||e):e;
+const E=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>new Date(Date.now()+7*3600e3).toISOString().slice(0,10);
+const addD=(d,n)=>{const t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)};
+const pc=v=>v==null||isNaN(v)?'—':(+v).toFixed(1)+'%';
+let DAY=today(),HR=null,MAP=null,H=null,GROUPS=[],CACHE={};
+function range(){if(PER==='d')return [DAY,DAY];if(PER==='w'){const t=new Date(DAY+'T00:00:00Z'),wd=(t.getUTCDay()+6)%7,a=addD(DAY,-wd);return [a,addD(a,6)]}if(PER==='m')return [DAY.slice(0,7)+'-01',DAY.slice(0,7)+'-31'];return [DAY.slice(0,4)+'-01-01',DAY.slice(0,4)+'-12-31']}
+const CATS=[['sew',/^l(ine)?\s*\d+$/i,'🧵 車縫各組','🧵 Sewing lines','🧵 ខ្សែដេរ'],['qc',/qc|quality/i,'✅ 品管','✅ QC','✅ QC'],['mech',/mechanic|machine\s*on\s*line|mechine|m\s*&\s*e|^me$|maint/i,'🔧 機修','🔧 Mechanics','🔧 ជាងជួសជុល'],
+  ['cut',/cut|marker/i,'✂️ 裁剪','✂️ Cutting','✂️ កាត់'],['wh',/warehouse|export|finish|packing|loading/i,'📦 倉庫／船務／包裝','📦 Warehouse / shipping','📦 ឃ្លាំង'],['etc',/./,'🧩 其他','🧩 Other','🧩 ផ្សេងៗ']];
+const catOf=g=>{g=String(g||'').trim();for(const c of CATS)if(c[1].test(g))return c[0];return 'etc'};
+const normEff=v=>v==null?null:(v>1.5?v:v*100);
+function buildGroups(){const d=today(),by=new Map();HR.people.filter(p=>!P.activeOn||P.activeOn(p,d)).forEach(p=>{const g=String(p.grp||'—').trim().replace(/\s+/g,' ');if(!by.has(g))by.set(g,[]);by.get(g).push(p)});
+  GROUPS=[...by].map(([g,ps])=>({g,ps,cat:catOf(g),line:(g.match(/^l(?:ine)?\s*(\d+)$/i)||[])[1]?'L'+(+g.match(/(\d+)/)[1]):null})).sort((a,b)=>CATS.findIndex(c=>c[0]===a.cat)-CATS.findIndex(c=>c[0]===b.cat)||String(a.g).localeCompare(String(b.g),undefined,{numeric:true}))}
+function lineAvg(l,a,b){const m=H&&H.sew.get(l);if(!m)return null;let s=0,n=0;m.forEach((x,d)=>{if(d>=a&&d<=b&&x.eff!=null){s+=normEff(x.eff);n++}});return n?s/n:null}
+async function personEff(p,a,b){const k=p.id+'|'+a+'|'+b;if(CACHE[k])return CACHE[k];const pp=Object.assign({},p,{d:P.deptOf(p,MAP),role:P.roleOf(p),line:P.lineOf(p)});const R=await P.effPerson(pp,a,b);return CACHE[k]=R}
+async function groupEff(G,a,b){if(G.line){const v=lineAvg(G.line,a,b);if(v!=null)return v}const k='G|'+G.g+'|'+a+'|'+b;if(CACHE[k]!=null)return CACHE[k];let s=0,n=0;for(const p of G.ps.slice(0,60)){const R=await personEff(p,a,b);if(R&&R.avg!=null){s+=R.avg;n++}}return CACHE[k]=n?s/n:null}
+async function render(){const [a,b]=range();$('ttl').textContent=T('各部門人員效率','Staff efficiency by department','ប្រសិទ្ធភាពតាមផ្នែក');
+  document.querySelectorAll('[data-t]').forEach(el=>{const m={imp:['匯入負責組別','Import lines served','នាំចូល'],prt:['列印','Print','បោះពុម្ព'],ppl:['生產人員頁','People page','បុគ្គលិក']}[el.dataset.t];if(m)el.textContent=T(...m)});
+  $('per').querySelectorAll('button').forEach(x=>{x.classList.toggle('on',x.dataset.p===PER);x.textContent={d:T('日','Day','ថ្ងៃ'),w:T('週','Week','សប្តាហ៍'),m:T('月','Month','ខែ'),y:T('年','Year','ឆ្នាំ')}[x.dataset.p]});
+  $('lng').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.l===LG));
+  $('msg').textContent='⏳ '+T('讀日報與出勤…','Loading reports and attendance…','កំពុងផ្ទុក…');
+  try{H=await P.effHistory(a<'2020-01-01'?'2020-01-01':a,b>today()?today():b)}catch(e){H=null}
+  $('msg').innerHTML=`📅 <b>${a}～${b}</b> · ${T('效率是推算值（車工＝所在線；品管、機修＝負責組平均；沒來的日子不算）。點卡片看人員，點人看每天，可往下滑接著看下一位。','Estimated: sewers = own line; QC/mechanics = lines served; absent days excluded. Tap a card for people, a person for daily detail; scroll for the next person.','')}`;
+  let h='';for(const c of CATS){const gs=GROUPS.filter(G=>G.cat===c[0]);if(!gs.length)continue;h+=`<h2>${T(c[2],c[3],c[4])} <small class="note">${gs.reduce((s,G)=>s+G.ps.length,0)} ${T('人','people','នាក់')}</small></h2><div class="grid">`+gs.map((G,i)=>`<button class="gc" data-g="${E(G.g)}"><b>${E(G.g)}</b><div class="n" data-e="${E(G.g)}">…</div><small>👤 ${G.ps.length}${G.line?' · '+T('線效率','line eff.',''):' · '+T('成員平均','member avg','')}</small><div class="bar"><i data-b="${E(G.g)}" style="width:0"></i></div></button>`).join('')+'</div>'}
+  $('view').innerHTML=h;$('view').querySelectorAll('[data-g]').forEach(btn=>btn.onclick=()=>openGroup(GROUPS.find(G=>G.g===btn.dataset.g)));
+  for(const G of GROUPS){if(G.cat==='etc'&&!G.line)continue;const v=await groupEff(G,a,b);const el=document.querySelector(`[data-e="${CSS.escape(G.g)}"]`);if(el){el.textContent=pc(v);el.className='n '+(v==null?'':v>=60?'ok':v>=40?'warn':'bad')}const bi=document.querySelector(`[data-b="${CSS.escape(G.g)}"]`);if(bi)bi.style.width=Math.min(100,v||0)+'%'}
+  document.querySelectorAll('.n').forEach(el=>{if(el.textContent==='…')el.textContent=T('點開計算','tap to calc','')})}
+let OPEN=null;
+async function openGroup(G){const [a,b]=range();const ov=mk(`👥 ${E(G.g)} · ${a}～${b}`);ov.bc.innerHTML='⏳';
+  const rows=[];for(const p of G.ps){const R=await personEff(p,a,b);const ml=P.linesFor?P.linesFor(p.id,b):null;const A=P.assignOf(Object.assign({},p,{d:P.deptOf(p,MAP),line:P.lineOf(p)}));rows.push({p,R,lines:(ml&&ml.length?ml:A.lines||[]),fromSheet:!!(ml&&ml.length)})}
+  rows.sort((x,y)=>((y.R&&y.R.avg)||0)-((x.R&&x.R.avg)||0));OPEN={G,rows};
+  const canEdit=G.cat==='qc'||G.cat==='mech'||G.cat==='etc';
+  ov.bc.innerHTML=`<div class="tw"><table><tr><th>#</th><th>${T('工號','ID','លេខ')}</th><th>${T('姓名','Name','ឈ្មោះ')}</th><th>${T('職務','Position','តួនាទី')}</th><th>${T('負責組別','Lines','ខ្សែ')}</th><th>${T('平均效率','Avg eff.','')}</th><th>${T('有算天數','Days','')}</th><th>${T('沒來','Absent','')}</th></tr>`+
+   rows.map((r,i)=>{const cnt=r.R?r.R.rows.filter(x=>x.eff!=null&&x.present!==false&&!x.stop).length:0,ab=r.R?r.R.rows.filter(x=>x.present===false).length:0;
+     return `<tr class="go" data-i="${i}"><td>${i+1}</td><td>${E(r.p.id)}</td><td>${E(r.p.name)}</td><td>${E(r.p.pos||'')}</td><td>${canEdit?`<input data-ln="${i}" value="${E(r.lines.join(','))}" placeholder="L1,L5" style="width:96px" onclick="event.stopPropagation()">`:E(r.lines.join(',')||(r.p.grp||''))}</td><td><b>${pc(r.R&&r.R.avg)}</b></td><td>${cnt}</td><td>${ab||'—'}</td></tr>`}).join('')+`</table></div>
+   ${canEdit?`<p class="noprint"><button class="btn p" id="svL">💾 ${T('儲存負責組別（從本月起生效）','Save lines (effective this month)','រក្សាទុក')}</button></p>`:''}
+   <p class="note">${T('點一位看每天的效率和出勤，往下滑會接著出現下一位。','Tap a person for daily detail; scroll for the next.','')}</p>`;
+  ov.bc.querySelectorAll('tr.go').forEach(tr=>tr.onclick=()=>openPeople(+tr.dataset.i));
+  const sv=ov.bc.querySelector('#svL');if(sv)sv.onclick=async()=>{const ym=today().slice(0,7);let rs=P.rows().slice(),n=0;ov.bc.querySelectorAll('[data-ln]').forEach(inp=>{const r=rows[+inp.dataset.ln];const lines=inp.value.split(/[\s,，、;]+/).filter(Boolean).map(v=>{const m=v.match(/(\d{1,2})/);return m?'L'+(+m[1]):v.toUpperCase()});if(JSON.stringify(lines)===JSON.stringify(r.lines))return;rs=P.upsert({id:'ML_'+P.pid(r.p.id)+'_'+ym,kind:'mechLines',emp:r.p.id,name:r.p.name,from:ym,lines,date:ym+'-01'},rs);n++});
+    if(!n){toast(T('沒有變動','No changes',''));return}try{await P.save(rs);await P.loadCloud();CACHE={};toast(T('已存雲端 ✅ ','Saved ✅ ','')+n);ov.close();render()}catch(e){toast('❌ '+(e.message||e))}};}
+function personView(r){const R=r.R||{rows:[],months:[]},rows=R.rows||[],mx=Math.max(1,...rows.map(x=>x.eff||0));
+  return `<div>${T('負責組別','Lines','')}：<b>${E(r.lines.join('、')||'—')}</b>${r.fromSheet?' · '+T('來自機修 MECH LINES','from MECH LINES',''):''} · ${T('期間平均','Period avg','')} <b>${pc(R.avg)}</b></div>
+   ${rows.length>1?`<div class="ch">${rows.slice(-62).map(x=>`<i class="${x.present===false||x.stop?'z':''}" style="height:${Math.max(2,(x.present===false||x.stop?0:(x.eff||0))/mx*100)}%" title="${x.d} ${pc(x.eff)}"></i>`).join('')}</div>`:''}
+   ${(R.months||[]).length>1?`<div class="tw" style="max-height:160px;margin-bottom:6px"><table><tr><th>${T('月份','Month','')}</th><th>${T('平均','Avg','')}</th><th>${T('天數','Days','')}</th><th>${T('沒來','Absent','')}</th></tr>${R.months.map(m=>`<tr><td>${m.ym}</td><td><b>${pc(m.avg)}</b></td><td>${m.counted}</td><td>${m.absent||'—'}</td></tr>`).join('')}</table></div>`:''}
+   <div class="tw" style="max-height:220px"><table><tr><th>${T('日期','Date','')}</th><th>${T('線別','Line','')}</th><th>${T('效率','Eff.','')}</th><th>${T('出勤','Att.','')}</th><th>${T('工時','Hours','')}</th></tr>${rows.slice().reverse().map(x=>`<tr style="${x.present===false||x.stop?'opacity:.5':''}"><td>${x.d}</td><td>${E(x.ln||'')}</td><td><b>${pc(x.eff)}</b></td><td>${x.stop?'🛑':x.present===true?'✅':x.present===false?'—':''}</td><td>${x.hrs||'—'}</td></tr>`).join('')||`<tr><td colspan="5">${T('這段期間沒有資料','No data in this period','')}</td></tr>`}</table></div>`}
+function openPeople(i){const rows=OPEN.rows,N=rows.length;let lo=i,hi=i-1;const ov=mk('👤');const box=ov.bc;box.innerHTML='<button class="btn s noprint" id="up" style="display:none;width:100%;margin-bottom:6px"></button><div id="sql"></div><div id="sqe" class="note" style="text-align:center"></div>';
+  const sec=k=>{const r=rows[k];const d=document.createElement('section');d.className='sq';d.dataset.k=k;d.innerHTML=`<div class="sqh">${k===i?'':'▼ '}${k+1}/${N} · ${E(r.p.name)} <small>${E(r.p.id)}</small></div>`+personView(r);return d};
+  const L=box.querySelector('#sql'),up=box.querySelector('#up'),end=box.querySelector('#sqe');
+  const more=()=>{if(hi>=N-1){end.textContent='— '+T('最後一位','End of list','')+' —';return}hi++;L.appendChild(sec(hi))};
+  const paint=()=>{if(lo>0){up.style.display='';up.textContent='▲ '+T('往上看前面 '+lo+' 位','Earlier: '+lo,'')}else up.style.display='none'};
+  up.onclick=()=>{const h0=box.scrollHeight;lo--;L.insertBefore(sec(lo),L.firstChild);box.scrollTop+=box.scrollHeight-h0;paint()};
+  more();more();paint();ov.title(`${i+1}/${N} · ${rows[i].p.name}`);
+  box.addEventListener('scroll',()=>{if(box.scrollTop+box.clientHeight>box.scrollHeight-260)more();const cur=[...L.children].filter(s=>s.offsetTop-box.scrollTop<60).pop();if(cur){const k=+cur.dataset.k;ov.title(`${k+1}/${N} · ${rows[k].p.name}`)}},{passive:true})}
+function mk(title){const ov=document.createElement('div');ov.className='ov';ov.innerHTML=`<div class="box"><div class="bh"><b></b><button class="btn s noprint" data-pr>🖨</button><button class="btn s" data-x>✕</button></div><div class="bc"></div></div>`;document.body.appendChild(ov);
+  const o={el:ov,bc:ov.querySelector('.bc'),close:()=>ov.remove(),title:t=>ov.querySelector('.bh b').textContent=t};o.title(title.replace(/<[^>]+>/g,''));ov.addEventListener('click',e=>{if(e.target===ov||e.target.closest('[data-x]'))ov.remove();if(e.target.closest('[data-pr]'))window.print()});return o}
+function toast(t){$('msg').innerHTML='<b>'+E(t)+'</b>'}
+async function exportX(){const [a,b]=range();const aoa=[[T('類別','Category',''),T('組別','Group',''),T('工號','ID',''),T('姓名','Name',''),T('職務','Position',''),T('負責組別','Lines',''),T('期間','Period',''),T('平均效率 %','Avg eff %',''),T('有算天數','Days',''),T('沒來','Absent','')]];
+  $('msg').textContent='⏳ '+T('整理中…','Preparing…','');for(const G of GROUPS){const c=CATS.find(x=>x[0]===G.cat);for(const p of G.ps){const R=await personEff(p,a,b);const ml=P.linesFor?P.linesFor(p.id,b):null;aoa.push([T(c[2],c[3],c[4]),G.g,p.id,p.name,p.pos||'',(ml||[]).join(','),a+'~'+b,R&&R.avg!=null?+R.avg.toFixed(1):'',R?R.rows.filter(x=>x.eff!=null&&x.present!==false&&!x.stop).length:'',R?R.rows.filter(x=>x.present===false).length:''])}}
+  const ws=XLSX.utils.aoa_to_sheet(aoa);ws['!cols']=[{wch:14},{wch:16},{wch:8},{wch:22},{wch:16},{wch:12},{wch:22},{wch:10},{wch:8},{wch:8}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Staff efficiency');XLSX.writeFile(wb,'VRT_staff_efficiency_'+a+'_'+b+'.xlsx');toast('✅ Excel')}
+async function importX(f){try{const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});let recs=P.parseMechSheet?P.parseMechSheet(XLSX,wb):[];
+   if(!recs.length){const ws=wb.Sheets[wb.SheetNames[0]],rows=XLSX.utils.sheet_to_json(ws,{defval:''}),ym=today().slice(0,7);rows.forEach(r=>{const id=String(r['工號']||r['ID']||r['Tech ID']||'').trim(),ln=String(r['負責組別']||r['Lines']||'').trim();if(!/^\d{1,6}$/.test(id)||!ln)return;const lines=ln.split(/[\s,，、;]+/).filter(Boolean).map(v=>{const m=v.match(/(\d{1,2})/);return m?'L'+(+m[1]):v.toUpperCase()});recs.push({id:'ML_'+P.pid(id)+'_'+ym,kind:'mechLines',emp:id,from:ym,lines,date:ym+'-01'})})}
+   if(!recs.length){toast(T('檔案裡找不到「工號＋負責組別」或 MECH LINES','No ID + Lines or MECH LINES found',''));return}let rs=P.rows().slice();recs.forEach(r=>rs=P.upsert(r,rs));await P.save(rs);await P.loadCloud();CACHE={};toast(T('已匯入負責組別 ','Imported lines: ','')+recs.length);render()}catch(e){toast('❌ '+(e.message||e))}}
+$('per').querySelectorAll('button').forEach(x=>x.onclick=()=>{PER=x.dataset.p;try{localStorage.setItem('vrt_se_per',PER)}catch(e){}CACHE={};render()});
+$('lng').querySelectorAll('button').forEach(x=>x.onclick=()=>{LG=x.dataset.l;try{localStorage.setItem('vrt_se_lang',LG)}catch(e){}render()});
+$('day').value=DAY;$('day').onchange=e=>{DAY=e.target.value||today();CACHE={};render()};
+$('bX').onclick=exportX;$('bP').onclick=()=>window.print();$('fI').onchange=e=>{if(e.target.files[0])importX(e.target.files[0])};
+(async()=>{$('msg').textContent='⏳';try{await P.loadCloud()}catch(e){}HR=await P.loadHR();MAP=P.groupMap();buildGroups();render()})();
+</script></body></html>
