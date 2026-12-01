@@ -63,7 +63,7 @@ const CATS=[['sew',/^l(ine)?\s*\d+$/i,'🧵 車縫各組','🧵 Sewing lines','�
   ['cut',/cut|marker/i,'✂️ 裁剪','✂️ Cutting','✂️ កាត់'],['wh',/warehouse|export|finish|packing|loading/i,'📦 倉庫／船務／包裝','📦 Warehouse / shipping','📦 ឃ្លាំង'],['etc',/./,'🧩 其他','🧩 Other','🧩 ផ្សេងៗ']];
 const catOf=g=>{g=String(g||'').trim();for(const c of CATS)if(c[1].test(g))return c[0];return 'etc'};
 const normEff=v=>v==null?null:(v>1.5?v:v*100);
-function buildGroups(){const d=today(),by=new Map();HR.people.filter(p=>!P.activeOn||P.activeOn(p,d)).forEach(p=>{const g=String(p.grp||'—').trim().replace(/\s+/g,' ');if(!by.has(g))by.set(g,[]);by.get(g).push(p)});
+function buildGroups(){const d=today(),by=new Map();HR.people.filter(p=>!P.activeOn||P.activeOn(p,d)).forEach(p=>{let g=String(p.grp||'—').trim().replace(/\s+/g,' ');const lm=g.match(/^l(?:ine)?\s*0*(\d{1,2})$/i);if(lm)g='Line '+(+lm[1]);if(!by.has(g))by.set(g,[]);by.get(g).push(p)});
   GROUPS=[...by].map(([g,ps])=>({g,ps,cat:catOf(g),line:(g.match(/^l(?:ine)?\s*(\d+)$/i)||[])[1]?'L'+(+g.match(/(\d+)/)[1]):null})).sort((a,b)=>CATS.findIndex(c=>c[0]===a.cat)-CATS.findIndex(c=>c[0]===b.cat)||String(a.g).localeCompare(String(b.g),undefined,{numeric:true}))}
 function lineAvg(l,a,b){const m=H&&H.sew.get(l);if(!m)return null;let s=0,n=0;m.forEach((x,d)=>{if(d>=a&&d<=b&&x.eff!=null){s+=normEff(x.eff);n++}});return n?s/n:null}
 async function personEff(p,a,b){const k=p.id+'|'+a+'|'+b;if(CACHE[k])return CACHE[k];const pp=Object.assign({},p,{d:P.deptOf(p,MAP),role:P.roleOf(p),line:P.lineOf(p)});const R=await P.effPerson(pp,a,b);return CACHE[k]=R}
