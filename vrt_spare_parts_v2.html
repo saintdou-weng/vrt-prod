@@ -690,7 +690,7 @@ function fillFilterSelects(){
    並算他負責的組換了多少零件／機針；卡片上顯示。名單＝PSJHR 機修相關組別自動帶入，可以加人或拿掉（存生產人員雲端 kind:'mechStaff'）。 */
 const MECH_RE=/mechanic|machine\s*on\s*line|mechine\s*on\s*line|m\s*&\s*e|^me$|maint|mainternace|機修|工務/i;
 let MECH={HR:null,sel:null};
-function mechLoadP(){return window.VRTPeople?Promise.resolve(window.VRTPeople):new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='vrt-people-v1.js?v=1.9.0';sc.onload=()=>res(window.VRTPeople);sc.onerror=()=>rej(new Error('vrt-people-v1.js'));document.head.appendChild(sc)})}
+function mechLoadP(){return window.VRTPeople?Promise.resolve(window.VRTPeople):new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='vrt-people-v1.js?v=2.0.0';sc.onload=()=>res(window.VRTPeople);sc.onerror=()=>rej(new Error('vrt-people-v1.js'));document.head.appendChild(sc)})}
 const mechLn=v=>{const m=String(v==null?'':v).match(/(\d{1,2})/);return m?'L'+(+m[1]):String(v||'').trim().toUpperCase()};
 function mechDay(){const d=new Date(Date.now()+7*3600e3);return d.toISOString().slice(0,10)}
 function mechAdd(d,n){const t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)}
@@ -702,7 +702,7 @@ async function renderMech(){const app=$('app');app.innerHTML='<div class="sec on
   rows.forEach(r=>{const k=P.pid(r.emp);if(r.on===false)set.delete(k);else{const p=MECH.HR.people.find(x=>P.pid(x.id)===k);if(p)set.set(k,{p,auto:false})}});
   const st=(window.VRTParts39&&VRTParts39.getState&&VRTParts39.getState())||{},M=st.maintenance||{},PC=M.partChanges||[],NC=M.needleChanges||[];
   const list=[...set.values()];
-  for(const x of list){const p=Object.assign({},x.p,{d:P.deptOf(x.p,map),role:P.roleOf(x.p),line:P.lineOf(x.p)});x.pp=p;const A=P.assignOf(p);x.lines=(A.lines||[]).map(mechLn);
+  for(const x of list){const p=Object.assign({},x.p,{d:P.deptOf(x.p,map),role:P.roleOf(x.p),line:P.lineOf(x.p)});x.pp=p;const A=P.assignOf(p);const ml=P.linesFor?P.linesFor(p.id,today):null;x.lines=(ml&&ml.length?ml:(A.lines||[])).map(mechLn);x.fromSheet=!!(ml&&ml.length);
     try{x.R=await P.effPerson(p,from30,today)}catch(e){x.R=null}
     const mineL=new Set(x.lines),by=r=>[r.mechanic,r.mechanicId,r.repairBy,r.by,r.technician].some(v=>v&&(P.pid(v)===P.pid(p.id)||String(v).toLowerCase().indexOf(String(p.name||'').toLowerCase())>=0&&String(p.name||'').length>2));
     const inL=r=>by(r)||(mineL.size&&mineL.has(mechLn(r.line)));
@@ -715,7 +715,7 @@ async function renderMech(){const app=$('app');app.innerHTML='<div class="sec on
    <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap"><input id="mechAddId" placeholder="${spL('工號','Employee ID','លេខ')}" style="width:130px"><button class="btn" onclick="mechAddStaff()">＋ ${spL('加入名單','Add','បន្ថែម')}</button></div>
    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px">`+list.map((x,i)=>`<div class="card" style="cursor:pointer" onclick="mechOpen(${i})">
      <div style="display:flex;justify-content:space-between;gap:6px"><b>${escapeHtml(x.p.name||x.p.id)}</b><small style="color:#64748b">${escapeHtml(x.p.id)} · ${escapeHtml(x.p.grp||'')}</small></div>
-     <div style="margin:6px 0">${x.lines.length?x.lines.map(l=>`<span class="pill" style="display:inline-block;background:#eef2ff;color:#3730a3;border-radius:99px;padding:1px 8px;margin:1px;font-size:12px">${escapeHtml(l)}</span>`).join(''):`<small style="color:#b45309">${spL('還沒判斷出負責組別（日報寫了就會自動帶入）','No lines detected yet','')}</small>`}</div>
+     <div style="margin:6px 0">${x.lines.length?x.lines.map(l=>`<span class="pill" style="display:inline-block;background:#eef2ff;color:#3730a3;border-radius:99px;padding:1px 8px;margin:1px;font-size:12px">${escapeHtml(l)}</span>`).join(''):`<small style="color:#b45309">${spL('還沒有負責組別：備件日報的「MECH LINES」打 ✓ 後匯入就會自動帶入','No lines yet: tick them in the MECH LINES sheet and import','')}</small>`}</div>
      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center">
       <div style="background:#f1f5f9;border-radius:10px;padding:6px"><b style="font-size:18px">${pc(x.effM)}</b><div style="font-size:11px;color:#64748b">${spL('本月效率','Eff. this month','')}</div></div>
       <div style="background:#f1f5f9;border-radius:10px;padding:6px"><b style="font-size:18px">${x.pcM}</b><div style="font-size:11px;color:#64748b">${spL('本月換零件','Parts this month','')}</div></div>
@@ -1168,7 +1168,11 @@ async function restoreVersion(id){const v=VERSIONS.find(x=>x.id===id);if(!v)retu
 
 /* ===== Excel/CSV 匯入 ===== */
 let _pendingImport=null;
-function importExcel(file){
+/* 2026-12-02：匯入備件日報時，順便讀「MECH LINES」機修負責組別，存到生產人員雲端（有變動才會多一列，舊的保留當歷史） */
+async function mechImportFromFile(file){try{if(!window.XLSX||!/\.xls[xm]?$/i.test(file.name||''))return;const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});const P=await mechLoadP();if(!P.parseMechSheet)return;await P.loadCloud();
+  const recs=P.parseMechSheet(XLSX,wb);if(!recs.length)return;let rows=P.rows().slice(),n=0;recs.forEach(r=>{const old=rows.find(x=>x.id===r.id);if(old&&JSON.stringify(old.lines)===JSON.stringify(r.lines))return;rows=P.upsert(r);n++});
+  if(n){await P.save(rows);try{toast&&toast('👷 '+spL('機修負責組別已更新 ','Mechanic lines updated: ','')+n)}catch(_){}}}catch(e){console.warn('mech lines import',e)}}
+function importExcel(file){try{mechImportFromFile(file)}catch(_){}
   if(!file)return;const rd=new FileReader();
   rd.onload=e=>{try{
     const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});
