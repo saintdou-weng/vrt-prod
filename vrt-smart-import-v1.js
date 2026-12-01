@@ -145,7 +145,7 @@
   const idb={all:store=>tx(store,'readonly',s=>s.getAll()),get:(store,k)=>tx(store,'readonly',s=>s.get(k)),put:(store,v)=>tx(store,'readwrite',s=>s.put(v)),del:(store,k)=>tx(store,'readwrite',s=>s.delete(k))};
   /* ── this page: VRTSmartImport.init({module, feed, input, inputs, commit}) or the page's VRTInbox config ── */
   let REG=null;const HOOKS={};
-  function reg(){if(REG)return REG;const I=g.VRTInbox&&g.VRTInbox.cfg;return I&&I.module?{module:I.module,feed:I.feed,feedAll:I.feedAll,input:I.input,commit:I.commit,next:I.next,multi:I.multi||I.autoDone}:null}
+  function reg(){if(REG)return REG;const I=g.VRTInbox&&g.VRTInbox.cfg;return I&&I.module?{module:I.module,feed:I.feed,feedAll:I.feedAll,input:I.input,commit:I.commit,autoConfirm:I.autoConfirm,next:I.next,multi:I.multi||I.autoDone}:null}
   const pageFile=()=>decodeURIComponent((location.pathname.split('/').pop()||'').toLowerCase());
   function pageModule(){const r=reg();if(r)return r.module;const f=pageFile();const k=Object.keys(MODULES).find(m=>MODULES[m].page.toLowerCase()===f);return k||''}
   const isPortal=()=>/portal_v2\.html$/i.test(location.pathname)||/\/$/.test(location.pathname);
@@ -203,7 +203,9 @@
       if(seenH[r.hash]){r.status='dup';r.include=false;r.note=L('同一個檔這次已經有了','same file already in this drop');return}seenH[r.hash]=1;
       const l=own.map(h=>loc[h]).find(Boolean),x=own.map(h=>remote[h]).find(Boolean);
       if(l&&l.status==='queued'){r.status='queued';r.include=false;r.note=L('已交給 ','already handed to ')+mz(l.module)+L('，等著匯入（上面「前往匯入」）',', waiting (Go and import above)');return}
-      if(l&&l.status!=='dropped'){r.status='seen';r.include=false;r.note=L('已匯入過','imported before')+' · '+String(l.at||'').slice(0,16).replace('T',' ')+' · '+mz(l.module);return}
+      /* 2026-12-01 Paul：首頁智慧匯入顯示「已匯入」但頁面沒有資料 → 只「交給頁面」還沒按確認存入的不算已匯入，這次再匯一次 */
+      if(l&&l.status==='handed'){r.note=L('上次交給 ','last time handed to ')+mz(l.module)+L(' 但沒有確認存入 → 這次再匯入',' but never confirmed → importing again');}
+      else if(l&&l.status!=='dropped'){r.status='seen';r.include=false;r.note=L('已匯入過','imported before')+' · '+String(l.at||'').slice(0,16).replace('T',' ')+' · '+mz(l.module);return}
       if(x&&x.status==='done'){r.status='seen';r.include=false;r.note=L('已匯入過（雲端紀錄）','imported before (cloud record)')+' · '+String(x.doneAt||x.receivedAt||'').slice(0,16).replace('T',' ')+' · '+mz(x.module)+(x.source?' · '+x.source:'');return}
       if(x&&x.status==='pending'){r.status='inbox';r.inboxId=r.inboxId||x.id;r.note=L('群組／Email 已收到、還沒匯入','collected by the bot, not imported yet');if(!r.module&&x.module&&MODULES[x.module])r.module=x.module}
       if(!r.module){r.include=false;r.status=r.status||'ask'}else if(!accepts(r.module,r.name)){if(/^(pdf|jpe?g|png|webp|heic|heif)$/.test(extOf(r.name))&&MODULES.photos){r.status='type';r.include=false;r.note=mz(r.module)+L(' 不收這種檔；照片表請選「📷 照片對照表」',' does not take this file type; for photos pick 📷 Photo chart')}else{r.status='type';r.include=false;r.note=mz(r.module)+L(' 不收這種檔',' does not take this file type')}}else if(!r.status)r.status='new'});}
@@ -300,7 +302,11 @@
     if(R.feedAll)await R.feedAll(files);
     else for(let i=0;i<files.length;i++){chip('⏳ '+mz(R.module)+' · '+(i+1)+'／'+files.length+'：'+esc(files[i].name));const res=await feedOne(R,files[i]);if(res===false)break;
       if(i<files.length-1&&!R.multi){if(R.next)await R.next();else await chipWait(i+1,files.length,files[i+1].name)}}
-    if(R.commit){await new Promise(r=>setTimeout(r,150));await R.commit()}}
+    if(R.commit){await new Promise(r=>setTimeout(r,150));await R.commit()}
+    /* 2026-12-01：解析完沒有紅色差異／重複 → 自動按「確認存入」，資料真的進去才算完成；有差異就停在頁面請人確認 */
+    if(R.autoConfirm){await new Promise(r=>setTimeout(r,400));let ok=false;try{ok=await R.autoConfirm()}catch(e){ok=false}
+      if(ok===false){chip('⚠ '+esc(L('有紅色差異或重複檔，請在頁面上勾選確認後按「確認存入」','Differences or duplicate files — tick the confirm box and press Confirm on the page')));return false}return true}
+    return null}
   /* wait until a page element is gone (the page's own preview closed) — used by page registrations */
   function waitGone(sel,maxMs){const t0=Date.now();return new Promise(res=>{const tick=()=>{const el=typeof sel==='function'?sel():document.querySelector(sel);if(!el||Date.now()-t0>(maxMs||45*60000))return res(true);setTimeout(tick,300)};setTimeout(tick,300)})}
   /* ── the chip: non-modal status bar while the page's own preview is on screen ── */
@@ -323,8 +329,8 @@
   async function receive(manual){const here=pageModule();if(!here)return;const mine=(await pending()).filter(h=>h.module===here).sort((a,b)=>String(a.id).localeCompare(String(b.id)));if(!mine.length)return;
     close();chip('⏳ '+esc(mz(here))+'：'+esc(L('從智慧匯入帶來 ','from smart import: '))+mine.length+esc(L(' 檔，交給本頁…',' file(s), handing over…')));
     if(!await pageReady()){chip('❌ '+esc(L('本頁匯入器沒有準備好，請重新整理再按「⇧ 智慧匯入」','the page importer is not ready — reload and open ⇧ Smart import')));return}
-    try{await feedHere(mine.map(h=>new File([h.data],h.name,{type:h.type||'',lastModified:h.lastModified||Date.now()})));
-      for(const h of mine){await idb.del('handoff',h.id);await idb.put('ledger',{hash:h.hash,module:here,at:new Date().toISOString(),status:'handed',name:h.name,page:pageFile()});for(const k of (h.kids||[]))await idb.put('ledger',{hash:k,module:here,at:new Date().toISOString(),status:'handed',name:h.name,page:pageFile(),parent:h.name})}
+    try{const fin=await feedHere(mine.map(h=>new File([h.data],h.name,{type:h.type||'',lastModified:h.lastModified||Date.now()})));
+      for(const h of mine){await idb.del('handoff',h.id);await idb.put('ledger',{hash:h.hash,module:here,at:new Date().toISOString(),status:fin===true?'done':'handed',name:h.name,page:pageFile()});for(const k of (h.kids||[]))await idb.put('ledger',{hash:k,module:here,at:new Date().toISOString(),status:'handed',name:h.name,page:pageFile(),parent:h.name})}
       lastResult={here:{module:here,n:mine.length},away:{},at:new Date().toISOString(),received:true};await paintPending();{const hp=mine.filter(h=>h.alsoPhotos);if(hp.length)photoBtn(hp.map(h=>new File([h.data],h.name,{type:h.type||''})))}await chipDone(here,mine.length)}catch(e){chip('❌ '+esc(e.message))}}
   /* ── after import: summary / approval ── */
   function paintResult(){const R=lastResult;if(!R||!els.res)return;const here=pageModule();const H=R.here?HOOKS[R.here.module]||{}:{};
@@ -336,7 +342,9 @@
   /* ── API ── */
   function init(c){REG=Object.assign({},c||{});if(!REG.module)throw new Error('VRTSmartImport.init: module required');return api}
   function hook(m,h){HOOKS[m]=Object.assign(HOOKS[m]||{},h||{});return api}
-  const api=Object.assign({version:VERSION,init,hook,open,close,add,receive,waitGone,chipHide,get rows(){return rows},get reg(){return reg()},pageModule,pending,scanFolders,folders,ledger:()=>idb.all('ledger'),forget:h=>idb.del('ledger',h),learned,learn},pure);
+  /* 頁面按「確認存入」後叫這個，把交給本頁的檔標成真的匯入完成 */
+  async function markDone(m){try{const all=await idb.all('ledger');for(const l of all||[]){if(l&&l.status==='handed'&&(!m||l.module===m))await idb.put('ledger',Object.assign(l,{status:'done',doneAt:new Date().toISOString()}))}}catch(_){}}
+  const api=Object.assign({version:VERSION,markDone,init,hook,open,close,add,receive,waitGone,chipHide,get rows(){return rows},get reg(){return reg()},pageModule,pending,scanFolders,folders,ledger:()=>idb.all('ledger'),forget:h=>idb.del('ledger',h),learned,learn},pure);
   g.VRTSmartImport=api;
 
   /* v1.1 (PROD v4.20.1) 📁 掃描資料夾: the browser remembers folders the user picked (File System Access API, Chrome / Edge desktop).

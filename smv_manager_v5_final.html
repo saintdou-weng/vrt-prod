@@ -1653,7 +1653,7 @@ async function vrtRestore413(file){try{const d=await VRTIO.readJSON(file);const 
 <script src="vrt-tg-summary-v1.js?v=4.21.0"></script><script src="vrt-telegram-v1.js?v=4.21.0"></script>
 <script>try{VRTTelegram.init({kind:"ie",tool:"smv",getData:()=>{const ups=[],st={};(allSnaps||[]).forEach(sn=>(sn.items||[]).forEach(i=>{if(!i||!i.style)return;const d=String(sn.reportDate||'').slice(0,10);ups.push({style:i.style,customer:i.cust||'',testDate:d,effectiveDate:d,approval:'approved',previousSmv:i.origSMV,currentSmv:i.curSMV});st[String(i.style).toUpperCase()]={style:i.style,approval:'approved'}}));return {updates:ups,styles:Object.values(st)}}})}catch(e){console.warn("VRTTelegram init",e)}</script>
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
-<script src="vrt-smart-import-v1.js?v=4.45.1"></script>
+<script src="vrt-smart-import-v1.js?v=4.64.0"></script>
 <script>/* v4.19 智慧匯入：本頁收哪些檔、交給哪個匯入器 */try{VRTSmartImport.init({module:'smv',inputs:{'msg eml':'#inp-msg','xlsx xls csv':'#inp-xlsx'}})}catch(e){console.warn('VRTSmartImport init',e)}</script>
 </body>
 </html>
