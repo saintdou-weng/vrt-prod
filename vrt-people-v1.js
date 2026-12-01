@@ -143,7 +143,7 @@ async function effPerson(p,from,to){
   const counted=r=>r.eff!=null&&r.present!==false&&!r.stop;const avgOf=a=>{const b=a.filter(counted);return b.length?b.reduce((s,r)=>s+r.eff,0)/b.length:null};
   const M=new Map();rows.forEach(r=>{const k=r.d.slice(0,7);if(!M.has(k))M.set(k,[]);M.get(k).push(r)});
   const months=[...M].sort((a,b)=>b[0].localeCompare(a[0])).map(([ym,a])=>{const rt=a.filter(r=>r.rate!=null);return {ym,avg:avgOf(a),best:a.filter(counted).length?Math.max(...a.filter(counted).map(r=>r.eff)):null,counted:a.filter(counted).length,absent:a.filter(r=>r.present===false).length,stop:a.filter(r=>r.stop).length,hrs:Math.round(a.reduce((s,r)=>s+(r.hrs||0),0)*10)/10,rate:rt.length?rt.reduce((s,r)=>s+r.rate,0)/rt.length:null}});
-  return {rows,months,avg:avgOf(rows),basis:cutJob?'cut':lines?'lines':'line',lines:lines||[],hasAtt:!!att,from,to}}
+  return {rows,months,avg:avgOf(rows),basis:cutJob?'cut':lines?'lines':(rows.some(r=>r.src==='line')?'line':'factory'),job:A.job||'',lines:lines||[],hasAtt:!!att,from,to}}
 /* 技能矩陣（PSJHR 多能工，模組 3 完成後由雲端工具 skills 提供；還沒有就回空） */
 let SKP=null;function skills(){return SKP||(SKP=(async()=>{const G=gas();if(!G)return new Map();try{const m=await fetch(G+'?action=smartManifest&tool=skills&t='+Date.now(),{redirect:'follow',cache:'no-store'}).then(r=>r.json());const H=(m.data||m).hashes||{};const ks=Object.keys(H);
   const bs=await Promise.all(ks.map(x=>fetch(G+'?action=smartBucket&tool=skills&bucket='+encodeURIComponent(x)+'&hash='+encodeURIComponent(H[x]),{redirect:'follow'}).then(r=>r.json()).then(j=>((j.data&&j.data.records)||[]).map(r=>r._vrtValue||r)).catch(()=>[])));const M=new Map();

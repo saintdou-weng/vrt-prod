@@ -594,7 +594,7 @@ function sewerGroupsOld(){return once('sewer',async()=>{const db=await hrIdb();c
   return out.sort((a,b)=>String(a.line).localeCompare(String(b.line),'en',{numeric:true})||a.title.localeCompare(b.title))})}
 /* v4.56（Paul 11/29）每一位員工都是一張卡（不只車工）：出勤、效率（🧪 模擬）、多能工、停工／支援，
    而且每一段都能再點下去 → 線別 → 款式 → 這條線的人 → 回到員工（循環）；同組同事、組長也能點。資料只讀 PSJHR 與平台雲端，不虛構。 */
-function empGroups(){return once('emp',async()=>{await loadJs('vrt-people-v1.js?v=1.8.0');const VP=window.VRTPeople;if(!VP)throw new Error('人員模組載入失敗');
+function empGroups(){return once('emp',async()=>{await loadJs('vrt-people-v1.js?v=1.8.1');const VP=window.VRTPeople;if(!VP)throw new Error('人員模組載入失敗');
   const h=await VP.loadHR();if(h.none||!h.people.length){const e=new Error('這台還沒有 PSJHR 員工資料。請先在這台打開一次 PSJHR（會自動下載），再回來這裡。');e.hr=true;throw e}
   await VP.loadCloud().catch(()=>{});const map=VP.groupMap(),today=ymdToday();
   const {rows:sw}=await loadTool('sewing',keepMonths(2)).catch(()=>({rows:[]}));const days=lastDays(sw,30,r=>r.date),D=new Set(days);
@@ -628,7 +628,7 @@ async function empEhPaint(el,rg){const VP=window.VRTPeople;if(!VP||!VP.effPerson
   try{const h=await VP.loadHR();const map=VP.groupMap();const r=h.people.find(x=>String(x.id)===String(el.dataset.id));if(!r){el.innerHTML='<p class="note">PSJHR 找不到這位員工。</p>';return}
    const p=Object.assign({},r,{d:VP.deptOf(r,map),role:VP.roleOf(r),line:VP.lineOf(r)});const to=ymdToday();const from=rg==='365'?addD(to,-364):addD(to,-(+rg-1));
    const R=await VP.effPerson(p,from,to);if(!el.isConnected)return;const pc=v=>v==null?'—':v.toFixed(1)+'%';const ms=R.months,cur=ms[0];
-   const basis=R.basis==='cut'?'裁剪日報':R.basis==='lines'?'負責線 '+R.lines.join('、')+' 的平均':'當天所在線';const last=R.rows.filter(x=>x.eff!=null).slice(-1)[0];
+   const basis=R.basis==='cut'?'裁剪日報':R.basis==='lines'?'負責線 '+R.lines.join('、')+' 的平均':R.basis==='factory'?('全廠車縫平均'+(/qc|mechanic|inline|endline|leader/.test(R.job)?'（還沒指定負責哪幾組：到「👥 人員」卡片的「負責工作／線別」勾選，就改用那幾組的平均）':'')):'當天所在線';const last=R.rows.filter(x=>x.eff!=null).slice(-1)[0];
    const btn=(v,l)=>`<button class="btn s ${rg===v?'p':''}" data-ehr="${v}">${l}</button>`;
    el.innerHTML=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">${btn('30','近 30 天')}${btn('90','近 90 天')}${btn('365','近 12 個月')}</div>
     ${R.rows.length?`<p>🧪 依據：<b>${E(basis)}</b> · 最近一天 ${last?E(last.d.slice(5))+' <b>'+pc(last.eff)+'</b>':'—'} · 本月 <b>${pc(cur&&cur.avg)}</b> · 期間平均 <b>${pc(R.avg)}</b>${R.hasAtt?'':' · <span class="note">這台沒有他的出勤檔，未扣掉沒來的日子</span>'}</p>
