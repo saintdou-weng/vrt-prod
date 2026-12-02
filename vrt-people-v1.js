@@ -146,11 +146,14 @@ async function effPerson(p,from,to){
     else if(lines){let a=0,b=0;lines.forEach(l=>{const x=H.sew.get(l)&&H.sew.get(l).get(d);if(x&&x.eff!=null){const w=x.workers||1;a+=x.eff*w;b+=w}});eff=b?a/b:null;ln=lines.join(',');src=ml&&ml.length?'mechsheet':dl&&dl.size?'report':'lines';
       if(qcJob){let i=0,r=0;lines.forEach(l=>{const x=H.qc.get(l)&&H.qc.get(l).get(d);if(x){i+=x.ins;r+=x.rej}});rate=i?r/i:null}}
     else{const [l,tag]=lineOn(d);ln=l?(l+(tag?' 🔀':'')):'';const x=l&&H.sew.get(l)&&H.sew.get(l).get(d);if(x){eff=x.eff;src='line'}else if(!l){const f=H.fac.get(d);eff=f?f.eff:null;src='factory'}}
+    /* 2026-12-02 Paul：品管的效率先用「檢出瑕疵率」——有負責組用那幾組，還沒選組就用全廠品管 */
+    if((qcJob||p.d==='qc')&&rate==null){const Ls=lines&&lines.length?lines:[...H.qc.keys()];let i=0,r2=0;Ls.forEach(l=>{const x=H.qc.get(l)&&H.qc.get(l).get(d);if(x){i+=x.ins;r2+=x.rej}});rate=i?r2/i:null;if(!lines||!lines.length)ln=ln||'QC ALL'}
     const pr=att&&att.cov(d)?att.has(d):null;return {d,eff:eff==null?null:(eff>1.5?eff:eff*100),rate,ln,src,present:pr,hrs:att?att.hrs(d):0,stop:stop.has(d)}}).filter(r=>r.eff!=null||r.rate!=null);
   const counted=r=>r.eff!=null&&r.present!==false&&!r.stop;const avgOf=a=>{const b=a.filter(counted);return b.length?b.reduce((s,r)=>s+r.eff,0)/b.length:null};
   const M=new Map();rows.forEach(r=>{const k=r.d.slice(0,7);if(!M.has(k))M.set(k,[]);M.get(k).push(r)});
   const months=[...M].sort((a,b)=>b[0].localeCompare(a[0])).map(([ym,a])=>{const rt=a.filter(r=>r.rate!=null);return {ym,avg:avgOf(a),best:a.filter(counted).length?Math.max(...a.filter(counted).map(r=>r.eff)):null,counted:a.filter(counted).length,absent:a.filter(r=>r.present===false).length,stop:a.filter(r=>r.stop).length,hrs:Math.round(a.reduce((s,r)=>s+(r.hrs||0),0)*10)/10,rate:rt.length?rt.reduce((s,r)=>s+r.rate,0)/rt.length:null}});
-  return {rows,months,avg:avgOf(rows),basis:cutJob?'cut':rows.some(r=>r.src==='mechsheet')?'mechsheet':rows.some(r=>r.src==='report')?'report':lines0?'lines':(rows.some(r=>r.src==='line')?'line':'factory'),job:A.job||'',lines:lines0||[],hasAtt:!!att,from,to,cont:containers().filter(c=>(c.crew||[]).some(x=>pid(x)===pid(p.id))&&c.date>=from&&c.date<=to)}}
+  const rC=rows.filter(r=>r.rate!=null&&r.present!==false&&!r.stop);const rateAvg=rC.length?rC.reduce((a,r)=>a+r.rate,0)/rC.length:null;
+  return {rows,months,rateAvg,rateDays:rC.length,isQC:!!(qcJob||p.d==='qc'),avg:avgOf(rows),basis:cutJob?'cut':rows.some(r=>r.src==='mechsheet')?'mechsheet':rows.some(r=>r.src==='report')?'report':lines0?'lines':(rows.some(r=>r.src==='line')?'line':'factory'),job:A.job||'',lines:lines0||[],hasAtt:!!att,from,to,cont:containers().filter(c=>(c.crew||[]).some(x=>pid(x)===pid(p.id))&&c.date>=from&&c.date<=to)}}
 /* 2026-12-02 機修負責組別（月檔）：備件日報 Excel 的「MECH LINES」工作表，一個月填一次、有變才加一列（生效月份）。
    lines[] 例 ['L1','L5']。某一天用「生效月份 ≤ 當月」最新的一列。 */
 const mechLines=()=>ROWS.filter(r=>r.kind==='mechLines'&&!r.deleted);
@@ -176,5 +179,5 @@ let SKP=null;function skills(){return SKP||(SKP=(async()=>{const G=gas();if(!G)r
 /* 2026-12-02 Paul：部門主管（例：車間主任管裁剪／車縫／機修／品管；倉庫主管管倉庫＋包裝成品倉；廠協理＝全廠）——人名不寫進程式，存在雲端 head 列，可隨時換人 */
 function heads(){return ROWS.filter(r=>r.kind==='head'&&!r.deleted).sort((a,b)=>String(a.order||9).localeCompare(String(b.order||9))||String(a.from||'').localeCompare(String(b.from||'')))}
 function headsFor(dept){return heads().filter(h=>(h.depts||[]).indexOf('*')>=0||(h.depts||[]).indexOf(dept)>=0)}
-g.VRTPeople={version:'2.0.2',heads,headsFor,mechLines,linesFor,parseMechSheet,parseTechDaily,containers,effPerson,effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
+g.VRTPeople={version:'2.0.3',heads,headsFor,mechLines,linesFor,parseMechSheet,parseTechDaily,containers,effPerson,effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
 })(window);
