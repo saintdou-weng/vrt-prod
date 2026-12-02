@@ -250,8 +250,10 @@ async function loadTool(tool,keep){
   const mk=tool+'|'+(keep?keep.toString():'');if(memo[mk])return memo[mk];
   return memo[mk]=(async()=>{const G=GAS();if(!G)throw new Error('這台還沒設定雲端連線（入口頁 GAS URL）');
     let c=await idb.get('t#'+tool);c=c&&c.b?c:{h:{},b:{}};
-    const m=await fetch(G+'?action=smartManifest&tool='+tool+'&t='+Date.now(),{redirect:'follow',cache:'no-store'}).then(r=>r.json());
-    const d=m.data||m;const H=d.hashes||{};let want=Object.keys(H).filter(k=>!keep||keep(k));let ch=false;
+    /* v4.61 雲端目錄一次 5–10 秒 → 15 分鐘內用這台存的；過期才重抓，>12 秒沒回就先用上次的 */
+    let mc=await idb.get('mf#'+tool).catch(()=>null);let d;
+    if(mc&&mc.d&&Date.now()-mc.at<15*60e3)d=mc.d;else{const f=fetch(G+'?action=smartManifest&tool='+tool+'&t='+Date.now(),{redirect:'follow',cache:'no-store'}).then(r=>r.json()).then(m=>{const x=m.data||m;if(x&&x.hashes)idb.set('mf#'+tool,{at:Date.now(),d:{hashes:x.hashes,updatedAt:x.updatedAt,summary:x.summary}}).catch(()=>{});return x});
+     d=mc&&mc.d?await Promise.race([f,new Promise(r=>setTimeout(()=>r(mc.d),12000))]).catch(()=>mc.d):await f}const H=d.hashes||{};let want=Object.keys(H).filter(k=>!keep||keep(k));let ch=false;
     for(let i=0;i<want.length;i+=4)await Promise.all(want.slice(i,i+4).map(async k=>{if(c.h[k]===H[k]&&c.b[k])return;
       const b=await fetch(G+'?action=smartBucket&tool='+tool+'&bucket='+encodeURIComponent(k)+'&hash='+encodeURIComponent(H[k]),{redirect:'follow'}).then(r=>r.json());
       c.b[k]=((b.data&&b.data.records)||[]).map(r=>r._vrtValue||r);c.h[k]=H[k];ch=true}));
@@ -594,7 +596,7 @@ function sewerGroupsOld(){return once('sewer',async()=>{const db=await hrIdb();c
   return out.sort((a,b)=>String(a.line).localeCompare(String(b.line),'en',{numeric:true})||a.title.localeCompare(b.title))})}
 /* v4.56（Paul 11/29）每一位員工都是一張卡（不只車工）：出勤、效率（🧪 模擬）、多能工、停工／支援，
    而且每一段都能再點下去 → 線別 → 款式 → 這條線的人 → 回到員工（循環）；同組同事、組長也能點。資料只讀 PSJHR 與平台雲端，不虛構。 */
-function empGroups(){return once('emp',async()=>{await loadJs('vrt-people-v1.js?v=2.1.0');const VP=window.VRTPeople;if(!VP)throw new Error('人員模組載入失敗');
+function empGroups(){return once('emp',async()=>{await loadJs('vrt-people-v1.js?v=2.1.1');const VP=window.VRTPeople;if(!VP)throw new Error('人員模組載入失敗');
   const h=await VP.loadHR();if(h.none||!h.people.length){const e=new Error('這台還沒有 PSJHR 員工資料。請先在這台打開一次 PSJHR（會自動下載），再回來這裡。');e.hr=true;throw e}
   await VP.loadCloud().catch(()=>{});const map=VP.groupMap(),today=ymdToday();
   const {rows:sw}=await loadTool('sewing',keepMonths(2)).catch(()=>({rows:[]}));const days=lastDays(sw,30,r=>r.date),D=new Set(days);

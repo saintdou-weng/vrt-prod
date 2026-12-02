@@ -46,9 +46,13 @@ async function loadHR(){if(HR)return HR;const db=await hrGet('db_v1');if(!db||!A
   const files=(db.hrfiles||[]).filter(f=>f.rep==='att').map(f=>{let r=f.range;try{if(typeof r==='string')r=JSON.parse(r)}catch(_){r=null}return Object.assign({},f,{r})}).filter(f=>f.r&&f.r[0]);
   const people=roster(db);const NT=db.notes||{};people.forEach(p=>{const n=NT[p.id]||NT[pid(p.id)];if(n&&n.notes)p.note=String(n.notes)});
   /* PSJHR 員工頁的「組別／職稱」來自 HRA-PAY（hp_v1.org，例如 Line 2、車工）；BEST 組別（L2）只當參考 → 有 HRA-PAY 就用它 */
-  try{const hp=await hrGet('hp_v1');const O=(hp&&hp.org&&hp.org.rows)||{},OH=(hp&&hp.orgHist&&hp.orgHist.rows)||{};people.forEach(p=>{const r=O[p.id]||O[pid(p.id)];const h=OH[p.id]||OH[pid(p.id)];
+  try{const {O,OH}=await orgMaps();people.forEach(p=>{const r=O[p.id]||O[pid(p.id)];const h=OH[p.id]||OH[pid(p.id)];
     const sec=r?T(r.s):h?T(h[2]):'',dep=r?T(r.d):h?T(h[1]):'',pos=r?T(r.p):h?T(h[3]):'';p.bestGrp=p.grp;p.bestPos=p.pos;if(sec&&!/^[—\-]$/.test(sec))p.grp=sec;if(dep)p.dept=dep;if(pos)p.pos=pos;if(r||h)p.orgSrc=r?'HRA-PAY':'HRA-PAY（歷史）'})}catch(_){}
   HR={people,files,through:files.map(f=>T(f.r[1]||f.r[0])).sort().pop()||''};return HR}
+/* v2.1：HRA-PAY 組別／職稱（hp_v1 有 20 多 MB，讀一次 2 秒以上）→ 只留組別、部門、職稱存這台，12 小時內直接用 */
+async function orgMaps(){try{const c=await iget('org|slim');if(c&&c.O&&Date.now()-c.at<12*3600e3)return c}catch(_){}
+  const hp=await hrGet('hp_v1');const o=(hp&&hp.org&&hp.org.rows)||{},oh=(hp&&hp.orgHist&&hp.orgHist.rows)||{},O={},OH={};for(const k in o){const r=o[k]||{};O[k]={s:r.s,d:r.d,p:r.p}}for(const k in oh){const h=oh[k]||[];OH[k]=[0,h[1],h[2],h[3]]}
+  const c={at:Date.now(),O,OH};if(hp)iset('org|slim',c).catch(()=>{});return c}
 const BAT=new Map();
 async function attendance(date){const h=await loadHR();const fs=h.files.filter(f=>f.r[0]<=date&&(f.r[1]||f.r[0])>=date).sort((a,b)=>T(a.at).localeCompare(T(b.at)));const out=new Map();let missing=0;
   for(const f of fs){if(!BAT.has(f.key))BAT.set(f.key,hrGet('bat|'+f.key));const b=await BAT.get(f.key);if(!b){missing++;continue}
@@ -107,7 +111,10 @@ async function rawpunch(date){const D=await rpAll();const out={map:new Map(),ok:
   (D.att||[]).forEach(a=>{if(String(a.d).padStart(2,'0')!==dd)return;out.map.set(pid(a.id),{tin:T(a.i),tout:T(a.o),present:!!T(a.i)||!!T(a.o),abs:+a.hh||0,late:+a.lt||0})});return out}
 const lineOf=p=>{const s=N([p.grp,p.dept,p.bestGrp].join(' '));const m=s.match(/LINE\s*0*(\d{1,2})\b/)||s.match(/(?:^|\s)L\s*0*(\d{1,2})\b/)||s.match(/第\s*0*(\d{1,2})\s*線/)||s.match(/(?:SEW|縫|車)[^0-9]{0,8}0*(\d{1,2})\b/);return m?'L'+(+m[1]):''};
 const PT={};
-const MF={};function manifest(tool){const G=gas();if(!G)return Promise.resolve({});return MF[tool]||(MF[tool]=fetch(G+'?action=smartManifest&tool='+tool+'&t='+Date.now(),{redirect:'follow',cache:'no-store'}).then(r=>r.json()).then(m=>(m.data||m).hashes||{}).catch(()=>{delete MF[tool];return {}}))}
+/* v2.1：雲端目錄（manifest）一次要 5–10 秒 → 存這台 15 分鐘內直接用；過期才重抓，雲端慢（>12 秒）或失敗就先用上次的 */
+const MF={};function manifest(tool){const G=gas();if(!G)return Promise.resolve({});return MF[tool]||(MF[tool]=(async()=>{let c=null;try{c=await iget('mf|'+tool)}catch(_){}if(c&&c.h&&Date.now()-c.at<15*60e3)return c.h;
+  const f=fetch(G+'?action=smartManifest&tool='+tool+'&t='+Date.now(),{redirect:'follow',cache:'no-store'}).then(r=>r.json()).then(m=>{const h=(m.data||m).hashes||{};if(Object.keys(h).length)iset('mf|'+tool,{at:Date.now(),h}).catch(()=>{});return h});
+  if(c&&c.h)return Promise.race([f,new Promise(r=>setTimeout(()=>r(c.h),12000))]).catch(()=>c.h);return f.catch(()=>{delete MF[tool];return {}})})())}
 /* v2.1 2026-12-02 Paul：員工卡看效率很慢／開不了 → 日報桶存 IndexedDB（同 hash 不重抓，只留算效率要的欄位）；雲端讀不到時用這台上次存的。 */
 const PB_KEEP=/^(date|line|lineNo|workers|efficiency|pieces|inspected|rejected|reportKind|_vrtEntity|emp|empno|emp_no|empid|staff|staffid|staffno|inspector|inspectorid|qcby|qc|mechanic|mechanicid|by|worker|operator|person|people|members|crew|responsible|incharge)$/i;
 const slimRec=r=>{const o={};for(const k in r)if(PB_KEEP.test(k))o[k]=r[k];return o};
@@ -193,5 +200,5 @@ let SKP=null;function skills(){return SKP||(SKP=(async()=>{const G=gas();if(!G)r
 /* 2026-12-02 Paul：部門主管（例：車間主任管裁剪／車縫／機修／品管；倉庫主管管倉庫＋包裝成品倉；廠協理＝全廠）——人名不寫進程式，存在雲端 head 列，可隨時換人 */
 function heads(){return ROWS.filter(r=>r.kind==='head'&&!r.deleted).sort((a,b)=>String(a.order||9).localeCompare(String(b.order||9))||String(a.from||'').localeCompare(String(b.from||'')))}
 function headsFor(dept){return heads().filter(h=>(h.depts||[]).indexOf('*')>=0||(h.depts||[]).indexOf(dept)>=0)}
-g.VRTPeople={version:'2.1.0',heads,headsFor,mechLines,linesFor,parseMechSheet,parseTechDaily,containers,effPerson,effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
+g.VRTPeople={version:'2.1.1',heads,headsFor,mechLines,linesFor,parseMechSheet,parseTechDaily,containers,effPerson,effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
 })(window);

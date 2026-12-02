@@ -14,7 +14,7 @@
   const pr = v => v == null || !isFinite(v) ? '—' : (v * 100).toFixed(2) + '%';
   const LN = l => { const v = String(l || '').replace(/^Line\s*/i, '').replace(/^L/i, '').replace(/^0+/, ''); return /^\d{1,2}$/.test(v) ? 'L' + v : ''; };
   const byNum = (a, b) => (+a.slice(1)) - (+b.slice(1));
-  function loadP() { return g.VRTPeople ? Promise.resolve(g.VRTPeople) : new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vrt-people-v1.js?v=2.1.0'; s.onload = () => res(g.VRTPeople); s.onerror = () => rej(new Error('vrt-people-v1.js')); document.head.appendChild(s); }); }
+  function loadP() { return g.VRTPeople ? Promise.resolve(g.VRTPeople) : new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vrt-people-v1.js?v=2.1.1'; s.onload = () => res(g.VRTPeople); s.onerror = () => rej(new Error('vrt-people-v1.js')); document.head.appendChild(s); }); }
   /* 每個工号：最新日期出現的組、全部出現過的組（天數） */
   function assign(records) {
     const M = new Map();
