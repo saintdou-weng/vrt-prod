@@ -1174,7 +1174,11 @@ async function restoreVersion(id){const v=VERSIONS.find(x=>x.id===id);if(!v)retu
 let _pendingImport=null;
 /* 2026-12-02：匯入備件日報時，順便讀「MECH LINES」機修負責組別，存到生產人員雲端（有變動才會多一列，舊的保留當歷史） */
 async function mechImportFromFile(file){try{if(!window.XLSX||!/\.xls[xm]?$/i.test(file.name||''))return;const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});const P=await mechLoadP();if(!P.parseMechSheet)return;await P.loadCloud();
-  const recs=P.parseMechSheet(XLSX,wb);if(!recs.length)return;let rows=P.rows().slice(),n=0;recs.forEach(r=>{const old=rows.find(x=>x.id===r.id);if(old&&JSON.stringify(old.lines)===JSON.stringify(r.lines))return;rows=P.upsert(r,rows);n++});
+  const recs=P.parseMechSheet(XLSX,wb);
+  /* 2026-12-02 Paul：日報有寫機修工號＋換在哪一組 → 那幾組就當作他今年的負責組別（算平均效率、該組換零件也算他）；有 MECH LINES 手填的以手填為準 */
+  try{if(P.parseTechDaily){const td=P.parseTechDaily(XLSX,wb),by={};td.forEach(x=>{(by[x.emp]=by[x.emp]||new Set()).add(x.line)});const yr=(td[0]&&td[0].date||new Date().toISOString()).slice(0,4);
+    Object.keys(by).forEach(emp=>{if(recs.some(r=>P.pid(r.emp)===P.pid(emp))||P.rows().some(r=>r.kind==='mechLines'&&!r.auto&&P.pid(r.emp)===P.pid(emp)))return;const prev=P.rows().find(r=>r.id==='ML_'+P.pid(emp)+'_auto'+yr);const L=[...new Set([...(prev&&prev.lines||[]),...by[emp]])].sort((a,b)=>(+a.slice(1))-(+b.slice(1)));recs.push({id:'ML_'+P.pid(emp)+'_auto'+yr,kind:'mechLines',emp,from:yr+'-01',lines:L,auto:true,src:'daily',date:yr+'-01-01'})})}}catch(e){console.warn('tech daily',e)}
+  if(!recs.length)return;let rows=P.rows().slice(),n=0;recs.forEach(r=>{const old=rows.find(x=>x.id===r.id);if(old&&JSON.stringify(old.lines)===JSON.stringify(r.lines))return;rows=P.upsert(r,rows);n++});
   if(n){await P.save(rows);try{toast&&toast('👷 '+spL('機修負責組別已更新 ','Mechanic lines updated: ','')+n)}catch(_){}}}catch(e){console.warn('mech lines import',e)}}
 function importExcel(file){try{mechImportFromFile(file)}catch(_){}
   if(!file)return;const rd=new FileReader();
