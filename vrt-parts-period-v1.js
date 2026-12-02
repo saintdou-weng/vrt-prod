@@ -35,8 +35,8 @@
   const UNRE=new RegExp('(\\d[\\d,.]*\\s*)('+Object.keys(UNIT).filter(k=>/^[A-Z ]+$/.test(k)&&k.length>1).sort((a,b)=>b.length-a.length).join('|')+')\\b','g');
   function zhAll(root){if(!root||!zh())return;const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;const out=[];while(n=w.nextNode()){const p=n.parentElement;if(!p||/^(SCRIPT|STYLE|TEXTAREA|INPUT|OPTION)$/.test(p.tagName)||p.closest('[contenteditable],.pp-raw'))continue;if(/[A-Za-z]{2,}|[个机车针电线条维热齿轮轴丝钉弹壳马达钢铁铜铝灯开关护盖垫圆层双单组节调质载缝纫绷锁边钮头导连杆动给进号码长过换气阀炉风罗块万表准绕卷链钩环销键盘变继测试断检验标签钻锤笔纸胶粘贴绳网滤镜显屏数据软备储仓库货运费价钱卖买厂产业务设计图书样后发广东华国际实现态术艺]/.test(n.nodeValue))out.push(n)}
     out.forEach(n=>{let v=n.nodeValue,o=v;v=t2t(v).replace(UNRE,(m,nu,u)=>nu+(UNIT[u]||u));const tr=v.trim();if(/[A-Za-z]{3,}/.test(tr)&&tr.length<=80&&!/[@$]|https?:/.test(tr)){const z=nameZh(tr);if(z!==tr)v=v.replace(tr,z)}if(v!==o)n.nodeValue=v})}
-  g.VRTPartsZh.all=zhAll;
-  (function wt(k){if(typeof g.renderTab==='function'&&!g.renderTab.__pp){const o=g.renderTab;const nw=function(){const r=o.apply(this,arguments);const run=()=>{try{zhAll(document.getElementById('app'))}catch(_){}};run();setTimeout(run,400);setTimeout(run,1500);return r};nw.__pp=1;g.renderTab=nw;return}if(k<60)setTimeout(()=>wt(k+1),500)})(0);
+  g.VRTPartsZh.all=zhAll;let RT=[];
+  (function wt(k){if(typeof g.renderTab==='function'&&!g.renderTab.__pp){const o=g.renderTab;const nw=function(){const r=o.apply(this,arguments);const now=Date.now();RT=RT.filter(t=>now-t<5000);RT.push(now);if(RT.length>4)return r; /* 防止別的模組看到文字變動又重畫→無限循環 */const run=()=>{try{zhAll(document.getElementById('app'))}catch(_){}};setTimeout(run,60);return r};nw.__pp=1;g.renderTab=nw;return}if(k<60)setTimeout(()=>wt(k+1),500)})(0);
   (function wm(k){if(typeof g.renderMonthly==='function'&&!g.renderMonthly.__pp){const o=g.renderMonthly;const nw=function(){const r=o.apply(this,arguments);try{zhTree(document.querySelector('#app'))}catch(_){}return r};nw.__pp=1;g.renderMonthly=nw;return}if(k<60)setTimeout(()=>wm(k+1),500)})(0);
   let SHOW_ALL=false;
   function wrap(){
