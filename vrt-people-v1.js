@@ -147,10 +147,10 @@ async function effPerson(p,from,to){
   const lines0=A.lines&&A.lines.length&&!(p.d==='sew'&&p.line&&!qcJob&&A.job!=='mechanic')?A.lines:null;
   const stop=new Set(mv.filter(m=>m.type==='stop').map(m=>m.date));
   const days=[...new Set([...H.fac.keys(),...H.cut.keys()])].sort();
-  const rows=days.map(d=>{let eff=null,src='',ln='',rate=null;const dl=H.who&&H.who.get(pid(p.id)+'|'+d);const ml=linesFor(p.id,d);const lines=ml&&ml.length?ml:dl&&dl.size?[...dl]:lines0;
+  const rows=days.map(d=>{let eff=null,src='',ln='',rate=null;const dl=H.who&&H.who.get(pid(p.id)+'|'+d);const ml=linesFor(p.id,d);const isQ=qcJob||p.d==='qc';/* 品管每天可能換組：當天報告有寫他就用當天那幾組，沒有才用今年的負責組 */const lines=isQ&&dl&&dl.size?[...dl]:ml&&ml.length?ml:dl&&dl.size?[...dl]:lines0;
     if(cutJob){const c=H.cut.get(d);eff=c?c.eff:null;src='cut'}
-    else if(lines){let a=0,b=0;lines.forEach(l=>{const x=H.sew.get(l)&&H.sew.get(l).get(d);if(x&&x.eff!=null){const w=x.workers||1;a+=x.eff*w;b+=w}});eff=b?a/b:null;ln=lines.join(',');src=ml&&ml.length?'mechsheet':dl&&dl.size?'report':'lines';
-      if(qcJob){let i=0,r=0;lines.forEach(l=>{const x=H.qc.get(l)&&H.qc.get(l).get(d);if(x){i+=x.ins;r+=x.rej}});rate=i?r/i:null}}
+    else if(lines){let a=0,b=0;lines.forEach(l=>{const x=H.sew.get(l)&&H.sew.get(l).get(d);if(x&&x.eff!=null){const w=x.workers||1;a+=x.eff*w;b+=w}});eff=b?a/b:null;ln=lines.join(',');src=isQ&&dl&&dl.size?'report':ml&&ml.length?'mechsheet':dl&&dl.size?'report':'lines';
+      if(isQ){let i=0,r=0;lines.forEach(l=>{const x=H.qc.get(l)&&H.qc.get(l).get(d);if(x){i+=x.ins;r+=x.rej}});rate=i?r/i:null}}
     else{const [l,tag]=lineOn(d);ln=l?(l+(tag?' 🔀':'')):'';const x=l&&H.sew.get(l)&&H.sew.get(l).get(d);if(x){eff=x.eff;src='line'}else if(!l){const f=H.fac.get(d);eff=f?f.eff:null;src='factory'}}
     /* 2026-12-02 Paul：品管的效率先用「檢出瑕疵率」——有負責組用那幾組，還沒選組就用全廠品管 */
     if((qcJob||p.d==='qc')&&rate==null){const Ls=lines&&lines.length?lines:[...H.qc.keys()];let i=0,r2=0;Ls.forEach(l=>{const x=H.qc.get(l)&&H.qc.get(l).get(d);if(x){i+=x.ins;r2+=x.rej}});rate=i?r2/i:null;if(!lines||!lines.length)ln=ln||'QC ALL'}
@@ -185,5 +185,5 @@ let SKP=null;function skills(){return SKP||(SKP=(async()=>{const G=gas();if(!G)r
 /* 2026-12-02 Paul：部門主管（例：車間主任管裁剪／車縫／機修／品管；倉庫主管管倉庫＋包裝成品倉；廠協理＝全廠）——人名不寫進程式，存在雲端 head 列，可隨時換人 */
 function heads(){return ROWS.filter(r=>r.kind==='head'&&!r.deleted).sort((a,b)=>String(a.order||9).localeCompare(String(b.order||9))||String(a.from||'').localeCompare(String(b.from||'')))}
 function headsFor(dept){return heads().filter(h=>(h.depts||[]).indexOf('*')>=0||(h.depts||[]).indexOf(dept)>=0)}
-g.VRTPeople={version:'2.0.5',heads,headsFor,mechLines,linesFor,parseMechSheet,parseTechDaily,containers,effPerson,effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
+g.VRTPeople={version:'2.0.6',heads,headsFor,mechLines,linesFor,parseMechSheet,parseTechDaily,containers,effPerson,effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
 })(window);
