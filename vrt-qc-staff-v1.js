@@ -26,7 +26,10 @@
     });
     return M;
   }
-  async function fromRecords(records) {
+  async function fromRecords(records, tries) {
+    try { return await fromRecords0(records); } catch (e) { if ((tries || 0) < 2) { await new Promise(r => setTimeout(r, 15000)); return fromRecords(records, (tries || 0) + 1); } throw e; }
+  }
+  async function fromRecords0(records) {
     const A = assign(records); if (!A.size) return 0;
     const P = await loadP(); await P.loadCloud(); let rows = P.rows().slice(), n = 0;
     A.forEach(o => {
@@ -49,7 +52,7 @@
   async function render(box, records) {
     if (!box) return; css(); box.innerHTML = '<p class="muted">⏳ 讀取品管人員、負責組別、效率…</p>';
     let P; try { P = await loadP(); await P.loadCloud(); } catch (e) { box.innerHTML = '<p>⚠ ' + E(e.message || e) + '</p>'; return; }
-    try { await fromRecords(records); } catch (e) { console.warn('qc lines', e); }
+    fromRecords(records).catch(e => console.warn('qc lines', e)); /* 雲端慢時不擋畫面 */
     const HR = await P.loadHR(), map = P.groupMap(), today = new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10), yr = today.slice(0, 4), fromY = yr + '-01-01';
     const A = assign(records), set = new Map();
     (HR.people || []).forEach(p => { const d = P.deptOf(p, map); if (d === 'qc' && (!P.activeOn || P.activeOn(p, today))) set.set(P.pid(p.id), p); });
