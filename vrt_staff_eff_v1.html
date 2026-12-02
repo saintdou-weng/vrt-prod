@@ -4,7 +4,7 @@
 <script src="vrt-platform-v40.js?v=4.60.6"></script>
 <script src="vrt-theme-v1.js?v=4.60.6"></script>
 <script src="vrt-smart-sync-v3.js?v=4.19.0"></script>
-<script src="vrt-people-v1.js?v=2.0.6"></script>
+<script src="vrt-people-v1.js?v=2.1.0"></script>
 <script src="vendor/xlsx.full.min.js"></script>
 <style>
 :root{--bg:#f4f6fb;--card:#fff;--ink:#0f172a;--mut:#5b6678;--line:#e2e8f0;--acc:#4f46e5;--acc2:#eef2ff;--ok:#047857;--warn:#b45309;--bad:#b91c1c;--chip:#f1f5f9}
@@ -73,7 +73,7 @@ function buildGroups(){const d=today(),by=new Map();HR.people.filter(p=>!P.activ
   GROUPS=[...by].map(([g,ps])=>({g,ps,cat:catOf(g),line:(g.match(/^l(?:ine)?\s*(\d+)$/i)||[])[1]?'L'+(+g.match(/(\d+)/)[1]):null})).sort((a,b)=>CATS.findIndex(c=>c[0]===a.cat)-CATS.findIndex(c=>c[0]===b.cat)||String(a.g).localeCompare(String(b.g),undefined,{numeric:true}))}
 function lineAvg(l,a,b){const m=H&&H.sew.get(l);if(!m)return null;let s=0,n=0;m.forEach((x,d)=>{if(d>=a&&d<=b&&x.eff!=null){s+=normEff(x.eff);n++}});return n?s/n:null}
 async function personEff(p,a,b){const k=p.id+'|'+a+'|'+b;if(CACHE[k])return CACHE[k];const pp=Object.assign({},p,{d:P.deptOf(p,MAP),role:P.roleOf(p),line:P.lineOf(p)});const R=await P.effPerson(pp,a,b);return CACHE[k]=R}
-const TBD=new Set(['iron','fgd','smp']);/* 效率算法待定：只列人員 */
+const TBD=new Set(['fgd','smp']);/* 整燙、包裝跟車縫走（全廠或負責組） *//* 效率算法待定：只列人員 */
 async function groupEff(G,a,b){if(TBD.has(G.cat))return null;if(G.line){const v=lineAvg(G.line,a,b);if(v!=null)return v}const k='G|'+G.g+'|'+a+'|'+b;if(CACHE[k]!=null)return CACHE[k];let s=0,n=0;for(const p of G.ps.slice(0,60)){const R=await personEff(p,a,b);if(mOf(R)!=null){s+=mOf(R);n++}}return CACHE[k]=n?s/n:null}
 async function render(){const [a,b]=range();$('ttl').textContent=T('各部門人員效率','Staff efficiency by department','ប្រសិទ្ធភាពតាមផ្នែក');
   document.querySelectorAll('[data-t]').forEach(el=>{const m={imp:['匯入負責組別','Import lines served','នាំចូល'],prt:['列印','Print','បោះពុម្ព'],ppl:['生產人員頁','People page','បុគ្គលិក']}[el.dataset.t];if(m)el.textContent=T(...m)});

@@ -69,7 +69,7 @@ function deptOf(p,map){const gk=N(p.grp||p.dept);if(gk&&map[gk])return map[gk];c
 const roleOf=p=>{const s=[p.pos,p.grp].join(' ');const r=ROLE.find(x=>x[4].test(s));return r?r[0]:'member'};
 /* ── 雲端：組別對照＋停工／支援紀錄 ── */
 function gas(){try{if(g.VRTPlatform&&g.VRTPlatform.getGasUrl){const u=g.VRTPlatform.getGasUrl();if(u)return u}}catch(_){}try{return (g.VRT_DEPLOY_CONFIG&&g.VRT_DEPLOY_CONFIG.gasUrl)||localStorage.getItem('vrt_portal_gas_url')||''}catch(_){return ''}}
-function idb(){return new Promise((res,rej)=>{const q=indexedDB.open(IDB,1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})}
+let IDBP=null;function idb(){if(IDBP)return IDBP;IDBP=new Promise((res,rej)=>{const q=indexedDB.open(IDB,1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>{const d=q.result;d.onversionchange=()=>{try{d.close()}catch(_){}IDBP=null};res(d)};q.onerror=()=>{IDBP=null;rej(q.error)}});return IDBP}
 async function iget(k){const d=await idb();return new Promise(r=>{const t=d.transaction('kv').objectStore('kv').get(k);t.onsuccess=()=>r(t.result);t.onerror=()=>r(null)})}
 async function iset(k,v){const d=await idb();return new Promise(r=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>r(true);t.onerror=()=>r(false)})}
 let ROWS=[];const LIS=[];
@@ -108,8 +108,16 @@ async function rawpunch(date){const D=await rpAll();const out={map:new Map(),ok:
 const lineOf=p=>{const s=N([p.grp,p.dept,p.bestGrp].join(' '));const m=s.match(/LINE\s*0*(\d{1,2})\b/)||s.match(/(?:^|\s)L\s*0*(\d{1,2})\b/)||s.match(/第\s*0*(\d{1,2})\s*線/)||s.match(/(?:SEW|縫|車)[^0-9]{0,8}0*(\d{1,2})\b/);return m?'L'+(+m[1]):''};
 const PT={};
 const MF={};function manifest(tool){const G=gas();if(!G)return Promise.resolve({});return MF[tool]||(MF[tool]=fetch(G+'?action=smartManifest&tool='+tool+'&t='+Date.now(),{redirect:'follow',cache:'no-store'}).then(r=>r.json()).then(m=>(m.data||m).hashes||{}).catch(()=>{delete MF[tool];return {}}))}
-async function prodTool(tool,month){const k=tool+month;if(PT[k])return PT[k];return PT[k]=(async()=>{const G=gas();if(!G)return [];try{const H=await manifest(tool);
-  const ks=Object.keys(H).filter(x=>x.indexOf(month)>=0);const bs=await Promise.all(ks.map(x=>fetch(G+'?action=smartBucket&tool='+tool+'&bucket='+encodeURIComponent(x)+'&hash='+encodeURIComponent(H[x]),{redirect:'follow'}).then(r=>r.json()).then(j=>((j.data&&j.data.records)||[]).map(r=>r._vrtValue||r)).catch(()=>[])));return bs.flat()}catch(_){return []}})()}
+/* v2.1 2026-12-02 Paul：員工卡看效率很慢／開不了 → 日報桶存 IndexedDB（同 hash 不重抓，只留算效率要的欄位）；雲端讀不到時用這台上次存的。 */
+const PB_KEEP=/^(date|line|lineNo|workers|efficiency|pieces|inspected|rejected|reportKind|_vrtEntity|emp|empno|emp_no|empid|staff|staffid|staffno|inspector|inspectorid|qcby|qc|mechanic|mechanicid|by|worker|operator|person|people|members|crew|responsible|incharge)$/i;
+const slimRec=r=>{const o={};for(const k in r)if(PB_KEEP.test(k))o[k]=r[k];return o};
+const PBI={};async function pbIndex(tool){if(PBI[tool])return PBI[tool];try{PBI[tool]=(await iget('pbi|'+tool))||{}}catch(_){PBI[tool]={}}return PBI[tool]}
+let PBW=null;function pbIndexSave(tool){clearTimeout(PBW);PBW=setTimeout(()=>{Object.keys(PBI).forEach(t=>iset('pbi|'+t,PBI[t]).catch(()=>{}))},800)}
+async function prodTool(tool,month){const k=tool+month;if(PT[k])return PT[k];return PT[k]=(async()=>{const G=gas();try{const [H,IX]=await Promise.all([G?manifest(tool):Promise.resolve({}),pbIndex(tool)]);
+  const live=Object.keys(H).length>0;const ks=(live?Object.keys(H):Object.keys(IX)).filter(x=>x.indexOf(month)>=0);
+  const bs=await Promise.all(ks.map(async x=>{const h=live?H[x]:IX[x];if(IX[x]===h){try{const c=await iget('pb|'+tool+'|'+x);if(c&&c.h===h&&Array.isArray(c.rows))return c.rows}catch(_){}}
+    if(!G||!live)return [];try{const j=await fetch(G+'?action=smartBucket&tool='+tool+'&bucket='+encodeURIComponent(x)+'&hash='+encodeURIComponent(h),{redirect:'follow'}).then(r=>r.json());const rows=((j.data&&j.data.records)||[]).map(r=>slimRec(r._vrtValue||r));
+      iset('pb|'+tool+'|'+x,{h,rows}).then(()=>{IX[x]=h;pbIndexSave(tool)}).catch(()=>{});return rows}catch(_){return []}}));return bs.flat()}catch(_){return []}})()}
 const effW=rows=>{let a=0,b=0;rows.forEach(r=>{const w=+r.workers||0,e=+r.efficiency;if(e>0&&w>0){a+=e*w;b+=w}});return b?a/b:null};
 async function production(date){const mo=date.slice(0,7);const [sw,ct]=await Promise.all([prodTool('sewing',mo),prodTool('cutting',mo)]);const ln=r=>'L'+String(r.lineNo||r.line||'').replace(/^Line\s*/i,'').replace(/^L/i,'').replace(/^0+/,'');
   const sd=sw.filter(r=>String(r.date).slice(0,10)===date),L=new Map();sd.forEach(r=>{const k=ln(r);if(!L.has(k))L.set(k,[]);L.get(k).push(r)});
@@ -185,5 +193,5 @@ let SKP=null;function skills(){return SKP||(SKP=(async()=>{const G=gas();if(!G)r
 /* 2026-12-02 Paul：部門主管（例：車間主任管裁剪／車縫／機修／品管；倉庫主管管倉庫＋包裝成品倉；廠協理＝全廠）——人名不寫進程式，存在雲端 head 列，可隨時換人 */
 function heads(){return ROWS.filter(r=>r.kind==='head'&&!r.deleted).sort((a,b)=>String(a.order||9).localeCompare(String(b.order||9))||String(a.from||'').localeCompare(String(b.from||'')))}
 function headsFor(dept){return heads().filter(h=>(h.depts||[]).indexOf('*')>=0||(h.depts||[]).indexOf(dept)>=0)}
-g.VRTPeople={version:'2.0.6',heads,headsFor,mechLines,linesFor,parseMechSheet,parseTechDaily,containers,effPerson,effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
+g.VRTPeople={version:'2.1.0',heads,headsFor,mechLines,linesFor,parseMechSheet,parseTechDaily,containers,effPerson,effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
 })(window);

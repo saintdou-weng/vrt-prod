@@ -17,12 +17,12 @@
   const txt = p => [p.grp, p.pos, p.dept, p.job].join(' ');
   const DEFS = {
     cut: { ic: '✂️', zh: '裁剪人員', match: (p, d) => d === 'cut', algo: 'cut', note: '效率＝裁剪日報當天的效率（整個裁剪部門同一個值，推算，不是個人計件）；沒來的日子不算。依《生產獎金辦法》2020.06：55% 起有獎金 $15，65% 起 $30，之後每多 5% 加 $5。' },
-    iron: { ic: '♨️', zh: '整燙人員', match: (p, d) => IRON.test(txt(p)), algo: '', note: '先列人員和出勤；整燙效率怎麼算（燙幾件／標準工時）以後再定。' },
-    pack: { ic: '🎁', zh: '包裝人員', match: (p, d) => PACK.test(txt(p)) && !IRON.test(txt(p)), algo: '', note: '先列人員和出勤；包裝效率（裝箱件數／人）以後再定。' },
+    iron: { ic: '♨️', zh: '整燙人員', match: (p, d) => IRON.test(txt(p)), algo: 'sew', note: '效率跟車縫走：有負責組（機修／品管一樣的 MECH LINES 或報告）就用那幾組的車縫效率，沒有就用全廠車縫平均；沒來的日子不算。推算，不是個人計件。' },
+    pack: { ic: '🎁', zh: '包裝人員', match: (p, d) => PACK.test(txt(p)) && !IRON.test(txt(p)), algo: 'sew', note: '效率跟車縫走：有負責組就用那幾組的車縫效率，沒有就用全廠車縫平均；沒來的日子不算。推算，不是個人計件。' },
     fg: { ic: '📦', zh: '成品人員', match: (p, d) => d === 'fg' && !PACK.test(txt(p)) && !IRON.test(txt(p)), algo: '', note: '先列人員和出勤；成品倉效率（入庫／出貨件數、搬櫃數）以後再定。' },
     sample: { ic: '🧪', zh: '樣本人員', match: (p, d) => SAMPLE.test(txt(p)), algo: 'sample', note: '試算：樣品記錄裡「打樣人」是他的筆數、件數（不是 %）。打樣人要填工號或姓名才對得上。' }
   };
-  function loadP() { return g.VRTPeople ? Promise.resolve(g.VRTPeople) : new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vrt-people-v1.js?v=2.0.6'; s.onload = () => res(g.VRTPeople); s.onerror = () => rej(new Error('vrt-people-v1.js')); document.head.appendChild(s); }); }
+  function loadP() { return g.VRTPeople ? Promise.resolve(g.VRTPeople) : new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vrt-people-v1.js?v=2.1.0'; s.onload = () => res(g.VRTPeople); s.onerror = () => rej(new Error('vrt-people-v1.js')); document.head.appendChild(s); }); }
   function loadS() { return g.VRTSample ? Promise.resolve(g.VRTSample) : new Promise(res => { const s = document.createElement('script'); s.src = 'vrt-sample-v1.js?v=1.0.0'; s.onload = () => res(g.VRTSample || null); s.onerror = () => res(null); document.head.appendChild(s); }); }
   function css() {
     if (document.getElementById('dsCss')) return; const s = document.createElement('style'); s.id = 'dsCss';
@@ -55,7 +55,7 @@
     h += '<div class="ds-note">' + D.ic + ' <b>' + D.zh + ' ' + ppl.length + ' 人</b>（PSJHR 在職，依組別／職位文字自動分；分錯請在 PSJHR 改組別）。<br>📏 ' + E(D.note) + '</div>';
     if (!ppl.length) { box.innerHTML = h + '<p>目前 PSJHR 沒有符合的在職人員（組別／職位要有 ' + E({ cut: 'CUT', iron: 'IRON／PRESS', pack: 'PACK', fg: 'FINISHED GOODS／FG', sample: 'SAMPLE' }[key]) + ' 字樣）。</p>'; bind(); return; }
     const L = ppl.map(p => ({ p })); const grps = [...new Set(ppl.map(p => p.grp || '—'))];
-    const lab = D.algo === 'cut' ? ['期間效率', '今年平均', '出勤天數'] : D.algo === 'sample' ? ['期間打樣筆數', '件數', '出勤天數'] : ['效率', '今年出勤', '期間出勤'];
+    const lab = D.algo === 'cut' || D.algo === 'sew' ? ['期間效率', '今年平均', '出勤天數'] : D.algo === 'sample' ? ['期間打樣筆數', '件數', '出勤天數'] : ['效率', '今年出勤', '期間出勤'];
     const card = (x, i) => '<div class="ds-c" data-i="' + i + '"><div class="ds-h"><div class="ds-ph" data-ph="' + E(x.p.id) + '">👤</div><div style="flex:1;min-width:0"><b>' + E(x.p.name || x.p.en || x.p.id) + '</b><div style="font-size:11.5px;color:#64748b">' + E(x.p.id) + ' · ' + E(x.p.pos || x.p.grp || '') + '</div></div></div>' +
       '<div class="ds-k"><div><b data-f="a">…</b><span>' + lab[0] + '</span></div><div><b data-f="b">…</b><span>' + lab[1] + '</span></div><div><b data-f="c">…</b><span>' + lab[2] + '</span></div></div></div>';
     let idx = 0; h += grps.map(gp => '<div class="ds-grp">' + E(gp) + ' <small style="color:#64748b">' + ppl.filter(p => (p.grp || '—') === gp).length + ' 人</small></div><div class="ds-g">' + L.filter(x => (x.p.grp || '—') === gp).map(x => { x.i = idx++; return card(x, x.i); }).join('') + '</div>').join('');
@@ -68,13 +68,13 @@
       await new Promise(r => setTimeout(r, 0));
       try {
         const att = await P.attRange(x.p.id, a, b); x.att = att.filter(([d, o]) => o && (o.tin || o.tout || o.hrs > 0)).length;
-        if (D.algo === 'cut') {
-          const pp = Object.assign({}, x.p, { d: 'cut', role: P.roleOf(x.p), line: P.lineOf(x.p) });
+        if (D.algo === 'cut' || D.algo === 'sew') {
+          const pp = Object.assign({}, x.p, { d: D.algo === 'cut' ? 'cut' : P.deptOf(x.p, P.groupMap()), role: P.roleOf(x.p), line: P.lineOf(x.p) });
           x.R = await P.effPerson(pp, yA < a ? yA : a, b);
           const inP = x.R.rows.filter(r => r.d >= a && r.d <= b && r.eff != null && r.present !== false && !r.stop);
           x.eff = inP.length ? inP.reduce((s, r) => s + r.eff, 0) / inP.length : null;
           const ys = x.R.rows.filter(r => r.d >= yA && r.eff != null && r.present !== false && !r.stop); x.effY = ys.length ? ys.reduce((s, r) => s + r.eff, 0) / ys.length : null;
-          f('a').textContent = pc(x.eff); f('a').className = x.eff >= 65 ? 'hi' : x.eff >= 55 ? 'ok' : ''; f('b').textContent = pc(x.effY); f('c').textContent = x.att || '—';
+          f('a').textContent = pc(x.eff); f('a').className = D.algo === 'cut' ? (x.eff >= 65 ? 'hi' : x.eff >= 55 ? 'ok' : '') : (x.eff >= 45 ? 'ok' : ''); f('b').textContent = pc(x.effY); f('c').textContent = x.att || '—';
         } else if (D.algo === 'sample') {
           const ids = [U(x.p.id), U(+x.p.id)], nm = U(x.p.name || x.p.en || ''); x.S = (S || []).filter(r => r.date >= a && r.date <= b0 && r.maker && (ids.includes(U(String(r.maker).trim())) || (nm && U(r.maker).includes(nm))));
           f('a').textContent = S ? x.S.length : '—'; f('b').textContent = S ? x.S.reduce((s, r) => s + (+r.qty || 0), 0) : '—'; f('c').textContent = x.att || '—';
@@ -92,9 +92,10 @@
   function open(x, key, a, b, S) {
     if (!x) return; const D = DEFS[key], R = x.R || { months: [], rows: [] };
     const m = document.createElement('div'); m.className = 'ds-m'; let body = '';
-    if (D.algo === 'cut') {
-      body = '<p>期間 ' + E(a) + '～' + E(b) + ' 效率 <b>' + pc(x.eff) + '</b> · 今年平均 <b>' + pc(x.effY) + '</b>' + (x.eff != null ? ' · 依辦法估 <b>$' + bonusCut(x.eff) + '</b>' : '') + '</p>' +
-        '<table><thead><tr><th>月份</th><th>平均效率</th><th>最高</th><th>有算天數</th><th>缺勤</th><th>達標</th></tr></thead><tbody>' + (R.months || []).map(mo => '<tr><td>' + E(mo.ym) + '</td><td><b>' + pc(mo.avg) + '</b></td><td>' + pc(mo.best) + '</td><td>' + mo.counted + '</td><td>' + (mo.absent || 0) + '</td><td>' + (mo.avg >= 55 ? '✅ $' + bonusCut(mo.avg) : '—') + '</td></tr>').join('') + '</tbody></table>' +
+    if (D.algo === 'cut' || D.algo === 'sew') {
+      const cutA = D.algo === 'cut';
+      body = '<p>期間 ' + E(a) + '～' + E(b) + ' 效率 <b>' + pc(x.eff) + '</b> · 今年平均 <b>' + pc(x.effY) + '</b>' + (cutA && x.eff != null ? ' · 依辦法估 <b>$' + bonusCut(x.eff) + '</b>' : '') + '</p>' +
+        '<table><thead><tr><th>月份</th><th>平均效率</th><th>最高</th><th>有算天數</th><th>缺勤</th><th>達標</th></tr></thead><tbody>' + (R.months || []).map(mo => '<tr><td>' + E(mo.ym) + '</td><td><b>' + pc(mo.avg) + '</b></td><td>' + pc(mo.best) + '</td><td>' + mo.counted + '</td><td>' + (mo.absent || 0) + '</td><td>' + (cutA ? (mo.avg >= 55 ? '✅ $' + bonusCut(mo.avg) : '—') : (mo.avg >= 45 ? '✅' : '—')) + '</td></tr>').join('') + '</tbody></table>' +
         '<h4>每天</h4><table><thead><tr><th>日期</th><th>效率</th><th>出勤</th><th>工時</th></tr></thead><tbody>' + (R.rows || []).filter(r => r.d >= a && r.d <= b).slice().reverse().map(r => '<tr style="' + (r.present === false || r.stop ? 'opacity:.5' : '') + '"><td>' + E(r.d) + '</td><td>' + pc(r.eff) + '</td><td>' + (r.stop ? '🛑' : r.present === true ? '✅' : r.present === false ? '—' : '') + '</td><td>' + (r.hrs || '—') + '</td></tr>').join('') + '</tbody></table>';
     } else if (D.algo === 'sample') {
       body = '<p>期間 ' + E(a) + '～' + E(b) + ' 打樣 <b>' + (x.S ? x.S.length : 0) + '</b> 筆 · 出勤 ' + (x.att || 0) + ' 天</p><table><thead><tr><th>日期</th><th>種類</th><th>客戶</th><th>款號</th><th>件數</th><th>狀態</th></tr></thead><tbody>' +
@@ -103,5 +104,5 @@
     m.innerHTML = '<div><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">' + D.ic + ' ' + E(x.p.name || x.p.id) + ' · ' + E(x.p.id) + '</h3><button data-x>✕</button></div><p style="color:#64748b">' + E([x.p.grp, x.p.pos].filter(Boolean).join(' · ')) + ' · <a href="vrt_hub_v1.html#open=emp|' + encodeURIComponent(x.p.id) + '" target="_blank" rel="noopener">完整員工卡 ↗</a></p>' + body + '</div>';
     m.onclick = e => { if (e.target === m || e.target.hasAttribute('data-x')) m.remove(); }; document.body.appendChild(m);
   }
-  g.VRTDeptStaff = { version: '1.0', render, DEFS, bonusCut };
+  g.VRTDeptStaff = { version: '1.1', render, DEFS, bonusCut };
 })(window);
