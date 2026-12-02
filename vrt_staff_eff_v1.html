@@ -59,11 +59,11 @@ const addD=(d,n)=>{const t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()+
 const pc=v=>v==null||isNaN(v)?'—':(+v).toFixed(1)+'%';
 let DAY=today(),HR=null,MAP=null,H=null,GROUPS=[],CACHE={};
 function range(){if(PER==='d')return [DAY,DAY];if(PER==='w'){const t=new Date(DAY+'T00:00:00Z'),wd=(t.getUTCDay()+6)%7,a=addD(DAY,-wd);return [a,addD(a,6)]}if(PER==='m'){const y=+DAY.slice(0,4),m=+DAY.slice(5,7),ld=new Date(Date.UTC(y,m,0)).getUTCDate();return [DAY.slice(0,7)+'-01',DAY.slice(0,7)+'-'+String(ld).padStart(2,'0')]}return [DAY.slice(0,4)+'-01-01',DAY.slice(0,4)+'-12-31']}
-/* 2026-12-02 Paul：只先列 6 個部門（車縫、倉庫、機修、品管、包裝、裁剪）；主管、Service on line、Training line 算進車縫，包裝獨立；其他等有效率算法再列 */
-const CATS=[['sew',/^l(ine)?\s*\d+$|supervisor|service\s*on\s*line|training\s*line|^sewing|line\s*leader/i,'🧵 車縫','🧵 Sewing','🧵 ដេរ'],['wh',/warehouse|export|finish\s*good|loading|shipping|store/i,'📦 倉庫','📦 Warehouse','📦 ឃ្លាំង'],
+/* 2026-12-02 晚 Paul：再加整燙、成品、樣本（算法待定，先列人員）。原：只先列 6 個部門（車縫、倉庫、機修、品管、包裝、裁剪）；主管、Service on line、Training line 算進車縫，包裝獨立；其他等有效率算法再列 */
+const CATS=[['sew',/^l(ine)?\s*\d+$|supervisor|service\s*on\s*line|training\s*line|^sewing|line\s*leader/i,'🧵 車縫','🧵 Sewing','🧵 ដេរ'],['iron',/iron|press|整燙/i,'♨️ 整燙','♨️ Ironing','♨️ អ៊ុត'],['fgd',/finish\s*good|\bf\.?g\b|成品/i,'📦 成品','📦 Finished goods','📦 ផលិតផលសម្រេច'],['smp',/sample|樣品|樣衣/i,'🧪 樣本','🧪 Sample','🧪 គំរូ'],['wh',/warehouse|export|loading|shipping|store/i,'📦 倉庫','📦 Warehouse','📦 ឃ្លាំង'],
   ['mech',/mechanic|machine\s*on\s*line|mechine|m\s*&\s*e|^me$|maint/i,'🔧 機修','🔧 Mechanics','🔧 ជាងជួសជុល'],['qc',/qc|quality/i,'✅ 品管','✅ QC','✅ QC'],
-  ['pack',/pack|iron|press|finishing/i,'🎁 包裝','🎁 Packing','🎁 វេចខ្ចប់'],['cut',/cut|marker|spread/i,'✂️ 裁剪','✂️ Cutting','✂️ កាត់'],['etc',/./,'🧩 其他（等有效率算法再列）','🧩 Other','🧩 ផ្សេងៗ']];
-const SHOW=['sew','wh','mech','qc','pack','cut'];
+  ['pack',/pack|finishing/i,'🎁 包裝','🎁 Packing','🎁 វេចខ្ចប់'],['cut',/cut|marker|spread/i,'✂️ 裁剪','✂️ Cutting','✂️ កាត់'],['etc',/./,'🧩 其他（等有效率算法再列）','🧩 Other','🧩 ផ្សេងៗ']];
+const SHOW=['sew','cut','qc','mech','wh','iron','pack','fgd','smp'];
 let DEPT=(()=>{try{return localStorage.getItem('vrt_se_dept')||'sew'}catch(e){return 'sew'}})();
 const catOf=g=>{g=String(g||'').trim();for(const c of CATS)if(c[1].test(g))return c[0];return 'etc'};
 /* 品管用檢出瑕疵率（%）當效率 */
@@ -73,7 +73,8 @@ function buildGroups(){const d=today(),by=new Map();HR.people.filter(p=>!P.activ
   GROUPS=[...by].map(([g,ps])=>({g,ps,cat:catOf(g),line:(g.match(/^l(?:ine)?\s*(\d+)$/i)||[])[1]?'L'+(+g.match(/(\d+)/)[1]):null})).sort((a,b)=>CATS.findIndex(c=>c[0]===a.cat)-CATS.findIndex(c=>c[0]===b.cat)||String(a.g).localeCompare(String(b.g),undefined,{numeric:true}))}
 function lineAvg(l,a,b){const m=H&&H.sew.get(l);if(!m)return null;let s=0,n=0;m.forEach((x,d)=>{if(d>=a&&d<=b&&x.eff!=null){s+=normEff(x.eff);n++}});return n?s/n:null}
 async function personEff(p,a,b){const k=p.id+'|'+a+'|'+b;if(CACHE[k])return CACHE[k];const pp=Object.assign({},p,{d:P.deptOf(p,MAP),role:P.roleOf(p),line:P.lineOf(p)});const R=await P.effPerson(pp,a,b);return CACHE[k]=R}
-async function groupEff(G,a,b){if(G.line){const v=lineAvg(G.line,a,b);if(v!=null)return v}const k='G|'+G.g+'|'+a+'|'+b;if(CACHE[k]!=null)return CACHE[k];let s=0,n=0;for(const p of G.ps.slice(0,60)){const R=await personEff(p,a,b);if(mOf(R)!=null){s+=mOf(R);n++}}return CACHE[k]=n?s/n:null}
+const TBD=new Set(['iron','fgd','smp']);/* 效率算法待定：只列人員 */
+async function groupEff(G,a,b){if(TBD.has(G.cat))return null;if(G.line){const v=lineAvg(G.line,a,b);if(v!=null)return v}const k='G|'+G.g+'|'+a+'|'+b;if(CACHE[k]!=null)return CACHE[k];let s=0,n=0;for(const p of G.ps.slice(0,60)){const R=await personEff(p,a,b);if(mOf(R)!=null){s+=mOf(R);n++}}return CACHE[k]=n?s/n:null}
 async function render(){const [a,b]=range();$('ttl').textContent=T('各部門人員效率','Staff efficiency by department','ប្រសិទ្ធភាពតាមផ្នែក');
   document.querySelectorAll('[data-t]').forEach(el=>{const m={imp:['匯入負責組別','Import lines served','នាំចូល'],prt:['列印','Print','បោះពុម្ព'],ppl:['生產人員頁','People page','បុគ្គលិក']}[el.dataset.t];if(m)el.textContent=T(...m)});
   $('per').querySelectorAll('button').forEach(x=>{x.classList.toggle('on',x.dataset.p===PER);x.textContent={d:T('日','Day','ថ្ងៃ'),w:T('週','Week','សប្តាហ៍'),m:T('月','Month','ខែ'),y:T('年','Year','ឆ្នាំ')}[x.dataset.p]});
@@ -85,7 +86,7 @@ async function render(){const [a,b]=range();$('ttl').textContent=T('各部門人
   $('dept').querySelectorAll('button').forEach(x=>x.onclick=()=>{DEPT=x.dataset.d;try{localStorage.setItem('vrt_se_dept',DEPT)}catch(e){}render()});
   let h='';for(const c of CATS){if(c[0]!==DEPT)continue;const gs=GROUPS.filter(G=>G.cat===c[0]);if(!gs.length){h+='<p class="note">'+T('這個部門目前沒有在職人員。','No active staff.','')+'</p>';continue}h+=`<h2>${T(c[2],c[3],c[4])} <small class="note">${gs.reduce((s,G)=>s+G.ps.length,0)} ${T('人','people','នាក់')}</small></h2><div class="grid">`+gs.map((G,i)=>`<button class="gc" data-g="${E(G.g)}"><b>${E(G.g)}</b><div class="n" data-e="${E(G.g)}">…</div><small>👤 ${G.ps.length}${G.line?' · '+T('線效率','line eff.',''):G.cat==='qc'?' · '+T('檢出瑕疵率','defect found',''):' · '+T('成員平均','member avg','')}</small><div class="bar"><i data-b="${E(G.g)}" style="width:0"></i></div></button>`).join('')+'</div>'}
   $('view').innerHTML=h;$('view').querySelectorAll('[data-g]').forEach(btn=>btn.onclick=()=>openGroup(GROUPS.find(G=>G.g===btn.dataset.g)));
-  for(const G of GROUPS){if(G.cat!==DEPT)continue;const v=await groupEff(G,a,b);const el=document.querySelector(`[data-e="${CSS.escape(G.g)}"]`);if(el){el.textContent=pc(v);el.className='n '+(v==null||G.cat==='qc'?'':v>=60?'ok':v>=40?'warn':'bad')}const bi=document.querySelector(`[data-b="${CSS.escape(G.g)}"]`);if(bi)bi.style.width=Math.min(100,v||0)+'%'}
+  for(const G of GROUPS){if(G.cat!==DEPT)continue;const v=await groupEff(G,a,b);const el=document.querySelector(`[data-e="${CSS.escape(G.g)}"]`);if(el){el.textContent=TBD.has(G.cat)?T('算法待定','TBD',''):pc(v);el.className='n '+(v==null||G.cat==='qc'?'':v>=60?'ok':v>=40?'warn':'bad')}const bi=document.querySelector(`[data-b="${CSS.escape(G.g)}"]`);if(bi)bi.style.width=Math.min(100,v||0)+'%'}
   document.querySelectorAll('.n').forEach(el=>{if(el.textContent==='…')el.textContent=T('點開計算','tap to calc','')})}
 let OPEN=null;
 async function openGroup(G){const [a,b]=range();const ov=mk(`👥 ${E(G.g)} · ${a}～${b}`);ov.bc.innerHTML='⏳';
@@ -94,7 +95,7 @@ async function openGroup(G){const [a,b]=range();const ov=mk(`👥 ${E(G.g)} · $
   const canEdit=G.cat!=='sew'||!G.line;
   ov.bc.innerHTML=`<div class="tw"><table><tr><th>#</th><th>${T('工號','ID','លេខ')}</th><th>${T('姓名','Name','ឈ្មោះ')}</th><th>${T('職務','Position','តួនាទី')}</th><th>${T('負責組別','Lines','ខ្សែ')}</th><th>${G.cat==='qc'?T('檢出瑕疵率','Defect found %',''):T('平均效率','Avg eff.','')}</th><th>${T('有算天數','Days','')}</th><th>${T('沒來','Absent','')}</th></tr>`+
    rows.map((r,i)=>{const cnt=r.R?r.R.rows.filter(x=>x.eff!=null&&x.present!==false&&!x.stop).length:0,ab=r.R?r.R.rows.filter(x=>x.present===false).length:0;
-     return `<tr class="go" data-i="${i}"><td>${i+1}</td><td>${E(r.p.id)}</td><td>${E(r.p.name)}</td><td>${E(r.p.pos||'')}</td><td>${canEdit?`<input data-ln="${i}" value="${E(r.lines.join(','))}" placeholder="L1,L5" style="width:96px" onclick="event.stopPropagation()">`:E(r.lines.join(',')||(r.p.grp||''))}</td><td><b>${pc(mOf(r.R))}</b></td><td>${cnt}</td><td>${ab||'—'}</td></tr>`}).join('')+`</table></div>
+     return `<tr class="go" data-i="${i}"><td>${i+1}</td><td>${E(r.p.id)}</td><td>${E(r.p.name)}</td><td>${E(r.p.pos||'')}</td><td>${canEdit?`<input data-ln="${i}" value="${E(r.lines.join(','))}" placeholder="L1,L5" style="width:96px" onclick="event.stopPropagation()">`:E(r.lines.join(',')||(r.p.grp||''))}</td><td><b>${TBD.has(G.cat)?T('待定','TBD',''):pc(mOf(r.R))}</b></td><td>${cnt}</td><td>${ab||'—'}</td></tr>`}).join('')+`</table></div>
    ${canEdit?`<p class="noprint"><button class="btn p" id="svL">💾 ${T('儲存負責組別（從本月起生效）','Save lines (effective this month)','រក្សាទុក')}</button></p>`:''}
    <p class="note">${T('點一位看每天的效率和出勤，往下滑會接著出現下一位。','Tap a person for daily detail; scroll for the next.','')}</p>`;
   ov.bc.querySelectorAll('tr.go').forEach(tr=>tr.onclick=()=>openPeople(+tr.dataset.i));

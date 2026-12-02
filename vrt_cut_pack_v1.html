@@ -178,7 +178,8 @@ async function vFlow(){const R=range(),sew=(await sewRows()).filter(r=>inR(r,R)&
 function vHow(){return `<div class="card"><h3>這頁在看什麼</h3><ol style="line-height:1.9;margin:0;padding-left:20px"><li><b>📦 裝箱</b>：每天各線包好幾件、幾箱，依 PO／款式列出；有「每日約略目標」時算成衣達成率。</li><li><b>✂️ 裁剪用布</b>：每個馬克的計畫用布、實際用布、損耗％、馬克效率、補裁（RECUT）。損耗超過 3% 黃、超過 5% 或負數紅。</li><li><b>⇄ 裁→車→包</b>：同一段期間裁出、車好、包好放在一起，看哪條線包裝跟不上。</li><li>來源：Och Chanmalen 每天寄的「Cutting &amp; Packing Report as of …」，兩個附件（VRT Daily Cutting Report、VRT Daily Packing Output Report）都是整月累計檔，匯入時同一天會整天取代，不會重複。</li></ol></div>`}
 async function render(){const[s,e]=range();$('#range').textContent=s===e?s:s+' ～ '+e;
   const lines=[...new Set(PACK.map(r=>r.line))].sort((a,b)=>+a.replace(/\D/g,'')-+b.replace(/\D/g,''));$('#lineSel').innerHTML='<option value="">全部線別</option>'+lines.map(l=>`<option${l===LINE?' selected':''}>${E(l)}</option>`).join('');
-  $('#tabs').innerHTML=[['pack','📦 裝箱'],['cut','✂️ 裁剪用布'],['flow','⇄ 裁→車→包'],['how','ⓘ 說明']].map(([k,t])=>`<button data-t="${k}" class="${TAB===k?'on':''}">${t}</button>`).join('');
+  $('#tabs').innerHTML=[['pack','📦 裝箱'],['cut','✂️ 裁剪用布'],['flow','⇄ 裁→車→包'],['pstaff','🎁 包裝人員'],['istaff','♨️ 整燙人員'],['how','ⓘ 說明']].map(([k,t])=>`<button data-t="${k}" class="${TAB===k?'on':''}">${t}</button>`).join('');
+  if(TAB==='pstaff'||TAB==='istaff'){$('#out').innerHTML='<div id="cpStaff"></div>';const k=TAB==='pstaff'?'pack':'iron',go=()=>window.VRTDeptStaff.render($('#cpStaff'),k);if(window.VRTDeptStaff)go();else{const sc=document.createElement('script');sc.src='vrt-dept-staff-v1.js?v=1.0';sc.onload=go;document.head.appendChild(sc)}return}
   $('#out').innerHTML=TAB==='pack'?vPack():TAB==='cut'?vCut():TAB==='flow'?await vFlow():vHow()}
 /* ── wiring ── */
 function wire(){$('#anchor').value=ANCHOR;$('#per').onclick=e=>{const b=e.target.closest('button');if(!b)return;PER=b.dataset.p;[...$('#per').children].forEach(x=>x.classList.toggle('on',x===b));render()};
