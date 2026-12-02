@@ -59,8 +59,9 @@ async function attPeriod(from,to){const h=await loadHR();const fs=h.files.filter
   for(const f of fs){if(!BAT.has(f.key))BAT.set(f.key,hrGet('bat|'+f.key));const b=await BAT.get(f.key);if(!b)continue;unpack(b).forEach(r=>{const d=T(r.date).slice(0,10),id=T(r.emp_no);if(!id||d<from||d>to)return;const tin=T(r.time_in),tout=T(r.time_out),hrs=+r.hrs_actual||0,ok=v=>v&&!/^(?:-|—|0|00:00(?::00)?)$/.test(v);if(!(ok(tin)||ok(tout)||hrs>0))return;
     days.add(d);const o=out.get(id)||{days:new Set(),hrs:0,tin:'',tout:''};o.days.add(d);o.hrs+=hrs;if(!o.tin||d===to){o.tin=tin;o.tout=tout}out.set(id,o)})}
   const map=new Map();out.forEach((o,id)=>map.set(id,{present:true,n:o.days.size,hrs:Math.round(o.hrs*10)/10,tin:o.tin,tout:o.tout}));return {map,files:fs.length,nDays:days.size}}
+const BIX=new Map(); /* 2026-12-02 每個出勤檔只拆一次、按工號索引（機修年效率原本每人要重拆全部檔案） */
 async function attRange(id,from,to){const h=await loadHR();const fs=h.files.filter(f=>(f.r[1]||f.r[0])>=from&&f.r[0]<=to);const out=new Map();
-  for(const f of fs){if(!BAT.has(f.key))BAT.set(f.key,hrGet('bat|'+f.key));const b=await BAT.get(f.key);unpack(b).forEach(r=>{const d=T(r.date).slice(0,10);if(T(r.emp_no)!==id||d<from||d>to)return;out.set(d,{tin:T(r.time_in),tout:T(r.time_out),hrs:+r.hrs_actual||0})})}
+  for(const f of fs){if(!BAT.has(f.key))BAT.set(f.key,hrGet('bat|'+f.key));if(!BIX.has(f.key))BIX.set(f.key,BAT.get(f.key).then(b=>{const m=new Map();if(b)unpack(b).forEach(r=>{const e=T(r.emp_no);if(!e)return;(m.get(e)||m.set(e,[]).get(e)).push(r)});return m}));const ix=await BIX.get(f.key);(ix.get(T(id))||[]).forEach(r=>{const d=T(r.date).slice(0,10);if(d<from||d>to)return;out.set(d,{tin:T(r.time_in),tout:T(r.time_out),hrs:+r.hrs_actual||0})})}
   return [...out].sort((a,b)=>a[0].localeCompare(b[0]))}
 const photo=id=>hrGet('photo|'+pid(id)).then(p=>typeof p==='string'?p:p&&(p.data||p.dataUrl)||'').catch(()=>'');
 /* ── 部門歸類 ── */
@@ -184,5 +185,5 @@ let SKP=null;function skills(){return SKP||(SKP=(async()=>{const G=gas();if(!G)r
 /* 2026-12-02 Paul：部門主管（例：車間主任管裁剪／車縫／機修／品管；倉庫主管管倉庫＋包裝成品倉；廠協理＝全廠）——人名不寫進程式，存在雲端 head 列，可隨時換人 */
 function heads(){return ROWS.filter(r=>r.kind==='head'&&!r.deleted).sort((a,b)=>String(a.order||9).localeCompare(String(b.order||9))||String(a.from||'').localeCompare(String(b.from||'')))}
 function headsFor(dept){return heads().filter(h=>(h.depts||[]).indexOf('*')>=0||(h.depts||[]).indexOf(dept)>=0)}
-g.VRTPeople={version:'2.0.4',heads,headsFor,mechLines,linesFor,parseMechSheet,parseTechDaily,containers,effPerson,effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
+g.VRTPeople={version:'2.0.5',heads,headsFor,mechLines,linesFor,parseMechSheet,parseTechDaily,containers,effPerson,effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
 })(window);
