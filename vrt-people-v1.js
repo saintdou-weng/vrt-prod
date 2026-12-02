@@ -9,16 +9,21 @@
 if(g.VRTPeople)return;
 const TOOL='people',IDB='vrt_people_v1';
 const DEPTS=[
- ['sew','🧵','車縫','Sewing','ដេរ',/SEW|車縫|縫製|OPERATOR|車工|^L\s*\d|LINE\s*\d|APRON/i],
+ ['sew','🧵','車縫','Sewing','ដេរ',/SEW|車縫|縫製|OPERATOR|車工|^L\s*\d|LINE\s*\d|APRON|SERVICE\s*ON\s*LINE|TRAINING\s*LINE/i],
  ['cut','✂️','裁剪','Cutting','កាត់',/CUT|裁剪|裁床|裁片/i],
  ['qc','🔍','QC 品管','QC','QC',/\bQ\.?C\b|\bQ\.?A\b|QUALITY|品管|品檢|檢驗|INSPECT/i],
  ['ie','📐','IE 工程','IE','IE',/\bIE\b|INDUSTRIAL|工業工程|標準工時/i],
  ['mnt','🔧','機修','Maintenance','ជួសជុល',/MECHANIC|MAINT|機修|維修|ELECTRIC|電工|TECHNICIAN/i],
- ['marker','📏','Marker 馬克','Marker','ម៉ាកឃ័រ',/MARKER|馬克|排版|PATTERN|紙樣|版房|CAD/i],
+ ['marker','📏','Marker 馬克／樣品','Marker / Sample','ម៉ាកឃ័រ / គំរូ',/MARKER|馬克|排版|PATTERN|紙樣|版房|CAD|SAMPLE|樣品|DEVELOPMENT|樣衣/i],
  ['fabric','🧶','布倉','Fabric WH','ឃ្លាំងក្រណាត់',/FABRIC|布倉|布料倉|面料倉/i],
  ['trim','🧷','輔料倉','Trim WH','ឃ្លាំងគ្រឿងបន្សំ',/TRIM|ACCESSOR|輔料|副料/i],
- ['fg','📦','成品倉','FG WH','ឃ្លាំងទំនិញ',/FINISHED|\bF\.?G\b|成品倉|成品/i]];
-const ORDER=['marker','fabric','trim','fg','ie','mnt','qc','cut','sew'];/* 先比對範圍小的，避免「QC 線」被當車縫、「Marker」被當裁剪 */
+ ['fg','📦','成品倉／包裝','FG WH / Packing','ឃ្លាំងទំនិញ / វេចខ្ចប់',/FINISHED|FINISH\s*GOOD|\bF\.?G\b|成品倉|成品|PACKING|包裝/i],
+ /* 2026-12-02 Paul：其他也要分類——總務保安（含司機、清潔、廚房、工務）、人事行政（含護士）、生管、會計船務 */
+ ['ga','🛡️','總務保安','GA & Security','រដ្ឋបាលទូទៅ & សន្តិសុខ',/GA\s*&\s*SEC|SECURITY|GUARD|DRIVER|CLEANER|COOK|GARDEN|保安|司機|清潔|總務|工務|^ME\b/i],
+ ['hr','🗂️','人事行政','HR & Admin','ធនធានមនុស្ស',/\bHRA?\b|ADMINISTRATION|NURSE|人事|行政|護士/i],
+ ['pc','📋','生管','PC (planning)','ផែនការ',/^PC\b|\bPC\s|PLANNING|生管/i],
+ ['acct','💼','會計船務','Accounting & Shipping','គណនេយ្យ & ដឹកជញ្ជូន',/ACCOUNT|SHIPPING|EXPORT|IMPORT|會計|船務/i]];
+const ORDER=['acct','pc','ga','hr','marker','fabric','trim','fg','ie','mnt','qc','cut','sew'];/* 先比對範圍小的，避免「QC 線」被當車縫、「Marker」被當裁剪 */
 const ROLE=[['sup','大組長','Supervisor','ប្រធានក្រុមធំ',/SUPERVIS|大組長|主任|主管|HEAD|MANAGER|課長/i],['lead','組長','Leader','ប្រធានក្រុម',/LEADER|組長|CHIEF|班長/i],['asst','助理','Assistant','ជំនួយការ',/ASSIST|助理|CLERK|文員|記錄/i]];
 const MOVE=[['support','跨組支援','Support','ជួយក្រុមផ្សេង','#2563eb'],['stop','停工','Shutdown','ផ្អាកការងារ','#dc2626'],['resume','復工','Resume','ចាប់ផ្តើមវិញ','#059669'],['transfer','調動','Transfer','ផ្ទេរ','#7c3aed']];
 const T=s=>String(s==null?'':s).trim();const N=s=>T(s).toUpperCase().replace(/\s+/g,' ');
@@ -179,5 +184,5 @@ let SKP=null;function skills(){return SKP||(SKP=(async()=>{const G=gas();if(!G)r
 /* 2026-12-02 Paul：部門主管（例：車間主任管裁剪／車縫／機修／品管；倉庫主管管倉庫＋包裝成品倉；廠協理＝全廠）——人名不寫進程式，存在雲端 head 列，可隨時換人 */
 function heads(){return ROWS.filter(r=>r.kind==='head'&&!r.deleted).sort((a,b)=>String(a.order||9).localeCompare(String(b.order||9))||String(a.from||'').localeCompare(String(b.from||'')))}
 function headsFor(dept){return heads().filter(h=>(h.depts||[]).indexOf('*')>=0||(h.depts||[]).indexOf(dept)>=0)}
-g.VRTPeople={version:'2.0.3',heads,headsFor,mechLines,linesFor,parseMechSheet,parseTechDaily,containers,effPerson,effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
+g.VRTPeople={version:'2.0.4',heads,headsFor,mechLines,linesFor,parseMechSheet,parseTechDaily,containers,effPerson,effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
 })(window);
