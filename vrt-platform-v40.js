@@ -57,5 +57,7 @@
 
 /* 2026-12-02 Paul：員工照片看起來反光（PSJHR 證件照多是白底、臉偏亮）→ 所有人員照片統一壓亮度、加對比，臉才看得清楚 */
 (function(){try{if(document.getElementById('vrt-photo-deglare'))return;var s=document.createElement('style');s.id='vrt-photo-deglare';
-s.textContent='[data-mph],[data-ph],.av,.ph,.pp .av,.emp-photo,.sh-photo,img.emp,img[data-emp-photo],.apc-h img{filter:brightness(.86) contrast(1.16) saturate(1.08)}';
+var L='[data-mph],[data-ph],.emp-photo,.sh-photo,img.emp,img[data-emp-photo],.apc-h img';
+/* 真正的反光原因：深色主題把整頁反相（html.vrt-inv），照片沒被反回來→臉變白。反相頁一律把照片反回來，再微調亮度 */
+s.textContent='html:not(.vrt-inv) :is('+L+'){filter:brightness(.92) contrast(1.08)}html.vrt-inv :is('+L+'),html.vrt-inv [style*="url(\\"data:image"],html.vrt-inv [style*="url(data:image"]{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(1.06)!important}';
 (document.head||document.documentElement).appendChild(s);}catch(e){}})();

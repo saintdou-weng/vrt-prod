@@ -8,7 +8,7 @@
   function get(){try{return localStorage.getItem(KEY)||''}catch(e){return ''}}
   function set(v){try{localStorage.setItem(KEY,v)}catch(e){}apply()}
   var css='html.vrt-inv{filter:invert(1) hue-rotate(180deg);background:#fff!important}'+
-          'html.vrt-inv img,html.vrt-inv video,html.vrt-inv picture,html.vrt-inv .vrt-noinv,html.vrt-inv [style*="background-image: url"],html.vrt-inv [style*="background-image:url"]{filter:invert(1) hue-rotate(180deg)}';
+          'html.vrt-inv img,html.vrt-inv video,html.vrt-inv picture,html.vrt-inv .vrt-noinv,html.vrt-inv [style*="background-image: url"],html.vrt-inv [style*="background-image:url"],html.vrt-inv [style*="url(\\"data:image"],html.vrt-inv [style*="url(data:image"],html.vrt-inv [style*="url(\\"blob:"],html.vrt-inv [data-mph],html.vrt-inv [data-ph],html.vrt-inv .emp-photo,html.vrt-inv .sh-photo{filter:invert(1) hue-rotate(180deg)}';
   function lum(c){var m=String(c||'').match(/\d+(\.\d+)?/g);if(!m||m.length<3)return null;if(m.length>3&&+m[3]===0)return null;
     return (0.2126*m[0]+0.7152*m[1]+0.0722*m[2])/255}
   function nativeDark(){var h=document.documentElement;if(h.hasAttribute('data-vrt-native'))return h.getAttribute('data-vrt-native')==='dark';
