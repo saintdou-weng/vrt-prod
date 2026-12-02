@@ -703,7 +703,7 @@ async function renderMech(){const app=$('app');app.innerHTML='<div class="sec on
   const st=(window.VRTParts39&&VRTParts39.getState&&VRTParts39.getState())||{},M=st.maintenance||{},PC=M.partChanges||[],NC=M.needleChanges||[];
   const list=[...set.values()];
   for(const x of list){const p=Object.assign({},x.p,{d:P.deptOf(x.p,map),role:P.roleOf(x.p),line:P.lineOf(x.p)});x.pp=p;const A=P.assignOf(p);const ml=P.linesFor?P.linesFor(p.id,today):null;x.lines=(ml&&ml.length?ml:(A.lines||[])).map(mechLn);x.fromSheet=!!(ml&&ml.length);
-    try{x.R=await P.effPerson(p,fromY,today)}catch(e){x.R=null}
+    {const ck=(x.lines.length?x.lines.slice().sort().join(','):'*')+'|'+(p.d||'')+'|'+fromY+'|'+today;MECH.effC=MECH.effC||{};if(!(ck in MECH.effC)){await new Promise(r=>setTimeout(r,0));try{MECH.effC[ck]=await P.effPerson(p,fromY,today)}catch(e){MECH.effC[ck]=null}}x.R=MECH.effC[ck];} /* 同組別共用計算、每人之間讓畫面喘口氣，避免整頁卡住 */
     const mineL=new Set(x.lines),by=r=>[r.mechanic,r.mechanicId,r.repairBy,r.by,r.technician].some(v=>v&&(P.pid(v)===P.pid(p.id)||String(v).toLowerCase().indexOf(String(p.name||'').toLowerCase())>=0&&String(p.name||'').length>2));
     const inL=r=>by(r)||(mineL.size&&mineL.has(mechLn(r.line)));
     const pc=PC.filter(r=>String(r.date)>=fromY&&inL(r)),nc=NC.filter(r=>String(r.date)>=fromY&&inL(r));const sumQ=a=>a.reduce((s,r)=>s+(+r.qty||1),0);x.pcY=sumQ(pc);x.ncY=sumQ(nc);
