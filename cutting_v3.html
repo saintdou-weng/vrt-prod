@@ -3197,7 +3197,7 @@ try{VRTTelegram.init({kind:"cutting",tool:"cutting",getData:()=>CUT})}catch(e){c
 <script src="vrt-inbox-v1.js?v=4.19.0"></script><script>/* v4.16 (修改指令 C) ☁ 待匯入 */try{VRTInbox.init({module:"cutting",autoConfirm:async()=>{const c=[...document.querySelectorAll('input[type=checkbox][id*="onflict"]')].find(x=>x.offsetParent&&!x.checked);if(c)return false;const pa=document.getElementById('previewArea');if(pa&&pa.style.display==='none')return false;if(typeof confirmImport!=='function')return false;await confirmImport();return true},label:"✂️ 裁剪",feed:f=>addFiles([f]),commit:()=>doImport(),multi:true})}catch(e){console.warn("VRTInbox init",e)}</script><script>/* 2026-12-01 按「確認存入」後告訴智慧匯入：這些檔真的匯入完成了 */try{if(typeof confirmImport==='function'){const _ci=confirmImport;window.confirmImport=confirmImport=async function(){const r=await _ci.apply(this,arguments);try{window.VRTSmartImport&&VRTSmartImport.markDone&&VRTSmartImport.markDone('cutting')}catch(e){}return r}}}catch(e){}</script>
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
 <script src="vrt-smart-import-v1.js?v=4.64.0"></script>
-<script src="vrt-dept-staff-v1.js?v=1.1"></script>
+<script src="vrt-dept-staff-v1.js?v=1.2"></script>
 <script>(function(){const _g=goTab;goTab=function(n,el){_g(n,el);if(n==='staff'&&window.VRTDeptStaff)VRTDeptStaff.render(document.getElementById('cutStaff'),'cut')}})();</script>
 </body>
 </html>

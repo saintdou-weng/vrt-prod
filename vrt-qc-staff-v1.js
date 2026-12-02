@@ -14,7 +14,7 @@
   const pr = v => v == null || !isFinite(v) ? '—' : (v * 100).toFixed(2) + '%';
   const LN = l => { const v = String(l || '').replace(/^Line\s*/i, '').replace(/^L/i, '').replace(/^0+/, ''); return /^\d{1,2}$/.test(v) ? 'L' + v : ''; };
   const byNum = (a, b) => (+a.slice(1)) - (+b.slice(1));
-  function loadP() { return g.VRTPeople ? Promise.resolve(g.VRTPeople) : new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vrt-people-v1.js?v=2.1.1'; s.onload = () => res(g.VRTPeople); s.onerror = () => rej(new Error('vrt-people-v1.js')); document.head.appendChild(s); }); }
+  function loadP() { return g.VRTPeople ? Promise.resolve(g.VRTPeople) : new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vrt-people-v1.js?v=2.1.2'; s.onload = () => res(g.VRTPeople); s.onerror = () => rej(new Error('vrt-people-v1.js')); document.head.appendChild(s); }); }
   /* 每個工号：最新日期出現的組、全部出現過的組（天數） */
   function assign(records) {
     const M = new Map();
@@ -31,7 +31,7 @@
   }
   async function fromRecords0(records) {
     const A = assign(records); if (!A.size) return 0;
-    const P = await loadP(); await P.loadCloud(); let rows = P.rows().slice(), n = 0;
+    const P = await loadP(); await P.loadCloud(true); let rows = P.rows().slice(), n = 0;
     A.forEach(o => {
       const yr = o.last.slice(0, 4), id = 'QL_' + P.pid(o.id) + '_auto' + yr, lines = [...o.lastLines].sort(byNum);
       if (rows.some(r => r.kind === 'mechLines' && !r.deleted && !r.auto && P.pid(r.emp) === P.pid(o.id))) return; /* 手動設定的優先 */

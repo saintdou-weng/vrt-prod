@@ -690,7 +690,7 @@ function fillFilterSelects(){
    並算他負責的組換了多少零件／機針；卡片上顯示。名單＝PSJHR 機修相關組別自動帶入，可以加人或拿掉（存生產人員雲端 kind:'mechStaff'）。 */
 const MECH_RE=/mechanic|machine\s*on\s*line|mechine\s*on\s*line|m\s*&\s*e|^me$|maint|mainternace|機修|工務/i;
 let MECH={HR:null,sel:null};
-function mechLoadP(){return window.VRTPeople?Promise.resolve(window.VRTPeople):new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='vrt-people-v1.js?v=2.1.1';sc.onload=()=>res(window.VRTPeople);sc.onerror=()=>rej(new Error('vrt-people-v1.js'));document.head.appendChild(sc)})}
+function mechLoadP(){return window.VRTPeople?Promise.resolve(window.VRTPeople):new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='vrt-people-v1.js?v=2.1.2';sc.onload=()=>res(window.VRTPeople);sc.onerror=()=>rej(new Error('vrt-people-v1.js'));document.head.appendChild(sc)})}
 const mechLn=v=>{const m=String(v==null?'':v).match(/(\d{1,2})/);return m?'L'+(+m[1]):String(v||'').trim().toUpperCase()};
 function mechDay(){const d=new Date(Date.now()+7*3600e3);return d.toISOString().slice(0,10)}
 function mechAdd(d,n){const t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)}
@@ -1175,7 +1175,7 @@ async function restoreVersion(id){const v=VERSIONS.find(x=>x.id===id);if(!v)retu
 /* ===== Excel/CSV 匯入 ===== */
 let _pendingImport=null;
 /* 2026-12-02：匯入備件日報時，順便讀「MECH LINES」機修負責組別，存到生產人員雲端（有變動才會多一列，舊的保留當歷史） */
-async function mechImportFromFile(file){try{if(!window.XLSX||!/\.xls[xm]?$/i.test(file.name||''))return;const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});const P=await mechLoadP();if(!P.parseMechSheet)return;await P.loadCloud();
+async function mechImportFromFile(file){try{if(!window.XLSX||!/\.xls[xm]?$/i.test(file.name||''))return;const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});const P=await mechLoadP();if(!P.parseMechSheet)return;await P.loadCloud(true);
   const recs=P.parseMechSheet(XLSX,wb);
   /* 2026-12-02 Paul：日報有寫機修工號＋換在哪一組 → 那幾組就當作他今年的負責組別（算平均效率、該組換零件也算他）；有 MECH LINES 手填的以手填為準 */
   try{if(P.parseTechDaily){const td=P.parseTechDaily(XLSX,wb),by={};td.forEach(x=>{(by[x.emp]=by[x.emp]||new Set()).add(x.line)});const yr=(td[0]&&td[0].date||new Date().toISOString()).slice(0,4);

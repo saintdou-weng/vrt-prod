@@ -4,7 +4,7 @@
 <script src="vrt-platform-v40.js?v=4.60.6"></script>
 <script src="vrt-theme-v1.js?v=4.60.6"></script>
 <script src="vrt-smart-sync-v3.js?v=4.19.0"></script>
-<script src="vrt-people-v1.js?v=2.1.1"></script>
+<script src="vrt-people-v1.js?v=2.1.2"></script>
 <script src="vendor/xlsx.full.min.js"></script>
 <style>
 :root{--bg:#f4f6fb;--card:#fff;--ink:#0f172a;--mut:#5b6678;--line:#e2e8f0;--acc:#4f46e5;--acc2:#eef2ff;--ok:#047857;--warn:#b45309;--bad:#b91c1c;--chip:#f1f5f9}
@@ -122,7 +122,7 @@ async function exportX(){const [a,b]=range();const aoa=[[T('類別','Category','
   const ws=XLSX.utils.aoa_to_sheet(aoa);ws['!cols']=[{wch:14},{wch:16},{wch:8},{wch:22},{wch:16},{wch:12},{wch:22},{wch:10},{wch:8},{wch:8}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Staff efficiency');XLSX.writeFile(wb,'VRT_staff_efficiency_'+a+'_'+b+'.xlsx');toast('✅ Excel')}
 async function importX(f){try{const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});let recs=P.parseMechSheet?P.parseMechSheet(XLSX,wb):[];
    if(!recs.length){const ws=wb.Sheets[wb.SheetNames[0]],rows=XLSX.utils.sheet_to_json(ws,{defval:''}),ym=today().slice(0,7);rows.forEach(r=>{const id=String(r['工號']||r['ID']||r['Tech ID']||'').trim(),ln=String(r['負責組別']||r['Lines']||'').trim();if(!/^\d{1,6}$/.test(id)||!ln)return;const lines=ln.split(/[\s,，、;]+/).filter(Boolean).map(v=>{const m=v.match(/(\d{1,2})/);return m?'L'+(+m[1]):v.toUpperCase()});recs.push({id:'ML_'+P.pid(id)+'_'+ym,kind:'mechLines',emp:id,from:ym,lines,date:ym+'-01'})})}
-   if(!recs.length){toast(T('檔案裡找不到「工號＋負責組別」或 MECH LINES','No ID + Lines or MECH LINES found',''));return}let rs=P.rows().slice();recs.forEach(r=>rs=P.upsert(r,rs));await P.save(rs);await P.loadCloud();CACHE={};toast(T('已匯入負責組別 ','Imported lines: ','')+recs.length);render()}catch(e){toast('❌ '+(e.message||e))}}
+   if(!recs.length){toast(T('檔案裡找不到「工號＋負責組別」或 MECH LINES','No ID + Lines or MECH LINES found',''));return}await P.loadCloud(true);let rs=P.rows().slice();recs.forEach(r=>rs=P.upsert(r,rs));await P.save(rs);await P.loadCloud();CACHE={};toast(T('已匯入負責組別 ','Imported lines: ','')+recs.length);render()}catch(e){toast('❌ '+(e.message||e))}}
 $('per').querySelectorAll('button').forEach(x=>x.onclick=()=>{PER=x.dataset.p;try{localStorage.setItem('vrt_se_per',PER)}catch(e){}CACHE={};render()});
 $('lng').querySelectorAll('button').forEach(x=>x.onclick=()=>{LG=x.dataset.l;try{localStorage.setItem('vrt_se_lang',LG)}catch(e){}render()});
 $('day').value=DAY;$('day').onchange=e=>{DAY=e.target.value||today();CACHE={};render()};

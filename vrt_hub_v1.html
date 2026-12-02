@@ -244,20 +244,23 @@ const GAS=()=>{try{return (window.VRTPlatform&&VRTPlatform.getGasUrl&&VRTPlatfor
 const idb=(()=>{let dbp;const open=()=>dbp||(dbp=new Promise((res,rej)=>{const r=indexedDB.open('VRT_Hub',1);r.onupgradeneeded=()=>r.result.createObjectStore('c');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
   const tx=(m,f)=>open().then(db=>new Promise((res,rej)=>{const t=db.transaction('c',m);const q=f(t.objectStore('c'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)}));
   const T=(p,ms)=>Promise.race([p.catch(()=>null),new Promise(r=>setTimeout(()=>r(null),ms))]);
-  return {get:k=>T(tx('readonly',s=>s.get(k)),3000),set:(k,v)=>T(tx('readwrite',s=>s.put(v,k)),8000)}})();
+  return {get:k=>T(tx('readonly',s=>s.get(k)),3000),set:(k,v)=>T(tx('readwrite',s=>s.put(v,k)),8000),del:k=>T(tx('readwrite',s=>s.delete(k)),8000)}})();
 const memo={};
 async function loadTool(tool,keep){
   const mk=tool+'|'+(keep?keep.toString():'');if(memo[mk])return memo[mk];
   return memo[mk]=(async()=>{const G=GAS();if(!G)throw new Error('這台還沒設定雲端連線（入口頁 GAS URL）');
-    let c=await idb.get('t#'+tool);c=c&&c.b?c:{h:{},b:{}};
+    /* v4.61 Paul：員工卡、分頁很慢或打不開 → 舊快取把一個工具的全部月份存成一大筆（幾十 MB），讀不到 3 秒就放棄、整包重抓又存回去，畫面卡住。
+       改成一個月份桶一筆（tb#工具#桶），索引只存 hash；同 hash 直接用這台的，不重抓。舊的大筆快取刪掉（只是快取，雲端資料不動）。 */
+    if(!loadTool._old){loadTool._old={};}if(!loadTool._old[tool]){loadTool._old[tool]=1;idb.del('t#'+tool).catch(()=>{})}
+    const IX=(await idb.get('tix#'+tool))||{h:{}};const c={h:{},b:{}};
     /* v4.61 雲端目錄一次 5–10 秒 → 15 分鐘內用這台存的；過期才重抓，>12 秒沒回就先用上次的 */
     let mc=await idb.get('mf#'+tool).catch(()=>null);let d;
     if(mc&&mc.d&&Date.now()-mc.at<15*60e3)d=mc.d;else{const f=fetch(G+'?action=smartManifest&tool='+tool+'&t='+Date.now(),{redirect:'follow',cache:'no-store'}).then(r=>r.json()).then(m=>{const x=m.data||m;if(x&&x.hashes)idb.set('mf#'+tool,{at:Date.now(),d:{hashes:x.hashes,updatedAt:x.updatedAt,summary:x.summary}}).catch(()=>{});return x});
      d=mc&&mc.d?await Promise.race([f,new Promise(r=>setTimeout(()=>r(mc.d),12000))]).catch(()=>mc.d):await f}const H=d.hashes||{};let want=Object.keys(H).filter(k=>!keep||keep(k));let ch=false;
-    for(let i=0;i<want.length;i+=4)await Promise.all(want.slice(i,i+4).map(async k=>{if(c.h[k]===H[k]&&c.b[k])return;
+    for(let i=0;i<want.length;i+=4)await Promise.all(want.slice(i,i+4).map(async k=>{if(IX.h[k]===H[k]){const v=await idb.get('tb#'+tool+'#'+k);if(Array.isArray(v)){c.b[k]=v;return}}
       const b=await fetch(G+'?action=smartBucket&tool='+tool+'&bucket='+encodeURIComponent(k)+'&hash='+encodeURIComponent(H[k]),{redirect:'follow'}).then(r=>r.json());
-      c.b[k]=((b.data&&b.data.records)||[]).map(r=>r._vrtValue||r);c.h[k]=H[k];ch=true}));
-    if(ch){/* v4.50 同一個工具同時載兩種分桶（例：IE 款式＋工序）時，先合併再存，免得互相蓋掉快取 */let c2=await idb.get('t#'+tool).catch(()=>null);c2=c2&&c2.b?c2:{h:{},b:{}};for(const k of Object.keys(c.b))if(c.h[k]===H[k]){c2.b[k]=c.b[k];c2.h[k]=c.h[k]}idb.set('t#'+tool,c2).catch(()=>{})}
+      c.b[k]=((b.data&&b.data.records)||[]).map(r=>r._vrtValue||r);if(await idb.set('tb#'+tool+'#'+k,c.b[k])!==null){IX.h[k]=H[k];ch=true}}));
+    if(ch){const IX2=(await idb.get('tix#'+tool))||{h:{}};Object.assign(IX2.h,IX.h);idb.set('tix#'+tool,IX2).catch(()=>{})}
     return {rows:want.flatMap(k=>c.b[k]||[]),updatedAt:d.updatedAt,summary:d.summary||{}}})().catch(e=>{delete memo[mk];throw e});
 }
 const monthsBack=n=>{const out=[];const d=new Date();for(let i=0;i<n;i++){const x=new Date(d.getFullYear(),d.getMonth()-i,1);out.push(x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0'))}return out};
@@ -596,14 +599,15 @@ function sewerGroupsOld(){return once('sewer',async()=>{const db=await hrIdb();c
   return out.sort((a,b)=>String(a.line).localeCompare(String(b.line),'en',{numeric:true})||a.title.localeCompare(b.title))})}
 /* v4.56（Paul 11/29）每一位員工都是一張卡（不只車工）：出勤、效率（🧪 模擬）、多能工、停工／支援，
    而且每一段都能再點下去 → 線別 → 款式 → 這條線的人 → 回到員工（循環）；同組同事、組長也能點。資料只讀 PSJHR 與平台雲端，不虛構。 */
-function empGroups(){return once('emp',async()=>{await loadJs('vrt-people-v1.js?v=2.1.1');const VP=window.VRTPeople;if(!VP)throw new Error('人員模組載入失敗');
+function empGroups(){return once('emp',async()=>{/* v4.61 同時開始讀：日報（車縫、品管）、人員雲端、PSJHR，不再一個等一個 */const PSW=loadTool('sewing',keepMonths(2)).catch(()=>({rows:[]})),PQC=loadTool('qc',keepMonths(2)).catch(()=>({rows:[]}));
+  await loadJs('vrt-people-v1.js?v=2.1.2');const VP=window.VRTPeople;if(!VP)throw new Error('人員模組載入失敗');const PCL=VP.loadCloud().catch(()=>{});
   const h=await VP.loadHR();if(h.none||!h.people.length){const e=new Error('這台還沒有 PSJHR 員工資料。請先在這台打開一次 PSJHR（會自動下載），再回來這裡。');e.hr=true;throw e}
-  await VP.loadCloud().catch(()=>{});const map=VP.groupMap(),today=ymdToday();
-  const {rows:sw}=await loadTool('sewing',keepMonths(2)).catch(()=>({rows:[]}));const days=lastDays(sw,30,r=>r.date),D=new Set(days);
+  await PCL;const map=VP.groupMap(),today=ymdToday();
+  const {rows:sw}=await PSW;const days=lastDays(sw,30,r=>r.date),D=new Set(days);
   const lnum=v=>{const m=String(v||'').match(/(\d{1,2})\s*$/);return m?String(+m[1]):''};const byLine=groupBy(sw.filter(r=>D.has(r.date)),r=>lnum(r.lineNo||r.line));
   const lineKey=L=>{const a=byLine.get(lnum(L));return a&&a.length?lineName(a[0]):''};window.EMP_LK=lineKey;
   /* 2026-12-02 Paul：品管卡要有個人數字——用 Final QC 報告的 QC ID（當天有寫用當天，沒寫用今年負責組）；圖表＝每天瑕疵率＋列表 */
-  const {rows:qcr}=await loadTool('qc',keepMonths(2)).catch(()=>({rows:[]}));const QD=new Set(lastDays(qcr,30,r=>r.date));const qcIn=qcr.filter(r=>r&&!r.deleted&&r.reportKind!=='sewingkpi'&&QD.has(r.date));
+  const {rows:qcr}=await PQC;const QD=new Set(lastDays(qcr,30,r=>r.date));const qcIn=qcr.filter(r=>r&&!r.deleted&&r.reportKind!=='sewingkpi'&&QD.has(r.date));
   const qcFac=(()=>{const i=sum(qcIn,r=>+r.inspected||0),j=sum(qcIn,r=>+r.rejected||0);return i?j/i*100:null})();
   const qcOf=p=>{const id=String(+p.id),yl=(VP.linesFor&&VP.linesFor(p.id,today)||[]).map(lnum);const rows=qcIn.filter(r=>{const ins=(r.inspector||[]).map(x=>String(+x));return ins.length?ins.includes(id):yl.includes(lnum(r.line))});
    const i=sum(rows,r=>+r.inspected||0),j=sum(rows,r=>+r.rejected||0);const L=[...new Set(rows.map(r=>lnum(r.line)).concat(yl))].filter(Boolean).sort((a,b)=>a-b);

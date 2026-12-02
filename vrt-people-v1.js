@@ -77,11 +77,15 @@ let IDBP=null;function idb(){if(IDBP)return IDBP;IDBP=new Promise((res,rej)=>{co
 async function iget(k){const d=await idb();return new Promise(r=>{const t=d.transaction('kv').objectStore('kv').get(k);t.onsuccess=()=>r(t.result);t.onerror=()=>r(null)})}
 async function iset(k,v){const d=await idb();return new Promise(r=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>r(true);t.onerror=()=>r(false)})}
 let ROWS=[];const LIS=[];
-async function loadCloud(){const c=await iget('rows').catch(()=>null);if(c&&c.rows)ROWS=c.rows;const G=gas();if(!G)return ROWS;
+/* v2.1.1：人員雲端（負責組、組別對照、停工支援）5 分鐘內用這台存的；過期才重抓，雲端 >10 秒沒回先用這台的、抓到再自動更新畫面。剛存過（h 清空）一定重抓。 */
+let LCP=null;async function loadCloud(force){const c=await iget('rows').catch(()=>null);if(c&&c.rows)ROWS=c.rows;const G=gas();if(!G)return ROWS;
+  if(!force&&c&&c.rows&&c.at&&c.h&&Object.keys(c.h).length&&Date.now()-c.at<5*60e3)return ROWS;
+  if(!LCP)LCP=loadCloud0(c,G).finally(()=>{LCP=null});if(c&&c.rows&&c.h&&Object.keys(c.h).length&&!force)return Promise.race([LCP,new Promise(r=>setTimeout(()=>r(ROWS),10000))]);return LCP}
+async function loadCloud0(c,G){
   try{const m=await fetch(G+'?action=smartManifest&tool='+TOOL+'&t='+Date.now(),{redirect:'follow',cache:'no-store'}).then(r=>r.json());const d=m.data||m,H=d.hashes||{};if(!Object.keys(H).length)return ROWS;
     const ch=(c&&c.h)||{},cb=(c&&c.b)||{},b={},h={};
     await Promise.all(Object.keys(H).map(async k=>{if(ch[k]===H[k]&&cb[k]){b[k]=cb[k];h[k]=H[k];return}const j=await fetch(G+'?action=smartBucket&tool='+TOOL+'&bucket='+encodeURIComponent(k)+'&hash='+encodeURIComponent(H[k])+'&t='+Date.now(),{redirect:'follow',cache:'no-store'}).then(r=>r.json());const x=j.data||j;b[k]=x.records||x.rows||[];h[k]=H[k]}));
-    ROWS=Object.values(b).flat();await iset('rows',{rows:ROWS,h,b})}catch(e){console.warn('[VRTPeople] cloud',e)}LIS.forEach(f=>{try{f()}catch(_){}});return ROWS}
+    ROWS=Object.values(b).flat();await iset('rows',{rows:ROWS,h,b,at:Date.now()})}catch(e){console.warn('[VRTPeople] cloud',e)}LIS.forEach(f=>{try{f()}catch(_){}});return ROWS}
 function smartSync(){return new Promise((res,rej)=>{if(g.VRTSmartSync)return res(g.VRTSmartSync);const s=document.createElement('script');s.src='vrt-smart-sync-v3.js?v=4.19.0';s.onload=()=>g.VRTSmartSync?res(g.VRTSmartSync):rej(new Error('Smart Sync'));s.onerror=()=>rej(new Error('Smart Sync'));document.head.appendChild(s)})}
 async function save(rows){rows=rows.map(r=>Object.assign({},r,{_smartBucket:r.kind==='map'?'people_map':'people_'+String(r.date||'0000').slice(0,4)}));const S=await smartSync();
   const res=await S.push({tool:TOOL,records:rows,meta:{kind:'people',count:rows.length},onStatus:()=>{}});if(res&&res.ok===false)throw new Error(res.error||res.message||'上傳失敗');ROWS=rows;await iset('rows',{rows,h:{},b:{}});LIS.forEach(f=>{try{f()}catch(_){}});return res}
@@ -200,5 +204,5 @@ let SKP=null;function skills(){return SKP||(SKP=(async()=>{const G=gas();if(!G)r
 /* 2026-12-02 Paul：部門主管（例：車間主任管裁剪／車縫／機修／品管；倉庫主管管倉庫＋包裝成品倉；廠協理＝全廠）——人名不寫進程式，存在雲端 head 列，可隨時換人 */
 function heads(){return ROWS.filter(r=>r.kind==='head'&&!r.deleted).sort((a,b)=>String(a.order||9).localeCompare(String(b.order||9))||String(a.from||'').localeCompare(String(b.from||'')))}
 function headsFor(dept){return heads().filter(h=>(h.depts||[]).indexOf('*')>=0||(h.depts||[]).indexOf(dept)>=0)}
-g.VRTPeople={version:'2.1.1',heads,headsFor,mechLines,linesFor,parseMechSheet,parseTechDaily,containers,effPerson,effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
+g.VRTPeople={version:'2.1.2',heads,headsFor,mechLines,linesFor,parseMechSheet,parseTechDaily,containers,effPerson,effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
 })(window);
