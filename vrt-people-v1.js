@@ -122,7 +122,7 @@ const MF={};function manifest(tool){const G=gas();if(!G)return Promise.resolve({
 /* v2.1 2026-12-02 Paul：員工卡看效率很慢／開不了 → 日報桶存 IndexedDB（同 hash 不重抓，只留算效率要的欄位）；雲端讀不到時用這台上次存的。 */
 const PB_KEEP=/^(date|line|lineNo|workers|efficiency|pieces|inspected|rejected|reportKind|_vrtEntity|emp|empno|emp_no|empid|staff|staffid|staffno|inspector|inspectorid|qcby|qc|mechanic|mechanicid|by|worker|operator|person|people|members|crew|responsible|incharge)$/i;
 const slimRec=r=>{const o={};for(const k in r)if(PB_KEEP.test(k))o[k]=r[k];return o};
-const PBI={};async function pbIndex(tool){if(PBI[tool])return PBI[tool];try{PBI[tool]=(await iget('pbi|'+tool))||{}}catch(_){PBI[tool]={}}return PBI[tool]}
+const PBI={},PBP={};function pbIndex(tool){return PBP[tool]||(PBP[tool]=iget('pbi|'+tool).catch(()=>null).then(v=>PBI[tool]=v||{}))}
 let PBW=null;function pbIndexSave(tool){clearTimeout(PBW);PBW=setTimeout(()=>{Object.keys(PBI).forEach(t=>iset('pbi|'+t,PBI[t]).catch(()=>{}))},800)}
 async function prodTool(tool,month){const k=tool+month;if(PT[k])return PT[k];return PT[k]=(async()=>{const G=gas();try{const [H,IX]=await Promise.all([G?manifest(tool):Promise.resolve({}),pbIndex(tool)]);
   const live=Object.keys(H).length>0;const ks=(live?Object.keys(H):Object.keys(IX)).filter(x=>x.indexOf(month)>=0);
@@ -204,5 +204,5 @@ let SKP=null;function skills(){return SKP||(SKP=(async()=>{const G=gas();if(!G)r
 /* 2026-12-02 Paul：部門主管（例：車間主任管裁剪／車縫／機修／品管；倉庫主管管倉庫＋包裝成品倉；廠協理＝全廠）——人名不寫進程式，存在雲端 head 列，可隨時換人 */
 function heads(){return ROWS.filter(r=>r.kind==='head'&&!r.deleted).sort((a,b)=>String(a.order||9).localeCompare(String(b.order||9))||String(a.from||'').localeCompare(String(b.from||'')))}
 function headsFor(dept){return heads().filter(h=>(h.depts||[]).indexOf('*')>=0||(h.depts||[]).indexOf(dept)>=0)}
-g.VRTPeople={version:'2.1.2',heads,headsFor,mechLines,linesFor,parseMechSheet,parseTechDaily,containers,effPerson,effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
+g.VRTPeople={version:'2.1.3',heads,headsFor,mechLines,linesFor,parseMechSheet,parseTechDaily,containers,effPerson,effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
 })(window);

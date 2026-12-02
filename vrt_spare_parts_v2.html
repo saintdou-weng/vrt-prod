@@ -690,7 +690,7 @@ function fillFilterSelects(){
    並算他負責的組換了多少零件／機針；卡片上顯示。名單＝PSJHR 機修相關組別自動帶入，可以加人或拿掉（存生產人員雲端 kind:'mechStaff'）。 */
 const MECH_RE=/mechanic|machine\s*on\s*line|mechine\s*on\s*line|m\s*&\s*e|^me$|maint|mainternace|機修|工務/i;
 let MECH={HR:null,sel:null};
-function mechLoadP(){return window.VRTPeople?Promise.resolve(window.VRTPeople):new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='vrt-people-v1.js?v=2.1.2';sc.onload=()=>res(window.VRTPeople);sc.onerror=()=>rej(new Error('vrt-people-v1.js'));document.head.appendChild(sc)})}
+function mechLoadP(){return window.VRTPeople?Promise.resolve(window.VRTPeople):new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='vrt-people-v1.js?v=2.1.3';sc.onload=()=>res(window.VRTPeople);sc.onerror=()=>rej(new Error('vrt-people-v1.js'));document.head.appendChild(sc)})}
 const mechLn=v=>{const m=String(v==null?'':v).match(/(\d{1,2})/);return m?'L'+(+m[1]):String(v||'').trim().toUpperCase()};
 function mechDay(){const d=new Date(Date.now()+7*3600e3);return d.toISOString().slice(0,10)}
 function mechAdd(d,n){const t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)}
