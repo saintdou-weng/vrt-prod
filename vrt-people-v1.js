@@ -29,6 +29,8 @@ const pid=no=>{const m=String(no).match(/^0*([A-Za-z]?\d+)/);return m?m[1]:Strin
 function unpack(b){if(!b||!Array.isArray(b.rows))return [];let c=b.cols||[];if(typeof c==='string'){try{c=JSON.parse(c)}catch(_){c=[]}}return b.rows.map(a=>Array.isArray(a)?Object.fromEntries(c.map((k,i)=>[k,a[i]])):a).filter(Boolean)}
 function roster(db){const M=new Map(),F=[['name','name'],['en','name_en'],['grp','group'],['pos','position'],['dept','dept'],['join','join_date'],['exit','leave_date'],['status','status'],['sex','sex']];
   (db.emp||[]).concat(db.empdet||[]).forEach(r=>{if(!r||!T(r.emp_no))return;const id=T(r.emp_no),o=M.get(id)||{id};F.forEach(([a,b])=>{if(T(r[b]))o[a]=T(r[b])});M.set(id,o)});
+  /* 2026-12-02 Paul：IE 一位早就離職還算在職——員工清冊（emp）寫離職，但較舊的明細（empdet）寫在職把它蓋掉；離職以清冊為準 */
+  (db.emp||[]).forEach(r=>{const o=M.get(T(r.emp_no));if(!o)return;if(/離職|离职|resign|terminat|inactive/i.test(T(r.status))){o.status=T(r.status);if(T(r.leave_date))o.exit=T(r.leave_date)}});
   const jc={};(db.jobcode||[]).forEach(j=>jc[j.code]=j.desc);(db.emp||[]).forEach(r=>{const o=M.get(T(r.emp_no));if(o&&!o.pos&&r.title_code)o.pos=jc[r.title_code]||r.title_code;if(o&&!o.dept&&r.dept_code)o.dept=r.dept_code});
   [...(db.basepay||[]),...(db.contact||[])].forEach(r=>{const o=M.get(T(r.emp_no));if(!o)return;if(!o.dept&&r.dept&&!/^\d{3}$/.test(r.dept))o.dept=T(r.dept);if(!o.pos&&r.title)o.pos=T(r.title)});
   ['emp','empdet'].forEach(k=>Object.entries((db.edits||{})[k]||{}).forEach(([id,p])=>{const o=M.get(T(id));if(!o||!p||typeof p!=='object')return;if(p.del&&k==='emp'){M.delete(T(id));return}const f=p.f||p.fields||p;F.forEach(([a,b])=>{if(Object.prototype.hasOwnProperty.call(f,b))o[a]=T(f[b])})}));
@@ -171,5 +173,8 @@ const containers=()=>ROWS.filter(r=>r.kind==='cont'&&!r.deleted).map(r=>Object.a
 let SKP=null;function skills(){return SKP||(SKP=(async()=>{const G=gas();if(!G)return new Map();try{const m=await fetch(G+'?action=smartManifest&tool=skills&t='+Date.now(),{redirect:'follow',cache:'no-store'}).then(r=>r.json());const H=(m.data||m).hashes||{};const ks=Object.keys(H);
   const bs=await Promise.all(ks.map(x=>fetch(G+'?action=smartBucket&tool=skills&bucket='+encodeURIComponent(x)+'&hash='+encodeURIComponent(H[x]),{redirect:'follow'}).then(r=>r.json()).then(j=>((j.data&&j.data.records)||[]).map(r=>r._vrtValue||r)).catch(()=>[])));const M=new Map();
   bs.flat().filter(r=>r&&r.emp&&!r.deleted&&r.kind!=='op').forEach(r=>{const k=pid(r.emp);if(!M.has(k))M.set(k,[]);M.get(k).push(r)});return M}catch(_){return new Map()}})())}
-g.VRTPeople={version:'2.0.1',mechLines,linesFor,parseMechSheet,parseTechDaily,containers,effPerson,effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
+/* 2026-12-02 Paul：部門主管（例：車間主任管裁剪／車縫／機修／品管；倉庫主管管倉庫＋包裝成品倉；廠協理＝全廠）——人名不寫進程式，存在雲端 head 列，可隨時換人 */
+function heads(){return ROWS.filter(r=>r.kind==='head'&&!r.deleted).sort((a,b)=>String(a.order||9).localeCompare(String(b.order||9))||String(a.from||'').localeCompare(String(b.from||'')))}
+function headsFor(dept){return heads().filter(h=>(h.depts||[]).indexOf('*')>=0||(h.depts||[]).indexOf(dept)>=0)}
+g.VRTPeople={version:'2.0.2',heads,headsFor,mechLines,linesFor,parseMechSheet,parseTechDaily,containers,effPerson,effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
 })(window);
