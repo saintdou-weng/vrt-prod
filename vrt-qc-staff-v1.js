@@ -63,7 +63,7 @@
     const on = LIST.filter(x => x.lines.length), off = LIST.filter(x => !x.lines.length);
     const card = (x, i) => '<div class="qs-c" data-i="' + i + '"><div class="qs-h"><div class="qs-ph" data-ph="' + E(x.p.id) + '">👤</div><div style="flex:1;min-width:0"><b>' + E(x.p.name || x.p.en || x.p.id) + '</b><div style="font-size:11.5px;color:#64748b">' + E(x.p.id) + ' · ' + E(x.p.grp || '') + '</div></div></div>' +
       '<div style="margin:6px 0">' + (x.lines.length ? x.lines.map(l => '<span class="qs-p">' + E(l) + '</span>').join('') + (x.o ? ' <small style="color:#64748b">' + E(x.o.last) + '</small>' : '') : '<small style="color:#b45309">報告上還沒出現這個工號（還沒分組）</small>') + '</div>' +
-      '<div class="qs-k"><div><b data-f="eff">…</b><span>' + yr + ' 年負責組效率</span></div><div><b data-f="rate">…</b><span>負責組瑕疵率</span></div><div><b>' + (x.days || '—') + '</b><span>報告天數</span></div></div></div>';
+      '<div class="qs-k"><div><b data-f="rate">…</b><span>負責組瑕疵率</span></div><div><b data-f="eff">…</b><span>' + yr + ' 年負責組效率</span></div><div><b>' + (x.days || '—') + '</b><span>報告天數</span></div></div></div>';
     box.innerHTML = '<div class="qs-note">👷 <b>品管人員 ' + LIST.length + '</b>（已分組 ' + on.length + '）。報告右上角「QC ID」會自動分到每個人；當天報告有寫就用當天那幾組，沒有就用最新報告的組別當今年負責組。<br>' +
       '📏 <b>怎麼算</b>：主要效率＝負責組的<b>車縫效率</b>（跟車組獎金同一把尺，在幾組就依天數平均）；旁邊並列負責組的<b>瑕疵率</b>只當品質看板，不拿來排名——高可能是車組做得差、低可能是漏抓；以後有客戶驗貨退貨資料再加「漏抓率」。</div>' +
       '<div class="qs-g">' + on.map((x, i) => card(x, i)).join('') + '</div>' +
