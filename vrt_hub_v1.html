@@ -6,7 +6,7 @@
 <title>VRT 生產平台</title>
 <script src="vrt-deploy-config.js?v=4.25.0"></script>
 <script src="vrt-platform-v40.js?v=4.60.6"></script>
-<script>/* 先套主題，免得閃一下 */(function(){var t='';try{t=localStorage.getItem('vrt_theme')||''}catch(e){}if(!t)t=(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';document.documentElement.setAttribute('data-theme',t)})();</script>
+<script>window.HUB_DEFER=/^#open=/.test(location.hash||'');/* 先套主題，免得閃一下 */(function(){var t='';try{t=localStorage.getItem('vrt_theme')||''}catch(e){}if(!t)t=(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';document.documentElement.setAttribute('data-theme',t)})();</script>
 <script src="vrt-theme-v1.js?v=4.60.6"></script>
 <script src="vrt-item-photos-v1.js?v=4.63.0"></script>
 <script src="vrt-photo-import-v1.js?v=4.63.0"></script>
@@ -225,7 +225,9 @@ function render(){
   st.querySelectorAll('iframe,.pane').forEach(x=>x.classList.remove('on'));
   if(tab==='drill'){let p=st.querySelector('.pane');if(!p){p=document.createElement('div');p.className='pane';st.appendChild(p);DRILL.mount(p,hub.drill,q)}p.classList.add('on')}
   else{const t=hub.tabs.find(x=>x[0]===tab);let f=st.querySelector(`iframe[data-t="${tab}"]`);
-    if(!f){f=document.createElement('iframe');f.dataset.t=tab;f.title=t[1];f.src=t[2]+'?v='+V+'&embed=1';st.appendChild(f)}f.classList.add('on')}
+    /* v4.61 Paul：員工卡開很慢 → 從連結直接開卡片（#open=）時，背後的總覽頁先不載（它會讀很多本機資料、卡住畫面），卡片關掉才載 */
+    if(!f){f=document.createElement('iframe');f.dataset.t=tab;f.title=t[1];const src=t[2]+'?v='+V+'&embed=1';st.appendChild(f);
+      const sheetOn=()=>!!document.querySelector('.sheet.on');if(window.HUB_DEFER){const t0=Date.now();let seen=false;const w=()=>{if(sheetOn()){seen=true;return setTimeout(w,1500)}if(!seen&&Date.now()-t0<5000)return setTimeout(w,400);window.HUB_DEFER=false;f.src=src};setTimeout(w,400)}else f.src=src}f.classList.add('on')}
   cur={hub:hub.id,tab};
 }
 window.addEventListener('hashchange',render);
