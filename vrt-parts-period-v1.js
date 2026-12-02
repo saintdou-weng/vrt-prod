@@ -73,7 +73,7 @@
         else L2.forEach(v=>{h+='<h4>🗓 '+E(v.k)+' · '+mny(v.a)+' · '+v.items.size+Lx(' 品項',' items')+'</h4>'+itemsTable(v)});
         h+='<p><button type="button" class="btn" id="pp-all">'+(SHOW_ALL?'▲ '+Lx('收起逐筆紀錄','Hide rows'):'📋 '+Lx('列出每一筆（可編輯／刪除）','List every row (edit / delete)')+'（'+xs.length+'）')+'</button></p>';
         box.innerHTML=h;tw.parentNode.insertBefore(box,tw);tw.style.display=SHOW_ALL?'':'none';
-        box.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{try{gv('PART_PERIOD_SELECTED').month=b.dataset.m;const F=gv('FILTER');F.periodKey=b.dataset.m;g.setPartsPeriod('month')}catch(_){}});box.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{const k=b.dataset.k;try{if(mode==='month'){gv('PART_PERIOD_SELECTED').day=k;g.setPartsPeriod('day')}else{gv('PART_PERIOD_SELECTED').month=k;g.setPartsPeriod('month')}}catch(_){}});
+        const goP=(md,k)=>{try{gv('PART_PERIOD_SELECTED')[md]=k;const F=gv('FILTER');F.date=md==='day'?'today':md;F.periodKey=k;try{g.syncGlobalPeriodUi43()}catch(_){}g.renderHistory();document.getElementById('pp-cards')&&document.getElementById('pp-cards').scrollIntoView({block:'start'})}catch(e){console.warn(e)}};/* 留在採購記錄，不跳到別的分頁 */box.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>goP('month',b.dataset.m));box.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{const k=b.dataset.k;if(mode==='month')goP('day',k);else goP('month',k)});
         box.querySelector('#pp-all').onclick=()=>{SHOW_ALL=!SHOW_ALL;g.renderHistory()};
       }catch(e){console.warn('[parts-period]',e)}
     };
