@@ -54,3 +54,8 @@
 (function(){try{if(window.VRT_HUBS||window.VRTKeynote||document.getElementById('vrtKnJs'))return;var s=document.createElement('script');s.id='vrtKnJs';s.src='vrt-row-keynote-v1.js?v=4.59.4';s.async=true;(document.head||document.documentElement).appendChild(s)}catch(e){}})();
 /* v4.51（Paul 11/22：各分頁上面的 KPI 小卡點了沒反應）→ KPI 卡交給共用 psj-keynote（大字卡＋同區明細：各期走勢、各客戶／款式／線別、最大幾筆，可連續往下滑）；列表的列仍由 VRTKeynote 負責 */
 (function(){try{if(window.VRT_HUBS||window.PSJKN||document.getElementById('vrtPknJs'))return;window.__vrtKpiLoose=1;var s=document.createElement('script');s.id='vrtPknJs';s.src='https://saintdou-weng.github.io/ac-admin/shared/psj-keynote.js?v=31';s.defer=true;(document.head||document.documentElement).appendChild(s)}catch(e){}})();
+
+/* 2026-12-02 Paul：員工照片看起來反光（PSJHR 證件照多是白底、臉偏亮）→ 所有人員照片統一壓亮度、加對比，臉才看得清楚 */
+(function(){try{if(document.getElementById('vrt-photo-deglare'))return;var s=document.createElement('style');s.id='vrt-photo-deglare';
+s.textContent='[data-mph],[data-ph],.av,.ph,.pp .av,.emp-photo,.sh-photo,img.emp,img[data-emp-photo],.apc-h img{filter:brightness(.86) contrast(1.16) saturate(1.08)}';
+(document.head||document.documentElement).appendChild(s);}catch(e){}})();
