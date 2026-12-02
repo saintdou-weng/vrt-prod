@@ -600,14 +600,20 @@ function empGroups(){return once('emp',async()=>{await loadJs('vrt-people-v1.js?
   const {rows:sw}=await loadTool('sewing',keepMonths(2)).catch(()=>({rows:[]}));const days=lastDays(sw,30,r=>r.date),D=new Set(days);
   const lnum=v=>{const m=String(v||'').match(/(\d{1,2})\s*$/);return m?String(+m[1]):''};const byLine=groupBy(sw.filter(r=>D.has(r.date)),r=>lnum(r.lineNo||r.line));
   const lineKey=L=>{const a=byLine.get(lnum(L));return a&&a.length?lineName(a[0]):''};window.EMP_LK=lineKey;
+  /* 2026-12-02 Paul：品管卡要有個人數字——用 Final QC 報告的 QC ID（當天有寫用當天，沒寫用今年負責組）；圖表＝每天瑕疵率＋列表 */
+  const {rows:qcr}=await loadTool('qc',keepMonths(2)).catch(()=>({rows:[]}));const QD=new Set(lastDays(qcr,30,r=>r.date));const qcIn=qcr.filter(r=>r&&!r.deleted&&r.reportKind!=='sewingkpi'&&QD.has(r.date));
+  const qcFac=(()=>{const i=sum(qcIn,r=>+r.inspected||0),j=sum(qcIn,r=>+r.rejected||0);return i?j/i*100:null})();
+  const qcOf=p=>{const id=String(+p.id),yl=(VP.linesFor&&VP.linesFor(p.id,today)||[]).map(lnum);const rows=qcIn.filter(r=>{const ins=(r.inspector||[]).map(x=>String(+x));return ins.length?ins.includes(id):yl.includes(lnum(r.line))});
+   const i=sum(rows,r=>+r.inspected||0),j=sum(rows,r=>+r.rejected||0);const L=[...new Set(rows.map(r=>lnum(r.line)).concat(yl))].filter(Boolean).sort((a,b)=>a-b);
+   const sl=sw.filter(r=>D.has(r.date)&&L.includes(lnum(r.lineNo||r.line)));return {rows,L,rate:i?j/i*100:null,ins:i,rej:j,eff:sl.length?effW(sl):null}};
   const ppl=h.people.filter(p=>VP.activeOn(p,today)).map(p=>Object.assign({},p,{d:VP.deptOf(p,map),role:VP.roleOf(p),line:VP.lineOf(p)}));
   const byGrp=groupBy(ppl,p=>(p.grp||p.dept||'—'));const dn=k=>{const x=VP.DEPTS.find(d=>d[0]===k);return x?x[1]+' '+x[2]:'❔ 未分類'};
   const rn=k=>{const x=VP.ROLE.find(r=>r[0]===k);return x?x[1]:'組員'};const fac=effW(sw.filter(r=>D.has(r.date)));
-  return ppl.map(p=>{const ls=byLine.get(lnum(p.line))||[],le=effW(ls),lk=p.line?lineKey(p.line):'';const sim=ls.length?le:(p.d==='sew'||p.line)?fac:null;
+  return ppl.map(p=>{const ls=byLine.get(lnum(p.line))||[],le=effW(ls),lk=p.line?lineKey(p.line):'';const isQC=p.d==='qc',Q=isQC?qcOf(p):null;const sim=isQC?(Q.eff!=null?Q.eff:null):ls.length?le:(p.d==='sew'||p.line)?fac:null;
    const AS=VP.assignOf(p),JB=VP.JOBS.find(j=>j[0]===AS.job);
    return {lines:AS.lines,job:JB?JB[1]:'',key:String(p.id),kind:'員工',title:p.name||p.en||p.id,alt:p.en||'',sub:E([p.id,p.grp||p.dept,p.pos].filter(Boolean).join(' · ')),line:p.line||'',chip:dn(p.d).split(' ')[1]||'',search:[p.id,p.name,p.en,p.grp,p.dept,p.pos,dn(p.d)].join(' '),pid:VP.pid(p.id),
     badge:`<span class="tag">${E(rn(p.role))}</span>`,
-    kpis:[[E(dn(p.d)),'部門'],[E(p.line||p.grp||'—'),'線別／組別'],[sim!=null?P(sim):'—','🧪 個人效率（模擬）',effCls(sim)],[E(tenure(p.join)||'—'),'年資']],
+    kpis:isQC?[[E(dn(p.d)),'部門'],[E(Q.L.length?Q.L.map(x=>'L'+x).join('、'):(p.grp||'—')),'負責組'],[Q.rate!=null?Q.rate.toFixed(2)+'%':'—','🔍 負責組瑕疵率（近 30 天）'],[sim!=null?P(sim):'—','🧵 負責組車縫效率',effCls(sim)]]:[[E(dn(p.d)),'部門'],[E(p.line||p.grp||'—'),'線別／組別'],[sim!=null?P(sim):'—','🧪 個人效率（模擬）',effCls(sim)],[E(tenure(p.join)||'—'),'年資']],
     detail:()=>{const isSew=p.d==='sew'||!!lnum(p.line);const mates=(byGrp.get(p.grp||p.dept||'—')||[]).filter(x=>x.id!==p.id),heads=mates.filter(x=>x.role!=='member');
      const st=[...groupBy(ls,r=>r.styleNo)].map(([s,b])=>[s,sum(b,r=>r.pieces)]).sort((a,b)=>b[1]-a[1]).slice(0,8);const mv=VP.moves().filter(m=>VP.pid(m.emp)===VP.pid(p.id)).slice(-10).reverse();
      const chip=x=>link('emp',x.id,(x.name||x.en||x.id)+(x.role!=='member'?' · '+rn(x.role):''));
@@ -615,6 +621,8 @@ function empGroups(){return once('emp',async()=>{await loadJs('vrt-people-v1.js?
       <h4>🔗 往下連</h4><p>${lk?'🧵 線別 '+link('line',lk,p.line||lk)+' · ':''}${st.length?'👕 這條線近 30 天的款：'+st.map(([s,n])=>link('style',styleK(s),s)+' <small class="note">'+F(n)+'</small>').join('、'):''}</p>
       ${heads.length?`<p>👑 組長／助理：${heads.map(chip).join('、')}</p>`:''}${mates.length?`<details><summary>👥 同組同事 ${mates.length} 人（點了看他們的卡）</summary><p style="line-height:2">${mates.slice(0,80).map(chip).join('、')}</p></details>`:''}
       <h4>🛠️ 負責工作／線別</h4><div class="empWork" data-id="${E(p.id)}"><p class="note">⏳</p></div>
+      ${isQC?`<h4>🔍 品管：負責組瑕疵率＋效率</h4>${kv([['負責組',Q.L.length?Q.L.map(x=>'L'+x).join('、'):'報告上還沒出現這個工號（還沒分組）'],['負責組瑕疵率（近 30 天）',Q.rate!=null?Q.rate.toFixed(2)+'%（'+F(Q.rej)+' / '+F(Q.ins)+' 件）':'—'],['全廠瑕疵率（近 30 天）',qcFac!=null?qcFac.toFixed(2)+'%':'—'],['負責組車縫效率（近 30 天）',Q.eff!=null?P(Q.eff):'—']])}<p class="note">瑕疵率高可能是車組做得差、低也可能是漏抓，所以跟全廠比著看；負責組依 Final QC 報告的 QC ID（當天有寫用當天，沒寫用今年負責組）。</p>
+      ${Q.rows.length?CH.bars(dailySeries(Q.rows,[...new Set(Q.rows.map(r=>r.date))].sort(),x=>+x.rejected||0,b=>{const i=sum(b,r=>+r.inspected||0);return i?sum(b,r=>+r.rejected||0)/i*100:null}),{v2:true,v2Unit:'%',legend:'長條＝每天瑕疵件數，橘線＝瑕疵率'})+table([['日期',r=>E(r.date)],['組',r=>E(r.line)],['檢驗',r=>F(+r.inspected||0)],['瑕疵',r=>F(+r.rejected||0)],['瑕疵率',r=>(+r.inspected?((+r.rejected||0)/(+r.inspected)*100).toFixed(2)+'%':'—')]],Q.rows.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(a.line).localeCompare(String(b.line),'en',{numeric:true}))):'<p class="note">近 30 天的 Final QC 報告裡沒有這個人負責的組。</p>'}`:''}
       <h4>📈 效率</h4>${kv([['🧪 個人效率（模擬）',sim!=null?P(sim)+(ls.length?'（依所在線近 30 天）':'（依全廠車縫平均）'):'—'],['所在線近 30 天',ls.length?P(le):'—'],['所在線近 30 天件數',ls.length?F(sum(ls,r=>r.pieces)):'—']])}<p class="note">🧪 模擬值：還沒有個人計件資料，先用所在線（或全廠）效率代入；只供參考，不能拿來算績效或獎金。</p>
       ${ls.length?CH.bars(dailySeries(ls,days,x=>x.pieces,b=>effW(b)),{v2:true,v2Unit:'%',legend:'長條＝所在線每天件數，橘線＝效率'}):''}
       <h4>📊 歷史效率（依出勤，每天／每月）</h4><div class="empEh" data-id="${E(p.id)}"><p class="note">⏳</p></div>
