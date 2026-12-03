@@ -602,7 +602,7 @@ function sewerGroupsOld(){return once('sewer',async()=>{const db=await hrIdb();c
 /* v4.56（Paul 11/29）每一位員工都是一張卡（不只車工）：出勤、效率（🧪 模擬）、多能工、停工／支援，
    而且每一段都能再點下去 → 線別 → 款式 → 這條線的人 → 回到員工（循環）；同組同事、組長也能點。資料只讀 PSJHR 與平台雲端，不虛構。 */
 function empGroups(){return once('emp',async()=>{/* v4.61 同時開始讀：日報（車縫、品管）、人員雲端、PSJHR，不再一個等一個 */const PSW=loadTool('sewing',keepMonths(2)).catch(()=>({rows:[]})),PQC=loadTool('qc',keepMonths(2)).catch(()=>({rows:[]}));
-  await loadJs('vrt-people-v1.js?v=2.1.3');const VP=window.VRTPeople;if(!VP)throw new Error('人員模組載入失敗');const PCL=VP.loadCloud().catch(()=>{});
+  await loadJs('vrt-people-v1.js?v=2.1.4');const VP=window.VRTPeople;if(!VP)throw new Error('人員模組載入失敗');const PCL=VP.loadCloud().catch(()=>{});
   const h=await VP.loadHR();if(h.none||!h.people.length){const e=new Error('這台還沒有 PSJHR 員工資料。請先在這台打開一次 PSJHR（會自動下載），再回來這裡。');e.hr=true;throw e}
   await PCL;const map=VP.groupMap(),today=ymdToday();
   const {rows:sw}=await PSW;const days=lastDays(sw,30,r=>r.date),D=new Set(days);
@@ -617,11 +617,11 @@ function empGroups(){return once('emp',async()=>{/* v4.61 同時開始讀：日�
   const ppl=h.people.filter(p=>VP.activeOn(p,today)).map(p=>Object.assign({},p,{d:VP.deptOf(p,map),role:VP.roleOf(p),line:VP.lineOf(p)}));
   const byGrp=groupBy(ppl,p=>(p.grp||p.dept||'—'));const dn=k=>{const x=VP.DEPTS.find(d=>d[0]===k);return x?x[1]+' '+x[2]:'❔ 未分類'};
   const rn=k=>{const x=VP.ROLE.find(r=>r[0]===k);return x?x[1]:'組員'};const fac=effW(sw.filter(r=>D.has(r.date)));
-  return ppl.map(p=>{const ls=byLine.get(lnum(p.line))||[],le=effW(ls),lk=p.line?lineKey(p.line):'';const isQC=p.d==='qc',Q=isQC?qcOf(p):null;if(isQC&&!Q.L.length){Q.rate=qcFac;Q.allF=true}const sim=isQC?(Q.eff!=null?Q.eff:fac):ls.length?le:(p.d==='sew'||p.line)?fac:null;
+  return ppl.map(p=>{/* 12/03 Paul：大組長管好幾組 → 用那幾組合計 */const ML=((VP.linesFor&&VP.linesFor(p.id,today))||[]).length?VP.linesFor(p.id,today):VP.assignOf(p).lines||[];const ls=ML.length>1?ML.flatMap(l=>byLine.get(lnum(l))||[]):(byLine.get(lnum(p.line))||[]),le=effW(ls),lk=p.line?lineKey(p.line):'';const isQC=p.d==='qc',Q=isQC?qcOf(p):null;if(isQC&&!Q.L.length){Q.rate=qcFac;Q.allF=true}const sim=isQC?(Q.eff!=null?Q.eff:fac):ls.length?le:(p.d==='sew'||p.line)?fac:null;
    const AS=VP.assignOf(p),JB=VP.JOBS.find(j=>j[0]===AS.job);
    return {m:isQC?(Q.rate!=null?Q.rate:null):sim,mT:isQC?'瑕疵率':'效率',isQC,role:rn(p.role),pos:p.pos||'',lines:isQC&&Q.L.length?Q.L.map(x=>'L'+x):(VP.linesFor&&(VP.linesFor(p.id,today)||[]).length?VP.linesFor(p.id,today):AS.lines),job:JB?JB[1]:'',key:String(p.id),kind:'員工',title:p.name||p.en||p.id,alt:p.en||'',sub:E([p.id,p.grp||p.dept,p.pos].filter(Boolean).join(' · ')),line:p.line||'',chip:dn(p.d).split(' ')[1]||'',search:[p.id,p.name,p.en,p.grp,p.dept,p.pos,dn(p.d)].join(' '),pid:VP.pid(p.id),
     badge:`<span class="tag">${E(rn(p.role))}</span>`,
-    kpis:isQC?[[E(dn(p.d)),'部門'],[E(Q.L.length?Q.L.map(x=>'L'+x).join('、'):(p.grp||'—')),'負責組'],[Q.rate!=null?Q.rate.toFixed(2)+'%':'—',Q.allF?'🔍 全廠瑕疵率（還沒分組，模擬）':'🔍 負責組瑕疵率（近 30 天）'],[sim!=null?P(sim):'—','🧵 負責組車縫效率',effCls(sim)]]:[[E(dn(p.d)),'部門'],[E(p.line||p.grp||'—'),'線別／組別'],[sim!=null?P(sim):'—','🧪 個人效率（模擬）',effCls(sim)],[E(tenure(p.join)||'—'),'年資']],
+    kpis:isQC?[[E(dn(p.d)),'部門'],[E(Q.L.length?Q.L.map(x=>'L'+x).join('、'):(p.grp||'—')),'負責組'],[Q.rate!=null?Q.rate.toFixed(2)+'%':'—',Q.allF?'🔍 全廠瑕疵率（還沒分組，模擬）':'🔍 負責組瑕疵率（近 30 天）'],[sim!=null?P(sim):'—','🧵 負責組車縫效率',effCls(sim)]]:[[E(dn(p.d)),'部門'],[E(p.line||p.grp||'—'),'線別／組別'],[sim!=null?P(sim):'—',ML.length>1?'🧪 負責 '+ML.join('、')+' 合計（模擬）':'🧪 個人效率（模擬）',effCls(sim)],[E(tenure(p.join)||'—'),'年資']],
     detail:()=>{const isSew=p.d==='sew'||!!lnum(p.line);const mates=(byGrp.get(p.grp||p.dept||'—')||[]).filter(x=>x.id!==p.id),heads=mates.filter(x=>x.role!=='member');
      const st=[...groupBy(ls,r=>r.styleNo)].map(([s,b])=>[s,sum(b,r=>r.pieces)]).sort((a,b)=>b[1]-a[1]).slice(0,8);const mv=VP.moves().filter(m=>VP.pid(m.emp)===VP.pid(p.id)).slice(-10).reverse();
      const chip=x=>link('emp',x.id,(x.name||x.en||x.id)+(x.role!=='member'?' · '+rn(x.role):''));

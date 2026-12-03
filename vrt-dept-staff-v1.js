@@ -22,7 +22,7 @@
     fg: { ic: '📦', zh: '成品人員', match: (p, d) => d === 'fg' && !PACK.test(txt(p)) && !IRON.test(txt(p)), algo: '', note: '先列人員和出勤；成品倉效率（入庫／出貨件數、搬櫃數）以後再定。' },
     sample: { ic: '🧪', zh: '樣本人員', match: (p, d) => SAMPLE.test(txt(p)), algo: 'sample', note: '試算：樣品記錄裡「打樣人」是他的筆數、件數（不是 %）。打樣人要填工號或姓名才對得上。' }
   };
-  function loadP() { return g.VRTPeople ? Promise.resolve(g.VRTPeople) : new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vrt-people-v1.js?v=2.1.3'; s.onload = () => res(g.VRTPeople); s.onerror = () => rej(new Error('vrt-people-v1.js')); document.head.appendChild(s); }); }
+  function loadP() { return g.VRTPeople ? Promise.resolve(g.VRTPeople) : new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vrt-people-v1.js?v=2.1.4'; s.onload = () => res(g.VRTPeople); s.onerror = () => rej(new Error('vrt-people-v1.js')); document.head.appendChild(s); }); }
   function loadS() { return g.VRTSample ? Promise.resolve(g.VRTSample) : new Promise(res => { const s = document.createElement('script'); s.src = 'vrt-sample-v1.js?v=1.0.0'; s.onload = () => res(g.VRTSample || null); s.onerror = () => res(null); document.head.appendChild(s); }); }
   function css() {
     if (document.getElementById('dsCss')) return; const s = document.createElement('style'); s.id = 'dsCss';

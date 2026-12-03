@@ -4,7 +4,7 @@
 <script src="vrt-platform-v40.js?v=4.60.6"></script>
 <script src="vrt-theme-v1.js?v=4.60.6"></script>
 <script src="vrt-smart-sync-v3.js?v=4.19.0"></script>
-<script src="vrt-people-v1.js?v=2.1.3"></script>
+<script src="vrt-people-v1.js?v=2.1.4"></script>
 <style>
 :root{--bg:#f4f6fb;--card:#fff;--ink:#0f172a;--mut:#5b6678;--line:#e2e8f0;--acc:#4f46e5;--acc2:#eef2ff;--ok:#047857;--warn:#b45309;--crit:#b91c1c;--chip:#f1f5f9}
 [data-theme=dark]{--bg:#0f1626;--card:#16213a;--ink:#f1f5f9;--mut:#a3adbd;--line:#25324f;--acc:#818cf8;--acc2:#1e2a4a;--ok:#34d399;--warn:#fbbf24;--crit:#f87171;--chip:#1e2a45}
@@ -112,6 +112,13 @@ function effBlock(p){const pct=v=>v==null?'—':(v>1.5?v:v*100).toFixed(1)+'%';
   if(!PROD)return `<p class="note">⏳ ${T('讀取車縫日報…','Loading sewing reports…','')}</p>`;
   /* Paul 11/28：沒有個人實績也先給「模擬」值，先有再修正。模擬＝他所在線當天效率 → 該線近 30 天 → 全廠近 30 天，一律標 🧪 模擬 */
   const all=[...PROD.eff30.values()].filter(v=>v!=null),fac=all.length?all.reduce((a,b)=>a+b,0)/all.length:null;
+  /* 12/03 Paul：管好幾組（大組長 L1,2,3）要看那幾組合起來的效率，也分列每組 */
+  const A0=P.assignOf(p),ML=(A0.lines||[]).filter(l=>PROD.line.has(l)||PROD.eff30.has(l));
+  if(ML.length>1){const W=l=>{const x=PROD.line.get(l);return x&&x.workers>0?x.workers:1};let a=0,b=0,a3=0,b3=0;ML.forEach(l=>{const x=PROD.line.get(l);if(x&&x.eff!=null){a+=(x.eff>1.5?x.eff/100:x.eff)*W(l);b+=W(l)}const y=PROD.eff30.get(l);if(y!=null){a3+=(y>1.5?y/100:y)*W(l);b3+=W(l)}});
+   const tv=b?a/b:null,mv=b3?a3/b3:null;
+   return `<dl class="kv"><dt>${T('負責組','Lines','')}</dt><dd>${E(ML.join('、'))}</dd><dt>${T('當天合計效率','Combined eff. this day','')}</dt><dd><b>${pct(tv)}</b></dd><dt>${T('近 30 天合計效率','Combined eff. 30 days','')}</dt><dd><b>${pct(mv)}</b></dd><dt>🧪 ${T('個人效率（模擬）','Personal eff. (simulated)','')}</dt><dd><span style="color:var(--warn)">${pct(tv!=null?tv:mv)}</span> <small class="note">${T('依負責各組合計（人數加權）','from lines served, headcount-weighted','')}</small></dd></dl>
+   <table class="t"><tr><th>${T('組','Line','')}</th><th>${T('當天','This day','')}</th><th>${T('近 30 天','30 days','')}</th><th>${T('人數','Workers','')}</th></tr>${ML.map(l=>{const x=PROD.line.get(l);return `<tr><td>${E(l)}</td><td>${x?pct(x.eff):'—'}</td><td>${pct(PROD.eff30.get(l))}</td><td>${x&&x.workers?x.workers:'—'}</td></tr>`}).join('')}</table>
+   <p class="note">${T('合計＝各組效率依當天人數加權平均；下面歷史也用這幾組合計。','Combined = headcount-weighted average; history below uses the same lines.','')}</p>`}
   const t=p.line&&PROD.line.get(p.line),m=p.line&&PROD.eff30.get(p.line);const sim=t&&t.eff!=null?[t.eff,T('所在線當天','line, this day','')]:m!=null?[m,T('所在線近 30 天','line, 30 days','')]:fac!=null&&(p.d==='sew'||p.line)?[fac,T('全廠車縫近 30 天平均','factory sewing 30-day avg','')]:null;
   return `<dl class="kv">${p.line?`<dt>${T('線別','Line','')}</dt><dd>${E(p.line)}</dd><dt>${T('當天線效率','Line eff. this day','')}</dt><dd>${t?pct(t.eff):T('當天沒有日報','No report','')}</dd><dt>${T('近 30 天線效率','Line eff. 30 days','')}</dt><dd>${pct(m)}</dd>`:''}<dt>🧪 ${T('個人效率（模擬）','Personal eff. (simulated)','')}</dt><dd>${sim?`<span style="color:var(--warn)">${pct(sim[0])}</span> <small class="note">${T('依','from ','')}${sim[1]}</small>`:'—'}</dd></dl><p class="note">${T('🧪 模擬值：還沒有個人計件資料，先用所在線（或全廠）效率代入，只供參考，不能拿來算績效或獎金。有個人實績後自動改用實際值。','Simulated until individual piece data exists — not for bonus.','')}</p>`}
 /* v1.7 2026-11-29 Paul：效率歷史（推算，參考用）——車工＝當天所在線（有支援／調動紀錄就用那條線）的效率；
