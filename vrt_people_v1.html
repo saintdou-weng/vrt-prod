@@ -130,7 +130,7 @@ function ehSeries(p,H,att){const A=P.assignOf(p),mv=P.moves().filter(m=>P.pid(m.
   const lineOn=d=>{const sp=mv.find(m=>m.type==='support'&&m.date===d&&m.toGrp);if(sp){const l=P.lineOf({grp:sp.toGrp});if(l)return [l,'🔀']}
     const tr=mv.filter(m=>m.type==='transfer'&&m.date<=d).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];if(tr){const l=P.lineOf({grp:tr.toGrp});if(l)return [l,'']}
     const nx=mv.filter(m=>m.type==='transfer'&&m.date>d).sort((a,b)=>String(a.date).localeCompare(String(b.date)))[0];if(nx&&nx.fromGrp){const l=P.lineOf({grp:nx.fromGrp});if(l)return [l,'']}return [p.line,'']};
-  const lines=A.lines&&A.lines.length&&!(p.d==='sew'&&p.line&&!qcJob&&A.job!=='mechanic')?A.lines:null;
+  /* 12/03 Paul：大組長管 3 組，歷史也用那幾組合計 */const lines=A.lines&&A.lines.length&&(!(p.d==='sew'&&p.line&&!qcJob&&A.job!=='mechanic')||A.lines.length>1||(p.role&&p.role!=='member'&&p.role!=='組員'))?A.lines:null;
   const days=[...new Set([...H.fac.keys(),...H.cut.keys()])].sort();
   const stop=new Set(mv.filter(m=>m.type==='stop').map(m=>m.date));
   return days.map(d=>{let eff=null,src='',ln='',rate=null;
