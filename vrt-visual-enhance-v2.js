@@ -2,7 +2,7 @@
 (function visualEngine(){
 'use strict';
 const w=window,d=document,html=d.documentElement;if(w.VRTVisualPlus)return;
-const script=d.currentScript,src=script?.src||new URL('vrt-visual-enhance-v2.js?v=20261204.1',location.href).href;
+const script=d.currentScript,src=script?.src||new URL('vrt-visual-enhance-v2.js?v=20261204.2',location.href).href;
 const get=(k,def)=>{try{return localStorage.getItem(k)??def}catch(_){return def}};
 const put=(k,v)=>{try{localStorage.setItem(k,String(v))}catch(_){}};
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -82,16 +82,57 @@ html[data-vrt-motion=on] .vx-seen .vx-tree :is(button,.vx-leaf),html[data-vrt-mo
 html[data-vrt-motion=on] .vx-seen:not(.vx-inview) :is(.vx-fill,.vx-hbar-fill,.pbar>i,.lnp-b>i,.pb-c,.pb-s,.vx-svg-bar,.vx-col-bars i,.vx-tree button,.vx-leaf,.vx-waffle i),html[data-vrt-motion=on] .vx-seen:not(.vx-inview) :is(.vx-fill,.vx-hbar-fill,.pbar>i,.lnp-b>i,.pb-c,.pb-s)::after{animation-play-state:paused!important}
 @keyframes vx-grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}@keyframes vx-rise{from{transform:scaleY(0)}to{transform:scaleY(1)}}@keyframes vx-glow{0%,100%{filter:brightness(1)}50%{filter:brightness(1.23) saturate(1.12)}}@keyframes vx-flow{0%,15%{transform:translateX(-110%)}75%,100%{transform:translateX(110%)}}@keyframes vx-cell{from{opacity:.18}to{opacity:1}}
 @media(max-width:560px){.vx-section{padding:9px}.vx-tile{padding:8px}.vx-tree{height:125px}.vx-row{grid-template-columns:minmax(65px,1fr) minmax(40px,1fr) auto}.vx-sheet-tools{font-size:10px}.vx-controls{padding:14px}}
+
+/* Data colors must never inherit metallic button skins. */
+html body .vv-heat button[data-level],html body .vx-waffle button[data-vx-status]{background:var(--vx-data-color)!important;background-image:none!important;border:1.5px solid #6f8190!important;box-shadow:inset 0 1px 2px #ffffff55!important;min-height:0!important;padding:0!important;position:relative;overflow:hidden}
+html body .vx-waffle button[data-vx-status]{display:block;width:100%;height:13px;border-radius:3px!important;cursor:pointer}
+html body .vv-heat button[data-level="0"]{box-shadow:none!important}
+html body .vv-heat button[data-level]:focus-visible,html body .vx-waffle button:focus-visible{outline:2px solid #1b263c!important;outline-offset:2px}
+html[data-vrt-motion=on] .vx-seen .vv-heat button[data-level]:not([data-level="0"]),html[data-vrt-motion=on] .vx-seen .vx-waffle button{animation:vx-cell calc(1.05s * var(--vx-time)) ease-out both;animation-delay:var(--vx-delay,0s)}
+html[data-vrt-motion=on] .vx-seen .vv-heat button[data-level]:not([data-level="0"])::after,html[data-vrt-motion=on] .vx-seen .vx-waffle button::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(105deg,transparent 15%,#fff9 48%,transparent 80%);animation:vx-flow calc(4.8s * var(--vx-time)) linear infinite;animation-delay:var(--vx-delay,0s)}
+html[data-vrt-motion=on] .vx-seen:not(.vx-inview) .vv-heat button::after,html[data-vrt-motion=on] .vx-seen:not(.vx-inview) .vx-waffle button::after{animation-play-state:paused!important}
+html[data-vx-settled="1"] :is(.vx-seen,.mp-play) *,html[data-vx-settled="1"] :is(.vx-seen,.mp-play) *::after{animation:none!important;transition:none!important}
+html[data-vx-settled="1"] .vx-runner{display:none!important}
+html[data-vx-settled="1"] :is(.vx-seen,.mp-play) :is(.vx-fill,.vv-rank-bar,.mp-arc,.vv-series,.vx-svg-bar){opacity:1;transform:none}
+.vx-detail{width:min(460px,calc(100vw - 26px));max-height:85dvh;overflow:auto;padding:17px;border:2px solid var(--vx-border);border-radius:13px;background:var(--vx-panel);color:var(--vx-ink);font:14px/1.5 system-ui,sans-serif}
+.vx-detail::backdrop{background:#14243c99}.vx-detail h3{font-size:17px;margin:0 0 10px}.vx-detail p{color:var(--vx-muted);font-size:12px}.vx-detail dl{display:grid;grid-template-columns:1fr auto;gap:8px;margin:12px 0}.vx-detail dd{margin:0;font-weight:700;text-align:right}.vx-detail dt{color:var(--vx-muted)}.vx-detail-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.vx-detail-actions :is(button,a){font:inherit;padding:8px 10px;border:1.5px solid var(--vx-border);border-radius:6px;color:var(--vx-ink);background:var(--vx-panel);text-decoration:none;cursor:pointer}
+.vx-detail table{width:100%;font-size:12px;border-collapse:collapse}.vx-detail td,.vx-detail th{padding:6px 3px;text-align:left;border-bottom:1px solid var(--vx-line)}
+
 @media(prefers-reduced-motion:reduce){.vx-runner{display:none!important}.vx-seen *,.vx-seen *::after{animation:none!important;transition:none!important}}
 `;
 const st=d.createElement('style');st.id='vrt-visual-enhance-v2-css';st.textContent=css;d.head.appendChild(st);
-function apply(){html.style.setProperty('--vx-time',String(1/speed()));html.dataset.vxDepth=String(depth());if(!w.VRTMotion)html.dataset.vrtMotion=(!media.matches&&get('vrt_visual_effects','on')!=='off')?'on':'off';d.querySelectorAll('.vx-settings-btn').forEach(b=>{b.textContent='⚙ '+L('特效','FX')+' '+speed()+'×';b.title=L('速度與3D強度設定','Speed and 3D settings')});d.querySelectorAll('.vx-sheet-state').forEach(x=>x.textContent=(enabled()?L('特效：開','Effects: on'):L('特效：關','Effects: off'))+' · '+speed()+'×');kick()}
+const mode=()=>['loop','ambient','static'].includes(get('vrt_viz_replay_mode','loop'))?get('vrt_viz_replay_mode','loop'):'loop';
+const interval=()=>[10,20,30,45,60,120].includes(Number(get('vrt_viz_replay_seconds','20')))?Number(get('vrt_viz_replay_seconds','20')):20;
+let replayTimer=0,settleTimer=0;
+function cycle(){
+ if(!enabled()||d.hidden)return;
+ html.dataset.vxSettled='0';
+ const targets=[...visible].filter(x=>x.isConnected);
+ for(const x of targets)x.classList.remove('vx-seen');
+ void d.documentElement.offsetWidth;
+ for(const x of targets)x.classList.add('vx-seen');
+ w.dispatchEvent(new CustomEvent('vrt:visualreplay'));
+ kick();
+}
+function schedule(){
+ w.clearTimeout(replayTimer);w.clearTimeout(settleTimer);
+ html.dataset.vxSettled='0';
+ if(!enabled()||d.hidden)return;
+ if(mode()==='loop'){
+  replayTimer=w.setTimeout(function repeat(){if(enabled()&&!d.hidden){cycle();replayTimer=w.setTimeout(repeat,interval()*1000)}},interval()*1000);
+ }else if(mode()==='static'){
+  settleTimer=w.setTimeout(()=>{html.dataset.vxSettled='1';w.dispatchEvent(new CustomEvent('vrt:visualsettle'));},Math.max(4000,3500/speed()));
+ }
+}
+function apply(){html.style.setProperty('--vx-time',String(1/speed()));html.dataset.vxDepth=String(depth());if(!w.VRTMotion)html.dataset.vrtMotion=(!media.matches&&get('vrt_visual_effects','on')!=='off')?'on':'off';d.querySelectorAll('.vx-settings-btn').forEach(b=>{b.textContent='⚙ '+L('特效','FX')+' '+speed()+'×';b.title=L('速度與3D強度設定','Speed and 3D settings')});d.querySelectorAll('.vx-sheet-state').forEach(x=>x.textContent=(enabled()?L('特效：開','Effects: on'):L('特效：關','Effects: off'))+' · '+speed()+'×');schedule();kick()}
 function toggle(v){if(w.VRTMotion)w.VRTMotion.set(v);else{put('vrt_visual_effects',v?'on':'off');apply();w.dispatchEvent(new CustomEvent('vrt:motionchange'))}}
 function settings(){let x=d.getElementById('vx-settings');if(!x){x=d.createElement('dialog');x.id='vx-settings';x.className='vx-controls';d.body.appendChild(x)}
-x.innerHTML='<h3>'+L('平台特效設定','Platform effects')+'</h3><label>'+L('特效開關','Motion')+'<input type="checkbox" data-vx-on '+((w.VRTMotion?w.VRTMotion.requested:get('vrt_visual_effects','on')!=='off')?'checked':'')+'></label><label>'+L('動畫速度（預設慢速）','Motion speed (slow default)')+'<select data-vx-speed>'+[.5,.75,1,1.5,2].map(n=>'<option value="'+n+'" '+(n===speed()?'selected':'')+'>'+n+'×</option>').join('')+'</select></label><label>'+L('3D 立體強度','3D depth')+'<select data-vx-depth>'+[L('關閉','Off'),L('輕度','Light'),L('加強','Strong')].map((v,i)=>'<option value="'+i+'" '+(depth()===i?'selected':'')+'>'+v+'</option>').join('')+'</select></label><p>'+L('一次設定，平台及彈窗共用。各圖表保持自己的節奏；動畫只呈現原始報表，不會產生即時假數字。','One setting across pages and details. Each chart retains its own rhythm; animations do not invent live data.')+'</p>'+(media.matches?'<p>'+L('系統已啟用減少動態效果。','System reduced motion is active.')+'</p>':'')+'<div class="vx-end"><button type="button" data-vx-close>'+L('完成','Done')+'</button></div>';
+x.innerHTML='<h3>'+L('平台特效設定','Platform effects')+'</h3><label>'+L('特效開關','Motion')+'<input type="checkbox" data-vx-on '+((w.VRTMotion?w.VRTMotion.requested:get('vrt_visual_effects','on')!=='off')?'checked':'')+'></label><label>'+L('動畫速度（預設慢速）','Motion speed (slow default)')+'<select data-vx-speed>'+[.5,.75,1,1.5,2].map(n=>'<option value="'+n+'" '+(n===speed()?'selected':'')+'>'+n+'×</option>').join('')+'</select></label><label>'+L('3D 立體強度','3D depth')+'<select data-vx-depth>'+[L('關閉','Off'),L('輕度','Light'),L('加強','Strong')].map((v,i)=>'<option value="'+i+'" '+(depth()===i?'selected':'')+'>'+v+'</option>').join('')+'</select></label><label>'+L('播放模式','Playback')+'<select data-vx-mode>'+[['loop',L('循環重播','Loop replay')],['ambient',L('播完保留微動態','Keep ambient motion')],['static',L('播完靜止','Stop after playback')]].map(([k,n])=>'<option value="'+k+'" '+(mode()===k?'selected':'')+'>'+n+'</option>').join('')+'</select></label><label>'+L('重播間隔（秒）','Replay interval (sec)')+'<select data-vx-interval>'+[10,20,30,45,60,120].map(n=>'<option value="'+n+'" '+(interval()===n?'selected':'')+'>'+n+'</option>').join('')+'</select></label><p>'+L('一次設定，平台及彈窗共用。各圖表保持自己的節奏；動畫只呈現原始報表，不會產生即時假數字。','One setting across pages and details. Each chart retains its own rhythm; animations do not invent live data.')+'</p>'+(media.matches?'<p>'+L('系統已啟用減少動態效果。','System reduced motion is active.')+'</p>':'')+'<div class="vx-end"><button type="button" data-vx-close>'+L('完成','Done')+'</button></div>';
 x.querySelector('[data-vx-on]').onchange=e=>{toggle(e.target.checked);apply()};
 x.querySelector('[data-vx-speed]').onchange=e=>{put('vrt_viz_speed',e.target.value);apply()};
 x.querySelector('[data-vx-depth]').onchange=e=>{put('vrt_viz_depth',e.target.value);apply()};
+x.querySelector('[data-vx-mode]').onchange=e=>{put('vrt_viz_replay_mode',e.target.value);apply();cycle()};
+x.querySelector('[data-vx-interval]').onchange=e=>{put('vrt_viz_replay_seconds',e.target.value);apply()};
 x.querySelector('[data-vx-close]').onclick=()=>{if(x.close)x.close();else x.removeAttribute('open')};
 if(!x.open){if(x.showModal)x.showModal();else x.setAttribute('open','')}
 }
@@ -102,8 +143,8 @@ function ensureControls(){
 }
 const ns='http://www.w3.org/2000/svg',svg=(tag,attrs)=>{const a=d.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>a.setAttribute(k,v));return a};
 const watched=new Set(),visible=new Set(),runners=new Map();let raf=0,last=0,phase=0,drawAt=0;
-function kick(){if(!raf&&enabled()&&!d.hidden&&[...runners.keys()].some(s=>visible.has(s)&&s.isConnected)){last=0;raf=w.requestAnimationFrame(frame)}}
-function frame(t){raf=0;if(d.hidden||!enabled())return;const dt=last?Math.min(.08,(t-last)/1000):0;last=t;phase+=dt*speed();if(t-drawAt>=35){drawAt=t;for(const [s,list] of runners){if(!s.isConnected||!visible.has(s))continue;for(const x of list){try{const p=x.path.getPointAtLength(x.len*((phase/x.period+x.offset)%1));x.dot.setAttribute('cx',p.x);x.dot.setAttribute('cy',p.y)}catch(_){}}}}
+function kick(){if(!raf&&html.dataset.vxSettled!=='1'&&enabled()&&!d.hidden&&[...runners.keys()].some(s=>visible.has(s)&&s.isConnected)){last=0;raf=w.requestAnimationFrame(frame)}}
+function frame(t){raf=0;if(d.hidden||!enabled()||html.dataset.vxSettled==='1')return;const dt=last?Math.min(.08,(t-last)/1000):0;last=t;phase+=dt*speed();if(t-drawAt>=35){drawAt=t;for(const [s,list] of runners){if(!s.isConnected||!visible.has(s))continue;for(const x of list){try{const p=x.path.getPointAtLength(x.len*((phase/x.period+x.offset)%1));x.dot.setAttribute('cx',p.x);x.dot.setAttribute('cy',p.y)}catch(_){}}}}
 kick()}
 const io=typeof IntersectionObserver==='function'?new IntersectionObserver(es=>{for(const e of es){const x=e.target;if(e.isIntersecting&&e.intersectionRatio>0){visible.add(x);x.classList.add('vx-seen','vx-inview')}else{visible.delete(x);x.classList.remove('vx-inview')}}kick()},{threshold:[0,.01]}):null;
 function watch(x){if(watched.has(x))return;watched.add(x);if(io)io.observe(x);else{x.classList.add('vx-seen','vx-inview');visible.add(x)}}
@@ -118,6 +159,14 @@ function decorateSvg(s){
  kick()
 }
 function cleanup(){for(const x of watched)if(!x.isConnected){io?.unobserve(x);visible.delete(x);watched.delete(x);runners.delete(x)}}
+const heatColors=['#e3e9ee','#9bcdf8','#439cdd','#13a78b','#e7a42f'];
+function dataColors(){
+ d.querySelectorAll('.vv-heat button[data-level]').forEach((b,i)=>{
+   const color=heatColors[Number(b.dataset.level)]||heatColors[0];
+   if(b.dataset.vxDataColor!==color){b.dataset.vxDataColor=color;b.style.setProperty('--vx-data-color',color);b.style.setProperty('background',color,'important');b.style.setProperty('background-image','none','important');b.style.setProperty('--vx-delay',((i%14)*.075)+'s');}
+ });
+ d.querySelectorAll('.vv-heat-scroll').forEach(watch);
+}
 function heatLegend(){d.querySelectorAll('[data-vv-panel="heat"],.vv-dialog').forEach(p=>{if(!p.querySelector('.vv-heat')||p.querySelector('.vx-heat-key'))return;const x=d.createElement('div');x.className='vx-heat-key';const labels=[L('無日報','No report'),L('低／零','Low/zero'),L('中','Medium'),L('較高','Higher'),L('高','High')];x.innerHTML=labels.map((v,i)=>'<span><i style="background:'+['#a6b2bf36','#9bcdf8','#439cdd','#13a78b','#e7a42f'][i]+'"></i>'+v+'</span>').join('');p.querySelector('.vv-heat-scroll')?.after(x)})}
 function section(title){const x=d.createElement('section');x.className='vx-section';x.innerHTML='<h3>'+E(title)+'</h3><div class="vx-grid"></div>';return x}
 function tile(parent,title){const x=d.createElement('div');x.className='vx-tile';x.innerHTML='<h4>'+E(title)+'</h4>';parent.querySelector('.vx-grid').append(x);return x}
@@ -166,13 +215,47 @@ function hub(top,groups,open){if(!top||!Array.isArray(groups)||groups.length<2)r
  const x=section(L('目前清單｜同指標比較','Current list | common metric'));x.classList.add('vx-hub-viz');const a=tile(x,label);barRows(a,rows.slice().sort((a,b)=>b.v-a.v).slice(0,8),rows[0].raw.endsWith('%')?'%':'',it=>open?.(it.record));note(a,L('只比較相同指標之前8項；點選可開啟原卡片。','Top 8 comparable entries; select to open original card.'));top.appendChild(x);watch(x)
 }
 function statusWaffle(){const v=w.VRTVisualOverview?.views?.get('production'),m=v?.model,p=d.querySelector('#vrtVisualProduction [data-vv-panel="status"]');if(!p||!m?.statuses||p.querySelector('.vx-waffle-wrap'))return;const total=m.statuses.reduce((a,x)=>a+pos(x.count),0);if(!total)return;
- const x=d.createElement('div');x.className='vx-waffle-wrap';const labels={none:L('未開始','Not started'),cut:L('裁剪中','Cutting'),sew:L('車縫中','Sewing'),done:L('完成','Complete')},colors={none:C[8],cut:C[0],sew:C[3],done:C[1]};let offset=0,ends=m.statuses.map(s=>{offset+=pos(s.count);return {end:offset,key:s.key}});const htmlCells=Array.from({length:100},(_,i)=>{const q=(i+.5)*total/100,k=ends.find(e=>q<=e.end)?.key||ends.at(-1).key;return '<i style="--vx-fill:'+colors[k]+';--vx-delay:'+((i%10)*.07)+'s"></i>'}).join('');x.innerHTML='<h4 style="margin:10px 0 4px">'+L('款式狀態｜100格占比','Style status | 100-cell share')+'</h4><div class="vx-waffle">'+htmlCells+'</div>';legend(x,m.statuses.map(s=>({name:labels[s.key]+' '+F(s.count),c:colors[s.key]})));note(x,L('每格約 1%，取整示意；精確款數以上表為準。','Each cell represents about 1%; exact counts above.'));p.append(x);watch(x)
+ const x=d.createElement('div');x.className='vx-waffle-wrap';const labels={none:L('未開始','Not started'),cut:L('裁剪中','Cutting'),sew:L('車縫中','Sewing'),done:L('完成','Complete')},colors={none:C[8],cut:C[0],sew:C[3],done:C[1]};let offset=0,ends=m.statuses.map(s=>{offset+=pos(s.count);return {end:offset,key:s.key}});const htmlCells=Array.from({length:100},(_,i)=>{const q=(i+.5)*total/100,k=ends.find(e=>q<=e.end)?.key||ends.at(-1).key;return '<button type="button" data-vx-status="'+k+'" aria-label="'+E(labels[k])+'" title="'+E(labels[k])+'" style="--vx-data-color:'+colors[k]+';background:'+colors[k]+'!important;--vx-delay:'+((i%10)*.075)+'s"></button>'}).join('');x.innerHTML='<h4 style="margin:10px 0 4px">'+L('款式狀態｜100格占比','Style status | 100-cell share')+'</h4><div class="vx-waffle">'+htmlCells+'</div>';legend(x,m.statuses.map(s=>({name:labels[s.key]+' '+F(s.count),c:colors[s.key]})));note(x,L('每格約 1%，取整示意；精確款數以上表為準。','Each cell represents about 1%; exact counts above.'));p.append(x);watch(x);x.addEventListener('click',e=>{const b=e.target.closest('[data-vx-status]');if(b)chartDetail(v,{kind:'status',key:b.dataset.vxStatus})})
+}
+function chartDetail(view,sel){
+ const m=view?.model;if(!m)return false;
+ const statusNames={none:L('未開始','Not started'),cut:L('裁剪中','Cutting'),sew:L('車縫中','Sewing'),done:L('完成','Complete')};
+ const fmtLine=l=>(l.section==='Garment'?L('成衣','Garment'):l.section==='Apron'?L('圍裙','Apron'):l.section)+' '+l.name;
+ let title='',pairs=[],link='',extra='',filter=null;
+ if(sel.kind==='status'){
+  const s=m.statuses?.find(x=>x.key===sel.key);if(!s)return false;
+  title=statusNames[s.key];pairs=[[L('款數','Styles'),F(s.count)],[L('占全部款式','Share'),m.styleCount?F(s.count/m.styleCount*100)+'%':'—']];
+  extra='<p>'+L('依目前款式總表，非選取期間的日報。','Based on the current style list, not daily reports for the period.')+'</p>';
+  filter=()=>w.vrtVisualFilterStatus?.(s.key);
+ }else if(sel.kind==='line'){
+  const l=m.lines?.find(x=>x.key===sel.key);if(!l)return false;
+  title=fmtLine(l);pairs=[[L('期間','Period'),m.start+' – '+m.anchor],[L('車縫產量','Sewn pcs'),F(l.stats.pieces)],[L('效率','Efficiency'),l.stats.eff==null?'—':F(l.stats.eff)+'%'],[L('日報天數','Reported days'),F(l.stats.dayCount)]];
+  const rows=(l.rows||[]).slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,12);
+  if(rows.length)extra='<p>'+L('最近日報列（最多12筆）','Latest report rows (up to 12)')+'</p><table><thead><tr><th>'+L('日期','Date')+'</th><th>'+L('件數','Pieces')+'</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+E(r.date)+'</td><td>'+F(r.pieces)+'</td></tr>').join('')+'</tbody></table>';
+  link='vrt_hub_v1.html?v=20261204.2#output/drill/'+encodeURIComponent(l.name||'');
+  filter=()=>{view.options.line=l.key;view.render(true)};
+ }else if(sel.kind==='date'){
+  const l=sel.line?m.lines?.find(x=>x.key===sel.line):null;
+  const rows=l?(l.rows||[]).filter(r=>r.date===sel.key):null;
+  const a=l?(rows.length?w.VRTVisualCore.aggregate(rows):null):null;
+  const day=m.daily?.find(r=>r.date===sel.key);title=(l?fmtLine(l)+' · ':'')+sel.key;
+  pairs=[[L('車縫產量','Sewn pcs'),F(l?a?.pieces:day?.sew)],[L('效率','Efficiency'),(l?a?.eff:day?.eff)==null?'—':F(l?a.eff:day.eff)+'%']];
+  if(!l)pairs.push([L('裁剪產量','Cut pcs'),F(day?.cut)]);
+  if(l&&!rows.length)extra='<p>'+L('這條線當日沒有日報，不代表產量為零。','No report for this line on this date; not a zero value.')+'</p>';
+  if(l){link='vrt_hub_v1.html?v=20261204.2#output/drill/'+encodeURIComponent(l.name||'');if(rows.length)extra+='<p>'+L('日報筆數','Report rows')+'：'+rows.length+'</p>'}
+  filter=()=>{view.selectedDate=sel.key;if(l)view.options.line=l.key;view.render(true)};
+ }else return false;
+ let box=d.getElementById('vx-chart-detail');if(box?.open)box.close();if(!box){box=d.createElement('dialog');box.id='vx-chart-detail';box.className='vx-detail';d.body.appendChild(box)}
+ box.innerHTML='<h3>'+E(title)+'</h3><dl>'+pairs.map(([a,b])=>'<dt>'+E(a)+'</dt><dd>'+E(b)+'</dd>').join('')+'</dl>'+extra+'<div class="vx-detail-actions"><button type="button" data-filter>'+L('連動原圖／總表','Filter original view')+'</button>'+(link?'<a href="'+E(link)+'" target="_top">'+L('開啟線別詳細卡','Open line detail')+' →</a>':'')+'<button type="button" data-close>'+L('關閉','Close')+'</button></div>';
+ box.querySelector('[data-filter]').onclick=()=>{box.close();filter?.()};
+ box.querySelector('[data-close]').onclick=()=>box.close();
+ box.showModal();return true;
 }
 function injectFrame(f){try{const child=f.contentDocument;if(!child?.head||child===d||f.contentWindow.location.origin!==location.origin||!f.contentWindow.location.pathname.endsWith('.html'))return;if(f.contentWindow.VRTVisualPlus||child.querySelector('script[data-vx-shared],script[src*="vrt-visual-enhance-v2.js"]'))return;const s=child.createElement('script');s.src=src;s.dataset.vxShared='1';child.head.appendChild(s)}catch(_){}}
-function scan(){cleanup();ensureControls();heatLegend();statusWaffle();d.querySelectorAll('svg.vv-trend,svg.chart,svg.spark').forEach(decorateSvg);d.querySelectorAll('.pbar,.lnp-b,.pb,.vx-track,.vx-section,.vx-waffle-wrap,.vx-hbar-track').forEach(watch);d.querySelectorAll('iframe').forEach(f=>{if(!f.dataset.vxFrame){f.dataset.vxFrame='1';f.addEventListener('load',()=>injectFrame(f))}injectFrame(f)});kick()}
+function scan(){cleanup();ensureControls();heatLegend();dataColors();statusWaffle();d.querySelectorAll('svg.vv-trend,svg.chart,svg.spark').forEach(decorateSvg);d.querySelectorAll('.pbar,.lnp-b,.pb,.vx-track,.vx-section,.vx-waffle-wrap,.vx-hbar-track').forEach(watch);d.querySelectorAll('iframe').forEach(f=>{if(!f.dataset.vxFrame){f.dataset.vxFrame='1';f.addEventListener('load',()=>injectFrame(f))}injectFrame(f)});kick()}
 let queued=0;function queue(){if(queued)return;queued=w.setTimeout(()=>{queued=0;scan()},110)}
 function boot(){apply();scan();try{const a=w.vrtVisualProgressData?.();if(a)production(a.rows,a.today);const b=w.vrtVisualCustomerData?.();if(b)customer(b.data,b.tab,b.periods)}catch(e){console.warn('VRT visual snapshot unavailable',e)}
- new MutationObserver(rs=>{if(rs.some(r=>r.type==='attributes'||[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1)))queue()}).observe(d.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','open']});d.addEventListener('visibilitychange',()=>{if(!d.hidden){apply();queue()}else if(raf){w.cancelAnimationFrame(raf);raf=0}});w.addEventListener('storage',e=>{if(['vrt_viz_speed','vrt_viz_depth','vrt_visual_effects','vrt_lang'].includes(e.key)){apply();queue()}});w.addEventListener('vrt:motionchange',()=>{apply();queue()});media.addEventListener?.('change',apply)}
-w.VRTVisualPlus={get speed(){return speed()},get depth(){return depth()},settings,production,customer,hub,apply,version:'20261204.1'};
+ new MutationObserver(rs=>{if(rs.some(r=>r.type==='attributes'||[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1)))queue()}).observe(d.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','open']});d.addEventListener('visibilitychange',()=>{if(!d.hidden){apply();queue()}else if(raf){w.cancelAnimationFrame(raf);raf=0}});w.addEventListener('storage',e=>{if(['vrt_viz_speed','vrt_viz_depth','vrt_visual_effects','vrt_lang','vrt_viz_replay_mode','vrt_viz_replay_seconds'].includes(e.key)){apply();queue()}});w.addEventListener('vrt:motionchange',()=>{apply();queue()});media.addEventListener?.('change',apply)}
+w.VRTVisualPlus={get speed(){return speed()},get depth(){return depth()},settings,production,customer,hub,apply,chartDetail,version:'20261204.2'};
 if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();
