@@ -10,8 +10,9 @@
 <link rel="stylesheet" href="vrt-visual-overview-v1.css?v=20261203.1">
 <script src="vrt-tg-summary-v1.js?v=4.21.0"></script>
 <script src="vrt-visual-overview-core.js?v=20261203.1"></script>
-<script src="vrt-visual-overview-v1.js?v=20261203.1" defer></script>
-<script src="vrt-production-motion-plus.js?v=20261203.2" defer></script>
+<script src="vrt-visual-overview-v1.js?v=20261204.1" defer></script>
+<script src="vrt-production-motion-plus.js?v=20261204.1" defer></script>
+<script src="vrt-visual-enhance-v2.js?v=20261204.1" defer></script>
 <style>
 :root{
   --bg:#f0f2f7;--s1:#fff;--s2:#f7f8fc;--s3:#eef1f8;--bd:#e2e6f0;--bd2:#d0d5e8;
@@ -908,6 +909,7 @@ function filteredStyles(){
   return rows;
 }
 
+window.vrtVisualProgressData=()=>({rows:filteredStyles(),today:TODAY});
 function renderProgress(){
   const rows=filteredStyles();
   document.getElementById('pcnt').textContent=`${rows.length}/${STYLES.length} 款`;
@@ -944,6 +946,7 @@ function renderProgress(){
       <td><button onclick="showDetail('${r.sk}')" style="background:#eef5ff;border:1px solid #bfdbfe;color:var(--blue);border-radius:4px;padding:2px 8px;cursor:pointer;font-size:10px;font-family:var(--ui)">詳情</button></td>
     </tr>`;
   }).join('')||`<tr><td colspan="15" style="text-align:center;padding:30px;color:var(--muted)">無符合條件的款號</td></tr>`;
+  window.VRTVisualPlus?.production(rows,TODAY);
 }
 window.vrtVisualFilterStatus=function(status){const filter=document.getElementById('f-st');filter.value=status;renderProgress();document.querySelector('#pane-progress .fbar').scrollIntoView({behavior:window.VRTMotion&&VRTMotion.enabled?'smooth':'auto',block:'start'});};
 

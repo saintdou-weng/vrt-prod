@@ -11,6 +11,7 @@
 <script src="vrt-item-photos-v1.js?v=4.63.0"></script>
 <script src="vrt-photo-import-v1.js?v=4.63.0"></script>
 <script src="vrt-effects-v1.js?v=20261203.1"></script>
+<script src="vrt-visual-enhance-v2.js?v=20261204.1" defer></script>
 <script src="vrt-ui-fx-v1.js?v=20261203.1"></script>
 <script src="vrt-sample-v1.js?v=1.0.0"></script>
 <style>
@@ -172,7 +173,7 @@ body.vrt-focus>.hdr,body.vrt-focus>.tabs,body.vrt-focus>a[href^="portal_v2.html"
 <script>
 (function(){
 'use strict';
-const V='20261203.1';
+const V='20261204.1';
 /* ── 8 個入口（Paul 11/11 核可）── 每個分頁就是原本那一頁 */
 const HUBS=[
  {id:'overview',ic:'📊',name:'總覽＋報告',tabs:[['prod','生產總覽','production_v4.html'],['weekly','週報產生器','vrt_production_weekly_report_generator_v3.html'],['cust','客戶統計','vrt_customer_statistics_control_center_v1.html'],['erp','ERP 對照','vrt_erp_link_v1.html']]},
@@ -228,7 +229,7 @@ function render(){
   if(tab==='drill'){let p=st.querySelector('.pane');if(!p){p=document.createElement('div');p.className='pane';st.appendChild(p);DRILL.mount(p,hub.drill,q)}p.classList.add('on')}
   else{const t=hub.tabs.find(x=>x[0]===tab);let f=st.querySelector(`iframe[data-t="${tab}"]`);
     /* v4.61 Paul：員工卡開很慢 → 從連結直接開卡片（#open=）時，背後的總覽頁先不載（它會讀很多本機資料、卡住畫面），卡片關掉才載 */
-    if(!f){f=document.createElement('iframe');f.dataset.t=tab;f.title=t[1];const src=t[2]+'?v='+(tab==='prod'?'20261203.2':V)+'&embed=1';st.appendChild(f);
+    if(!f){f=document.createElement('iframe');f.dataset.t=tab;f.title=t[1];const src=t[2]+'?v='+V+'&embed=1';st.appendChild(f);
       const sheetOn=()=>!!document.querySelector('.sheet.on');if(window.HUB_DEFER){const t0=Date.now();let seen=false;const w=()=>{if(sheetOn()){seen=true;return setTimeout(w,1500)}if(!seen&&Date.now()-t0<5000)return setTimeout(w,400);window.HUB_DEFER=false;f.src=src};setTimeout(w,400)}else f.src=src}f.classList.add('on')}
   cur={hub:hub.id,tab};
 }
@@ -286,7 +287,7 @@ const CH={
   if(o.v2){const pts=items.map((it,i)=>it.v2==null?null:[pl+i*bw+bw/2,y2(it.v2)]).filter(Boolean);if(pts.length)s+=`<polyline fill="none" stroke="var(--warn)" stroke-width="2" points="${pts.map(p=>p.join(',')).join(' ')}"/>`+pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="2.5" fill="var(--warn)"/>`).join('')}
   s+='</svg>';return `<div style="overflow-x:auto">${s}</div>`+(o.legend?`<div class="note">${o.legend}</div>`:'')},
  hbars(items){if(!items.length)return '<p class="note">沒有資料</p>';const mx=Math.max(...items.map(x=>x.v||0),1);
-  return '<div>'+items.map(it=>`<div style="display:flex;align-items:center;gap:8px;margin:3px 0;font-size:12px"><span style="width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${E(it.label)}">${E(it.label)}</span><span style="flex:1;background:var(--chip);border-radius:4px;height:14px"><span style="display:block;height:14px;border-radius:4px;width:${(it.v/mx*100).toFixed(1)}%;background:${it.c||'var(--bar)'}"></span></span><b style="width:80px;text-align:right">${F(it.v)}</b></div>`).join('')+'</div>'}
+  return '<div>'+items.map(it=>`<div style="display:flex;align-items:center;gap:8px;margin:3px 0;font-size:12px"><span style="width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${E(it.label)}">${E(it.label)}</span><span class="vx-hbar-track vx-track" style="flex:1;background:var(--chip);border-radius:4px;height:14px"><span class="vx-hbar-fill" style="display:block;height:14px;border-radius:4px;width:${(it.v/mx*100).toFixed(1)}%;--vx-fill:${it.c||'#1684df'};background:${it.c||'var(--bar)'}"></span></span><b style="width:80px;text-align:right">${F(it.v)}</b></div>`).join('')+'</div>'}
 };
 const table=(cols,rows,max)=>`<div class="tblw"><table class="dt"><thead><tr>${cols.map(c=>`<th class="${c[2]?'r':''}">${E(c[0])}</th>`).join('')}</tr></thead><tbody>${rows.slice(0,max||300).map(r=>`<tr>${cols.map(c=>{const v=c[1](r);return `<td class="${c[2]?'r':''}">${v}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>`+(rows.length>(max||300)?`<p class="note">只列前 ${max||300} 筆（共 ${F(rows.length)}）</p>`:'');
 const groupBy=(rows,f)=>{const m=new Map();rows.forEach(r=>{const k=f(r);if(k==null||k==='')return;let a=m.get(k);if(!a){a=[];m.set(k,a)}a.push(r)});return m};
@@ -421,7 +422,7 @@ const DRILL={
   cards.addEventListener('click',e=>{const c=e.target.closest('.card');if(!c)return;const a=filtered();const idx=a.findIndex(x=>String(x.key)===c.dataset.k);if(idx>=0)SHEET.open(a,idx)});
   new IntersectionObserver(es=>{if(es.some(x=>x.isIntersecting))more1()},{root:p,rootMargin:'300px'}).observe(more);
   const load=async()=>{drawSeg();cards.className='cards '+(segs[si].cls||'');cards.innerHTML='';top.innerHTML='';loading=true;more.textContent='⏳ 讀取雲端資料…（第一次比較久，之後只抓有變的）';
-    try{const r=await segs[si].build();loading=false;list=r.groups;const pd=segs[si].photo,pk=segs[si].photoKey;if(pd)list.forEach(g=>{if(!g.photo)g.photo={domain:pd,key:pk?pk(g):(g.photoKey||g.key),name:g.photoName||g.title,tip:segs[si].photoTip||''}});top.innerHTML=r.top||'';shown=0;reset()}catch(e){more.innerHTML='⚠️ '+E(e.message||e)}};
+    try{const r=await segs[si].build();loading=false;list=r.groups;const pd=segs[si].photo,pk=segs[si].photoKey;if(pd)list.forEach(g=>{if(!g.photo)g.photo={domain:pd,key:pk?pk(g):(g.photoKey||g.key),name:g.photoName||g.title,tip:segs[si].photoTip||''}});top.innerHTML=r.top||'';window.VRTVisualPlus?.hub(top,list,g=>SHEET.open(list,list.indexOf(g)));shown=0;reset()}catch(e){more.innerHTML='⚠️ '+E(e.message||e)}};
   load()}
 };
 
