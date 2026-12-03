@@ -6,6 +6,10 @@
 <meta charset="UTF-8"><script src="vrt-dialog-v1.js?v=4.19.0"></script><script src="vrt-i18n-v1.js?v=4.19.0"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>VRT 生產系統入口</title>
+<script src="vrt-effects-v1.js?v=20261203.1"></script>
+<link rel="stylesheet" href="vrt-visual-overview-v1.css?v=20261203.1">
+<script src="vrt-visual-overview-core.js?v=20261203.1"></script>
+<script src="vrt-visual-overview-v1.js?v=20261203.1" defer></script>
 <script src="vrt-theme-v1.js?v=4.61.0"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -186,6 +190,7 @@ body{font-family:"Microsoft JhengHei","Noto Sans TC",sans-serif;background:#0f16
     <div class="hdr-sub">VANTAGE RIVER TEXTILES · PHNOM PENH</div>
   </div>
   <div class="hdr-links"><!-- v4.15: PROD ↔ ERP 互相入口 -->
+    <button class="thm-btn" type="button" data-vrt-effects-switch>特效：開</button>
     <a class="hdr-link erp" href="https://saintdou-weng.github.io/PSJERP/" target="_blank" rel="noopener" title="VRT ERP（PSJERP）另開新分頁 · opens the ERP portal">🏢 VRT ERP ↗</a>
     <button class="thm-btn" id="thmBtn" type="button" onclick="this.textContent=(VRTTheme.toggle()==='dark')?'☀️ 淡色':'🌙 深色'" title="淡色／深色（所有頁面一起換）">🌙 深色</button>
     <a class="hdr-link" href="vrt_erp_link_v1.html?v=4.19.0" title="ERP 對照中心：ERP 匯出檔 ↔ PROD 唯讀對照、日報草稿">🔗 ERP 對照</a>
@@ -218,6 +223,7 @@ body{font-family:"Microsoft JhengHei","Noto Sans TC",sans-serif;background:#0f16
   h.addEventListener('click',()=>{if(ok())VRTSmartImport.open()});['dragenter','dragover'].forEach(k=>h.addEventListener(k,e=>{e.preventDefault();h.classList.add('drag')}));['dragleave','drop'].forEach(k=>h.addEventListener(k,e=>{e.preventDefault();h.classList.remove('drag')}));
   h.addEventListener('drop',e=>{const f=[...(e.dataTransfer&&e.dataTransfer.files||[])];if(ok()&&f.length){VRTSmartImport.open();VRTSmartImport.add(f)}})})();</script>
 
+<div class="vv-home" id="vrtVisualHome" aria-label="生產速覽"></div>
 <div style="padding:0 16px"><div class="gtitle">🧭 8 個入口 · 點進去分頁切換</div>
 <div class="hub8" id="hub8">
  <a href="vrt_hub_v1.html?v=4.61.0#overview"><div class="n"><i>📊</i><b>總覽＋報告</b><small>1</small></div><div class="d">生產總覽、週報、客戶統計、ERP 對照</div></a>
@@ -1042,7 +1048,7 @@ window.addEventListener('load',function(){setTimeout(function(){try{if(window.VR
 </script>
 <script src="vrt-tg-summary-v1.js?v=4.21.0"></script>
 <script src="vrt-telegram-v1.js?v=4.21.0"></script>
-<script src="vrt-portal-overview-v1.js?v=4.19.0"></script>
+<script src="vrt-portal-overview-v1.js?v=20261203.1"></script>
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
 <script src="vrt-smart-import-v1.js?v=4.64.0"></script>
 <script>try{document.getElementById('thmBtn').textContent=(document.documentElement.classList.contains('vrt-inv')||(localStorage.getItem('vrt_theme')==='light'))?'🌙 深色':'☀️ 淡色'}catch(e){}</script>

@@ -142,7 +142,7 @@
     return '📆 <b>VRT '+S().esc(S().PERIOD_LABEL[period].zh+'摘要 '+S().PERIOD_LABEL[period].en+' digest')+'</b> · '+S().esc(P.label)+'\n入口總覽 sent from portal · '+S().esc(new Date().toISOString().slice(0,16).replace('T',' '))+'\n\n'+parts.join('\n\n')}
   async function sendDigest(){if(!g.VRTTelegram)return alert('vrt-telegram-v1.js not loaded');const text=digestText();const plain=S().plain(text);if(!await VRTDialog.confirm('傳送到 Telegram 群組？ Send to the Telegram group?\n\n'+plain.slice(0,600)+(plain.length>600?'\n…':'')))return;try{const r=await g.VRTTelegram.send(text,ls('vrt_tg_chat')||'');alert('✅ 已傳送 Sent'+(r.plain?'（純文字 plain）':''))}catch(e){alert('❌ 傳送失敗 Send failed: '+e.message)}}
   /* ── render ── */
-  function render(){const root=ensureRoot();if(state.loading){root.innerHTML='<div class="ov-title">⏳ 讀取各模組資料 reading module data…</div>';return}root.innerHTML=renderFreshness()+renderCompare()+renderPlan()+renderCutSew()}
+  function render(){const root=ensureRoot();if(state.loading){root.innerHTML='<div class="ov-title">⏳ 讀取各模組資料 reading module data…</div>';return}root.innerHTML=renderFreshness()+renderCompare()+renderPlan()+renderCutSew();g.dispatchEvent(new CustomEvent('vrt:overview-data'));}
   async function refresh(){state.loading=true;render();await loadAll();render()}
   function onClick(e){const t=e.target.closest('[data-ov]');if(!t||!t.closest('#vrtOverview'))return;const a=t.dataset.ov;if(a==='refresh'){e.preventDefault();refresh()}else if(a==='period'){e.preventDefault();state.period=t.dataset.p;state.anchor=state.anchor||today();render()}else if(a==='digest'){e.preventDefault();sendDigest()}}
   function onChange(e){const t=e.target;if(t&&t.dataset&&t.dataset.ov==='anchor'){state.anchor=t.value;render()}}

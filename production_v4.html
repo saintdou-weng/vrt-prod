@@ -6,6 +6,11 @@
 <meta charset="UTF-8"><script src="vrt-dialog-v1.js?v=4.19.0"></script><script src="vrt-i18n-v1.js?v=4.19.0"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>VRT 生產進度總表 v4.6</title>
+<script src="vrt-effects-v1.js?v=20261203.1"></script>
+<link rel="stylesheet" href="vrt-visual-overview-v1.css?v=20261203.1">
+<script src="vrt-tg-summary-v1.js?v=4.21.0"></script>
+<script src="vrt-visual-overview-core.js?v=20261203.1"></script>
+<script src="vrt-visual-overview-v1.js?v=20261203.1" defer></script>
 <style>
 :root{
   --bg:#f0f2f7;--s1:#fff;--s2:#f7f8fc;--s3:#eef1f8;--bd:#e2e6f0;--bd2:#d0d5e8;
@@ -195,6 +200,7 @@ body{background:var(--bg);color:var(--t1);font-family:var(--ui);min-height:100vh
     <div class="hstat"><div class="hsv" id="h-ord">-</div><div class="hsl">訂單量</div></div>
     <div class="hstat"><div class="hsv" id="h-sew">-</div><div class="hsl">車縫量</div></div>
     <button class="hbtn" onclick="refresh()">⟳ 重新整理</button>
+    <button class="hbtn" type="button" data-vrt-effects-switch>特效：開</button>
     <span style="font-size:10px;color:#8bb5d8" id="updated"></span>
   </div>
 </div>
@@ -212,6 +218,7 @@ body{background:var(--bg);color:var(--t1);font-family:var(--ui);min-height:100vh
 
 <!-- ════ PROGRESS ════ -->
 <div id="pane-progress" class="pane on">
+  <div id="vrtVisualProduction" aria-label="生產視覺總覽"></div>
   <div class="krow" id="krow"></div>
   <div class="fbar">
     <select id="f-cu" onchange="renderProgress()"><option value="">全部客戶</option></select>
@@ -583,6 +590,9 @@ async function loadAll(){
   renderKrow();
   renderProgress();
 
+  window.VRTVisualSnapshot={sewing:SEW,cutting:CUT,styles:STYLES,today:TODAY,loaded:true};
+  if(window.VRTVisualOverview)VRTVisualOverview.updateProduction(window.VRTVisualSnapshot);
+
   document.getElementById('updated').textContent = '更新：' + new Date().toLocaleTimeString('zh-TW');
   hideL();
 }
@@ -934,6 +944,7 @@ function renderProgress(){
     </tr>`;
   }).join('')||`<tr><td colspan="15" style="text-align:center;padding:30px;color:var(--muted)">無符合條件的款號</td></tr>`;
 }
+window.vrtVisualFilterStatus=function(status){const filter=document.getElementById('f-st');filter.value=status;renderProgress();document.querySelector('#pane-progress .fbar').scrollIntoView({behavior:window.VRTMotion&&VRTMotion.enabled?'smooth':'auto',block:'start'});};
 
 // ══════════════════════════════════════════════════
 //  GANTT

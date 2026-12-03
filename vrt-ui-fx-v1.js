@@ -10,6 +10,7 @@
 'use strict';
 if(g.VRTUiFx)return;
 const doc=document,RM=g.matchMedia&&g.matchMedia('(prefers-reduced-motion: reduce)').matches,FINE=g.matchMedia&&g.matchMedia('(hover: hover) and (pointer: fine)').matches;
+const motion=()=>g.VRTMotion?g.VRTMotion.enabled:!RM;
 const HOVER_CSS=`@media (hover:hover) and (pointer:fine){
 :where(.btn,.ps-btn,.htool,.tool-btn,.fi-btn,.fi-hd button,.sh-hd .btn,button[class*="btn"],a.btn,#vrtSiBtn,.vtt-btn):not(:disabled):not([aria-disabled="true"]):not(.tabs *):not(.tab):not(.sh-tabs *):not(.fi-tabs *):not(td *):not(th *){cursor:pointer;transition:translate 150ms ease-out,box-shadow 150ms ease-out,filter 150ms ease-out,background-color 150ms ease-out,border-color 150ms ease-out}
 :where(.btn,.ps-btn,.htool,.tool-btn,.fi-btn,.fi-hd button,.sh-hd .btn,button[class*="btn"],a.btn,#vrtSiBtn,.vtt-btn):not(:disabled):not([aria-disabled="true"]):not(.tabs *):not(.tab):not(.sh-tabs *):not(.fi-tabs *):not(td *):not(th *):hover{translate:0 -2px;box-shadow:0 6px 14px rgba(15,23,42,.18);filter:brightness(.92)}
@@ -46,7 +47,7 @@ function inject(f){try{const d=f.contentDocument;if(!d||!d.head||d.getElementByI
 /* ── 2＋3 卡片網格聚光燈與傾斜（事件委派，卡片陸續載入也有效）── */
 const isDark=()=>doc.documentElement.getAttribute('data-theme')==='dark';
 let cur=null;
-const move=raf((e)=>{const t=e.target;const grid=t&&t.closest&&t.closest('.cards');const card=t&&t.closest&&t.closest('.cards>.card,.pane .kpi');
+const move=raf((e)=>{if(!motion())return;const t=e.target;const grid=t&&t.closest&&t.closest('.cards');const card=t&&t.closest&&t.closest('.cards>.card,.pane .kpi');
   if(grid&&isDark()){grid.classList.add('uifx-spot');const r=grid.getBoundingClientRect();grid.style.setProperty('--mx',(e.clientX-r.left+40)+'px');grid.style.setProperty('--my',(e.clientY-r.top+40)+'px');grid.style.setProperty('--spot-o','1');
     for(const c of grid.children){const cr=c.getBoundingClientRect();if(cr.bottom<e.clientY-260||cr.top>e.clientY+260)continue;c.style.setProperty('--cx',(e.clientX-cr.left)+'px');c.style.setProperty('--cy',(e.clientY-cr.top)+'px')}}
   if(RM)return;
@@ -72,7 +73,7 @@ const tick=raf(onScroll);
 function place(s){let b=24;try{const d=s.frame?s.frame.contentDocument:doc;const fr=s.frame?s.frame.getBoundingClientRect():{left:0,top:0};const vw=g.innerWidth,vh=g.innerHeight;
   for(const el of d.querySelectorAll('body *')){const cs=(el.ownerDocument.defaultView||g).getComputedStyle(el);if(cs.position!=='fixed'||cs.display==='none'||cs.visibility==='hidden'||+cs.opacity===0)continue;const r=el.getBoundingClientRect();if(!r.width||!r.height||r.width>vw*.5)continue;
     const L=r.left+fr.left,T=r.top+fr.top,R=r.right+fr.left,B=r.bottom+fr.top;if(R>vw-24-48-4&&B>vh-b-48-4&&T<vh-20)b=Math.max(b,vh-T+12)}}catch(_){}btn.style.bottom=Math.min(b,g.innerHeight*.5)+'px'}
-function toTop(){const s=active();if(!s)return;const y0=s.y;if(y0<=0)return;cancelAnimationFrame(anim);const t0=performance.now(),D=RM?1:500,ease=t=>1-Math.pow(1-t,3);
+function toTop(){const s=active();if(!s)return;const y0=s.y;if(y0<=0)return;cancelAnimationFrame(anim);const t0=performance.now(),D=motion()?500:1,ease=t=>1-Math.pow(1-t,3);
   const step=now=>{const k=Math.min(1,(now-t0)/D);s.to(Math.round(y0*(1-ease(k))));if(k<1)anim=requestAnimationFrame(step);else onScroll()};anim=requestAnimationFrame(step)}
 const hooked=new WeakSet();
 function hook(){const st=doc.getElementById('stage');if(!st)return;
@@ -80,6 +81,7 @@ function hook(){const st=doc.getElementById('stage');if(!st)return;
   st.querySelectorAll('iframe').forEach(f=>{if(hooked.has(f))return;hooked.add(f);const att=()=>{inject(f);try{const w=f.contentWindow;w.addEventListener('scroll',tick,{passive:true});w.document.addEventListener('scroll',tick,{passive:true,capture:true})}catch(_){}};f.addEventListener('load',att);att()})}
 
 function init(){css();
+  g.addEventListener('vrt:motionchange',()=>{if(motion())return;cancelAnimationFrame(anim);doc.querySelectorAll('.uifx-tilt').forEach(c=>{c.style.transform='';c.classList.remove('uifx-tilt','uifx-on','uifx-off')});doc.querySelectorAll('.uifx-spot').forEach(c=>c.style.setProperty('--spot-o','0'));cur=null;});
   if(FINE){doc.addEventListener('pointermove',move,{passive:true});doc.addEventListener('pointerout',outGrid,{passive:true})}
   btn=doc.createElement('button');btn.type='button';btn.className='uifx-top';btn.title='回到頂部 Back to top';btn.setAttribute('aria-label','回到頂部 Back to top');btn.textContent='↑';btn.onclick=toTop;doc.body.appendChild(btn);
   const st=doc.getElementById('stage');if(st)new MutationObserver(()=>{hook();tick()}).observe(st,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});hook();
