@@ -228,7 +228,7 @@ function render(){
   if(tab==='drill'){let p=st.querySelector('.pane');if(!p){p=document.createElement('div');p.className='pane';st.appendChild(p);DRILL.mount(p,hub.drill,q)}p.classList.add('on')}
   else{const t=hub.tabs.find(x=>x[0]===tab);let f=st.querySelector(`iframe[data-t="${tab}"]`);
     /* v4.61 Paul：員工卡開很慢 → 從連結直接開卡片（#open=）時，背後的總覽頁先不載（它會讀很多本機資料、卡住畫面），卡片關掉才載 */
-    if(!f){f=document.createElement('iframe');f.dataset.t=tab;f.title=t[1];const src=t[2]+'?v='+V+'&embed=1';st.appendChild(f);
+    if(!f){f=document.createElement('iframe');f.dataset.t=tab;f.title=t[1];const src=t[2]+'?v='+(tab==='prod'?'20261203.2':V)+'&embed=1';st.appendChild(f);
       const sheetOn=()=>!!document.querySelector('.sheet.on');if(window.HUB_DEFER){const t0=Date.now();let seen=false;const w=()=>{if(sheetOn()){seen=true;return setTimeout(w,1500)}if(!seen&&Date.now()-t0<5000)return setTimeout(w,400);window.HUB_DEFER=false;f.src=src};setTimeout(w,400)}else f.src=src}f.classList.add('on')}
   cur={hub:hub.id,tab};
 }
