@@ -61,3 +61,30 @@ var L='[data-mph],[data-ph],.emp-photo,.sh-photo,img.emp,img[data-emp-photo],.ap
 /* 真正的反光原因：深色主題把整頁反相（html.vrt-inv），照片沒被反回來→臉變白。反相頁一律把照片反回來，再微調亮度 */
 s.textContent='html:not(.vrt-inv) :is('+L+'){filter:brightness(.92) contrast(1.08)}html.vrt-inv :is('+L+'),html.vrt-inv [style*="url(\\"data:image"],html.vrt-inv [style*="url(data:image"]{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(1.06)!important}';
 (document.head||document.documentElement).appendChild(s);}catch(e){}})();
+
+/* V20261205.8: two-direction jump for long module pages; independent of FX. */
+(function(){
+'use strict';
+const d=document,w=window,repo=location.pathname.split('/').filter(Boolean)[0]||'';
+if(!['ac-admin','ac-hra-pay','ac-hra-portal','ac-gascheck','ac-gas-sec','ac-ga-exp','ac-audit','vrt-prod'].includes(repo)||w.VRTScrollEnds)return;
+w.VRTScrollEnds=true;
+function boot(){
+const css=d.createElement('style');css.id='vrt-scroll-ends-css';css.textContent='#vrtScrollEnds{position:fixed!important;right:max(12px,env(safe-area-inset-right))!important;bottom:calc(18px + env(safe-area-inset-bottom))!important;z-index:1500!important;display:flex;flex-direction:column;gap:1px;padding:3px;border:1px solid #7890a8;border-radius:12px;background:#20354c;box-shadow:0 3px 12px #0003;touch-action:manipulation}#vrtScrollEnds[hidden]{display:none!important}#vrtScrollEnds button{all:unset!important;box-sizing:border-box!important;display:flex!important;align-items:center!important;justify-content:center!important;width:35px!important;height:35px!important;color:#f5faff!important;font:700 23px/1 system-ui!important;cursor:pointer!important;border-radius:8px!important;touch-action:manipulation!important}#vrtScrollEnds button:disabled{opacity:.32!important;cursor:default!important}#vrtScrollEnds button:focus-visible{outline:2px solid #a9e2ff!important}html[data-vrt-scroll-ends="1"] :is(#ui-top,#uxTop,.fx-top){display:none!important}@media print{#vrtScrollEnds{display:none!important}}';d.head.append(css);
+const box=d.createElement('div');box.id='vrtScrollEnds';box.hidden=true;box.dataset.noswipe='1';box.dataset.fx='off';box.dataset.vt='off';box.setAttribute('role','group');box.setAttribute('aria-label','快速到頂／到底 · Jump to top or bottom');
+const buttons=['↑','↓'].map((v,i)=>{let b=d.createElement('button');b.type='button';b.textContent=v;b.title=i?'直接到底 / Jump to bottom':'回到頂部 / Jump to top';b.setAttribute('aria-label',b.title);box.append(b);return b});d.body.append(box);
+let recent=null,active=null,raf=0;const root=()=>d.scrollingElement||d.documentElement;
+function visible(e){if(!e||!e.isConnected||!e.getClientRects().length)return false;const r=e.getBoundingClientRect();return r.width>=100&&r.height>=100&&r.bottom>0&&r.top<w.innerHeight}
+function max(e){return Math.max(0,e.scrollHeight-e.clientHeight)}
+function long(e){return visible(e)&&max(e)>Math.max(300,e.clientHeight*.65)}
+function allowed(e){if(!e||e===box||e.closest('#vrtScrollEnds,.vfh,#osGraphHome,nav,[role=tablist],textarea,select,[contenteditable=true]'))return false;return /auto|scroll|overlay/.test(getComputedStyle(e).overflowY)}
+function choose(){const r=root();if(recent&&recent!==r&&allowed(recent)&&long(recent))return recent;if(long(r))return r;let best=null,score=0;for(const e of d.querySelectorAll('main,#main,#home,.main,.content,.page,.panel,.table-wrap,.table-scroll,.pt-scroll,.list-scroll,[data-scroll],.scroll')){if(allowed(e)&&long(e)){let q=e.clientWidth*e.clientHeight;if(q>score){score=q;best=e}}}return best}
+function refresh(){raf=0;const r=root();if(recent&&!visible(recent))recent=null;active=choose();const modal=d.querySelector('dialog[open],.modal.show,.modal.active');const show=!!active&&!d.fullscreenElement&&!d.documentElement.dataset.vrtMenuFull&&!modal;box.hidden=!show;if(show){d.documentElement.dataset.vrtScrollEnds='1';buttons[0].disabled=active.scrollTop<=3;buttons[1].disabled=max(active)-active.scrollTop<=3;}else delete d.documentElement.dataset.vrtScrollEnds}
+function ask(){if(!raf)raf=requestAnimationFrame(refresh)}
+buttons.forEach((b,i)=>b.onclick=()=>{let e=active||choose();if(!e)return;let y=i?max(e):0;try{e.scrollTo({top:y,behavior:w.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})}catch(_){e.scrollTop=y}ask()});
+d.addEventListener('scroll',e=>{let x=e.target;if(x===d||x===w||x===d.body||x===d.documentElement)recent=root();else if(x instanceof Element&&allowed(x)&&long(x))recent=x;ask()},{capture:true,passive:true});
+d.addEventListener('pointerdown',e=>{if(e.target.closest?.('#vrtScrollEnds'))return;let x=e.target instanceof Element?e.target:null;while(x&&x!==d.body){if(allowed(x)&&long(x)){recent=x;ask();return}x=x.parentElement}if(long(root()))recent=root();ask()},{capture:true,passive:true});
+w.addEventListener('resize',ask,{passive:true});d.addEventListener('fullscreenchange',ask);d.addEventListener('visibilitychange',ask);
+new MutationObserver(rs=>{if(rs.some(r=>!box.contains(r.target)))ask()}).observe(d.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','class','open']});if(w.ResizeObserver){const ro=new ResizeObserver(ask);ro.observe(d.body);ro.observe(d.documentElement)}ask();
+}
+if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
+})();
