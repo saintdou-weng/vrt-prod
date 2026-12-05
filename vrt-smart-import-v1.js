@@ -15,6 +15,7 @@
   const VERSION='1.2.0';
   /* ── modules: page + file types each page's own importer takes; msgWhole = the page reads .msg/.eml itself (keeps the mail name / date) ── */
   const MODULES={
+    sample:{zh:'🧪 樣品組／樣品線／馬克',en:'🧪 Samples / sample line / markers',page:'vrt_sample_v1.html',ext:'xlsx xls csv eml msg',msgWhole:true},
     sewing:{zh:'🧵 車縫',en:'🧵 Sewing',page:'sewing_v5.html',ext:'xlsx xls csv eml msg',msgWhole:true},
     cutting:{zh:'✂️ 裁剪',en:'✂️ Cutting',page:'cutting_v3.html',ext:'xlsx xls csv eml msg json',msgWhole:true},
     cuttingplan:{zh:'📅 裁剪計劃',en:'📅 Cutting plan',page:'cutting_plan_v2.html',ext:'xlsx xls csv'},
@@ -38,6 +39,7 @@
   };
   /* ── file-name routes (same order and patterns as the GAS inbox INBOX_ROUTES, v4.9; cutting is checked BEFORE the generic 'daily output') ── */
   const ROUTES=[
+    {re:/sample\s*(?:loading\s*plan|line|room)|production\s*input\s*to\s*sample\s*line|樣品組|樣品打樣|樣品線/i,module:'sample'},
     {re:/packing\s*(?:output|report)|daily\s*packing|cutting\s*(?:&|and)\s*packing/i,module:'cutpack'},   /* v4.23: Och Chanmalen 的 Cutting & Packing Report（裁剪用布明細＋裝箱） */
     {re:/daily\s*cutting\s*report\s*for/i,module:'cutpack'},
     {re:/asset\s*register|machine\s*register|idle\s*machine|machine\s*list|機台清冊|閒置機台|资产登记|資產登記/i,module:'spareparts'},   /* 2026-11-26 機台清冊（閒置機台及資產登記表）→ 機修零件的機台清冊 */
@@ -69,6 +71,7 @@
   function learnKey(name){return normName(name).toLowerCase().replace(/\(\d+\)/g,' ').replace(new RegExp('\\b('+MONTHS+')\\b','g'),' ').replace(/\d+/g,'#').replace(/[^a-z\u0080-￿#]+/g,' ').replace(/(#\s*)+/g,'# ').replace(/\s+/g,' ').trim()+'.'+extOf(name)}
   /* ── header sniffing for spreadsheets whose names say nothing ── */
   const SNIFF={
+    sample:[['PRODUCTION INPUT TO SAMPLE LINE',6],['SAMPLE LOADING PLAN',6],['SAMPLE CATEGORY',4],['FINISHED DATE',2],['RETAIN SAMPLE',2],['樣品類別',4]],
     spareparts:[['NEEDLE',2],['SPARE PART',3],['PART NO',2],['MACHINE NO',2],['CHANGE REASON',3],['BROKEN',1]],
     qc:[['FINAL QC',4],['INSPECTED',2],['DEFECT',2],['REJECT',1],['AQL',2]],
     orders:[['OPEN ORDER',4],['CANCEL DATE',3],['ORDER QTY',1],['PO#',1]],

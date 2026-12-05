@@ -4,7 +4,7 @@
    · 資料：雲端工具 'sample'（跟其他頁同一個 GAS，智慧分桶同步，一年一桶 p:sample_2026），本機 IndexedDB 快取；公開 repo 不放任何資料。
    · 照片：共用 VRTPhotos，類別 'sample'，key＝這一筆的編號（SP-20261127-xxxx）。
    · 刪除＝標記 deleted，不真的刪；雲端沒讀到時不准上傳（避免少覆多）。
-   一筆：{id, date, kind(proto|fit|pp|sms|prod|marker), cust, style, color, size, qty, maker, status, fabric,
+   一筆：{id, date, completedDate, kind(proto|fit|pp|sms|sampleline|prod|marker), sampleCategory, cust, style, color, size, qty, maker, status, fabric,
           mkLen, mkWidth, mkEff, mkRatio, mkLayers, mkPcs, hours, due, remarks, updatedAt} */
 (function(g){
 'use strict';
@@ -14,7 +14,7 @@ const E=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','
 const nk=s=>String(s==null?'':s).toUpperCase().replace(/[^A-Z0-9㐀-鿿]+/g,'');
 /* [代碼, 圖示, 中文, English, 顏色] */
 const KINDS=[['proto','🧪','打樣（初樣）','Proto sample','#7c3aed'],['fit','📏','尺寸樣／Fit','Fit / size sample','#2563eb'],['pp','✅','產前樣 PP','Pre-production (PP)','#059669'],
- ['sms','📦','船樣／銷售樣','Shipment / sales sample','#0891b2'],['prod','🏭','生產記錄','Production record','#d97706'],['marker','📐','馬克排版','Marker layout','#db2777'],['other','📎','其他','Other','#64748b']];
+ ['sms','📦','船樣／銷售樣','Shipment / sales sample','#0891b2'],['sampleline','🧵','樣品線完成','Sample-line output','#ea580c'],['prod','🏭','生產記錄','Production record','#d97706'],['marker','📐','馬克排版','Marker layout','#db2777'],['other','📎','其他','Other','#64748b']];
 const KIND=Object.fromEntries(KINDS.map(k=>[k[0],k]));
 const STATUS=[['doing','進行中','In progress','#d97706'],['done','完成','Done','#059669'],['sent','已寄客戶','Sent to buyer','#2563eb'],['ok','客戶核可','Approved','#047857'],['redo','要修改','Revise','#dc2626'],['hold','暫停','On hold','#64748b']];
 const STA=Object.fromEntries(STATUS.map(s=>[s[0],s]));
@@ -47,7 +47,7 @@ async function save(rows,onStatus){if(CLOUD!==true){await load(true);if(CLOUD!==
 const pad=n=>String(n).padStart(2,'0');const ymd=d=>{d=d||new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
 function newId(date){return 'SP-'+String(date||ymd()).replace(/-/g,'').slice(0,8)+'-'+Math.random().toString(36).slice(2,6).toUpperCase()}
 /* 同一天＋同種類＋同款號＋同顏色＋同尺寸＝同一筆（Excel 重匯不會重複） */
-const sameKey=r=>[r.date,r.kind,nk(r.style),nk(r.color),nk(r.size)].join('|');
+const sameKey=r=>[r.date,r.kind,r.sampleCategory,nk(r.style),nk(r.color),nk(r.size)].join('|');
 function upsert(rec,rows){rows=(rows||ROWS).slice();const now=new Date().toISOString();rec=Object.assign({},rec,{updatedAt:now});if(!rec.kind)rec.kind='proto';if(!rec.status)rec.status='done';if(!rec.date)rec.date=ymd();
   let i=rec.id?rows.findIndex(r=>r.id===rec.id):-1;if(i<0&&!rec.id){const k=sameKey(rec);i=rows.findIndex(r=>!r.deleted&&sameKey(r)===k)}
   if(i>=0){rec.id=rows[i].id;rows[i]=Object.assign({},rows[i],rec)}else{if(!rec.id)rec.id=newId(rec.date);rows.push(Object.assign({createdAt:now},rec))}return rows}
@@ -58,13 +58,12 @@ function find(key,title){const out=new Map();[key,title].forEach(v=>{const k=nk(
 function phCount(id){try{const s=g.VRTPhotos&&g.VRTPhotos.summary?g.VRTPhotos.summary('sample',id):null;return s?s.total||0:0}catch(_){return 0}}
 const mkLine=r=>[r.mkLen?'長 '+r.mkLen:'',r.mkWidth?'幅 '+r.mkWidth:'',r.mkEff?'利用率 '+String(r.mkEff).replace(/%$/,'')+'%':'',r.mkRatio?'配比 '+r.mkRatio:'',r.mkLayers?r.mkLayers+' 層':''].filter(Boolean).join(' · ');
 /* 款式卡上的區塊 */
-function block(key,title){if(!LOADED)return '';const a=find(key,title);if(!a.length)return '';const mk=a.filter(r=>r.kind==='marker'||r.mkLen||r.mkEff);const smp=a.filter(r=>r.kind!=='marker');
-  const q=a.reduce((s,r)=>s+(+r.qty||0),0);
+ function block(key,title){if(!LOADED)return '';const a=find(key,title);if(!a.length)return '';const sample=a.filter(r=>!['marker','sampleline','prod'].includes(r.kind)),line=a.filter(r=>r.kind==='sampleline'),mk=a.filter(r=>r.kind==='marker'||r.mkLen||r.mkEff),q=sample.reduce((s,r)=>s+(+r.qty||0),0),lq=line.reduce((s,r)=>s+(+r.qty||0),0);
   return `<div class="vsb" style="background:#fdf4ff;border:1px solid #e879f9;border-left:6px solid #c026d3;border-radius:12px;padding:10px 12px;margin:8px 0;color:#4a044e;font-size:13px;line-height:1.5">
-   <b style="font-size:14px">🧪 樣品組記錄 ${a.length} 筆（打樣 ${smp.length}${q?`、共 ${q} 件`:''}${mk.length?`、馬克 ${mk.length}`:''}）｜Sample room</b>
-   ${a.slice(0,6).map(r=>{const k=KIND[r.kind]||KIND.other,s=STA[r.status],n=phCount(r.id);return `<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #f0abfc"><span style="display:inline-block;background:${k[4]};color:#fff;border-radius:99px;padding:0 8px;font-size:11px;font-weight:800">${k[1]} ${E(k[2])}</span> <b>${E(r.date)}</b> ${E([r.color,r.size].filter(Boolean).join(' / '))}${r.qty?` · ${E(r.qty)} 件`:''}${r.maker?` · ${E(r.maker)}`:''}${s?` · <b style="color:${s[3]}">${E(s[1])}</b>`:''}${n?` · 📷 ${n}`:''}${mkLine(r)?`<br>📐 ${E(mkLine(r))}`:''}${r.remarks?`<br>${E(String(r.remarks).slice(0,90))}`:''}</div>`}).join('')}
+   <b style="font-size:14px">🧪 樣品組記錄｜打樣 ${sample.length} 筆${q?`／${q} 件`:''}${line.length?` · 樣品線 ${line.length} 筆／${lq} 件`:''}${mk.length?` · 馬克 ${mk.length} 筆`:''}｜Sample room</b>
+   ${a.slice(0,6).map(r=>{const k=KIND[r.kind]||KIND.other,s=STA[r.status],n=phCount(r.id);return `<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #f0abfc"><span style="display:inline-block;background:${k[4]};color:#fff;border-radius:99px;padding:0 8px;font-size:11px;font-weight:800">${k[1]} ${E(k[2])}</span> <b>${E(r.date)}</b>${r.completedDate?` · 完成 ${E(r.completedDate)}`:''} ${E([r.color,r.size].filter(Boolean).join(' / '))}${r.qty?` · ${E(r.qty)} 件`:''}${r.maker?` · ${E(r.maker)}`:''}${s?` · <b style="color:${s[3]}">${E(s[1])}</b>`:''}${n?` · 📷 ${n}`:''}${mkLine(r)?`<br>📐 ${E(mkLine(r))}`:''}${r.remarks?`<br>${E(String(r.remarks).slice(0,90))}`:''}</div>`}).join('')}
    <div style="margin-top:6px"><a href="vrt_sample_v1.html#q=${encodeURIComponent(key||title||'')}" target="_blank" style="color:#a21caf;font-weight:700">看這一款全部打樣／馬克（含排版圖） ›</a></div></div>`}
 function start(){load().catch(()=>{})}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
-g.VRTSample={version:'1.0.0',KINDS,KIND,STATUS,STA,load,save,upsert,find,block,mkLine,newId,ymd,nk,cloudOk:()=>CLOUD===true,rows:()=>ROWS.filter(r=>!r.deleted),all:()=>ROWS,on:f=>LIS.push(f)};
+ g.VRTSample={version:'1.1.1',KINDS,KIND,STATUS,STA,load,save,upsert,find,block,mkLine,newId,ymd,nk,cloudOk:()=>CLOUD===true,rows:()=>ROWS.filter(r=>!r.deleted),all:()=>ROWS,on:f=>LIS.push(f)};
 })(window);
