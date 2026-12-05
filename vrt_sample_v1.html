@@ -106,7 +106,7 @@ function sampleLineRecords(a,sheet,fileName){
  if(!/SAMPLE\s*LINE|樣品線/i.test(sheet+' '+preview))return null;
  const hi=a.findIndex(r=>/^PO$/i.test(String(r[0]||'').trim())&&/^STYLE$/i.test(String(r[1]||'').trim()));
  if(hi<0)return {records:[],bad:0,recognized:true};
- const yr=(String(sheet)+' '+String(fileName)).match(/20\d{2}/),year=yr&&yr[0];
+ const yr=(String(sheet)+' '+String(fileName)+' '+preview).match(/20\d{2}/),year=yr&&yr[0];
  let di=-1,score=0;
  for(let i=hi+1;i<Math.min(a.length,hi+6);i++){const n=a[i].slice(2).filter(v=>toDate(v,year)).length;if(n>score){score=n;di=i}}
  if(di<0||score<2)return {records:[],bad:0,recognized:true};
@@ -176,3 +176,4 @@ S.on(()=>{if(VIEW!=='form')render()});if(window.VRTPhotos&&VRTPhotos.on)VRTPhoto
 S.load().then(()=>{if(VIEW!=='form')render();if(!S.cloudOk())msg(T('⚠️ 這次沒讀到雲端（顯示本機快取）；上傳會先暫停，請確認網路後重新整理。','⚠️ Cloud not reached (showing local cache); uploads are paused until it is.'),false)});
 window.addEventListener('hashchange',()=>{const m=location.hash.match(/q=([^&]+)/);if(m){Q=decodeURIComponent(m[1]);VIEW='day';render()}});
 </script></body></html>
+
