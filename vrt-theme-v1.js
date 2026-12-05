@@ -39,3 +39,6 @@
 
 /* 2026-11-30：localStorage 空間守門（備份搬進 IndexedDB、滿了自動騰空間，不刪資料） */
 (function(){try{if(window.VRTLsVault||document.querySelector('script[src*="ls-guard.js"]'))return;var s=document.createElement('script');s.src='https://saintdou-weng.github.io/ac-admin/shared/ls-guard.js?v=1';(document.head||document.documentElement).appendChild(s)}catch(_){}})();
+
+/* VRT shared UI standard 20261205.12 */
+(function(){if(window.VRTUIStandard12||document.querySelector('script[src*="vrt-ui-standard-v12.js"]'))return;var s=document.createElement('script');s.src='https://saintdou-weng.github.io/ac-admin/shared/vrt-ui-standard-v12.js?v=20261205.12';s.defer=true;(document.head||document.documentElement).appendChild(s)})();
