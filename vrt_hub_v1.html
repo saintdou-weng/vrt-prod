@@ -11,6 +11,7 @@
 <script src="vrt-item-photos-v1.js?v=20261206.ieaudit1"></script>
 <script src="vrt-style-photo-audit-v1.js?v=20261206.styleaudit2"></script>
 <script src="vrt-ie-source-audit-v1.js?v=20261206.ieaudit1"></script>
+<script src="vrt-accessory-photo-audit-v1.js?v=20261206.accaudit1"></script>
 <script src="vrt-photo-import-v1.js?v=20261206.styleaudit1"></script>
 <script src="vrt-effects-v1.js?v=20261203.1"></script>
 <script src="vrt-visual-enhance-v2.js?v=20261204.2" defer></script>
@@ -214,6 +215,9 @@ $('#photoLibBtn').insertAdjacentHTML('afterend','<button class="btn" id="stylePh
 $('#stylePhotoAuditBtn').onclick=()=>{if(window.VRTStylePhotoAudit)VRTStylePhotoAudit.open(styleMaster);};
 $('#stylePhotoAuditBtn').insertAdjacentHTML('afterend','<button class="btn" id="ieSourceAuditBtn">IE 核可來源核對</button>');
 $('#ieSourceAuditBtn').onclick=()=>{if(window.VRTIESourceAudit)VRTIESourceAudit.open({gas:GAS,reset:()=>{delete memoB.stylemaster;delete memoB.custstyle;}});};
+$('#ieSourceAuditBtn').insertAdjacentHTML('afterend','<button class="btn" id="accessoryPhotoAuditBtn">輔料照片核對</button>');
+$('#accessoryPhotoAuditBtn').onclick=()=>{if(window.VRTAccessoryAudit)VRTAccessoryAudit.open(accGroups);};
+
 
 $('#photoLibBtn').onclick=()=>{if(!window.VRTPhotos)return;const h=(location.hash||'').slice(1);const dm={fabric:'fabric',parts:'parts',ship:'customer',orders:'customer',style:'style',output:'line'}[h]||'fabric';VRTPhotos.library({domain:dm,items:d=>REF[d]?REF[d]().then(l=>l.map(x=>({key:(x.photo&&x.photo.key)||x.key,name:x.alt?x.alt:String(x.title).replace(/^[^A-Za-z0-9\u3400-\u9fff]+/,''),alt:x.title,code:x.code||''}))):Promise.resolve([]),onOpen:(d,k)=>{if(!REF[d])return false;SHEET.openRef(d,k);return true}})};
 window.addEventListener('storage',e=>{if(e.key==='vrt_theme'&&e.newValue)document.documentElement.setAttribute('data-theme',e.newValue)});
