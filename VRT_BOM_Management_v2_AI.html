@@ -2199,22 +2199,34 @@ let CH={};
 const PALETTE=['#4a90d9','#8e7cc3','#4aa4a4','#4ea787','#d9a441','#7b8aa0','#d36b6b','#c45b9b','#5a72c4','#6aa84f'];
 function killChart(id){ if(CH[id]){ try{ CH[id].destroy(); }catch(e){} CH[id]=null; } }
 function makeChart(id,cfg){ const cv=document.getElementById(id); if(!cv||typeof Chart==='undefined')return; const sig=JSON.stringify(cfg); const old=CH[id]; if(old&&old.canvas===cv&&old.config.type===cfg.type){if(old.$vrtDataSig===sig)return;old.data=cfg.data;old.options=cfg.options;old.$vrtDataSig=sig;old.update('none');return;} killChart(id); CH[id]=new Chart(cv.getContext('2d'),cfg);CH[id].$vrtDataSig=sig; }
+// Use the chart's original category/customer keys, never translated labels.
+function bindBomDrill(id,keys,kind){
+  const chart=CH[id];if(!chart?.canvas)return;
+  chart.options.onClick=(_ev,items)=>{if(!items.length)return;const key=keys[items[0].index];if(typeof key!=='string'||!key)return;
+    if(kind==='style'){FILTER={cust:key,status:'',q:''};void go('bom');}
+    else {MATFILTER={cust:kind==='customer'?key:'',cat:kind==='category'?key:'',q:''};MATPAGE=0;void go('material');}};
+  chart.options.onHover=(_ev,items)=>{if(chart.canvas)chart.canvas.style.cursor=items.length?'pointer':'default'};
+}
 function drawDashCharts(){
   const byCat={}; CATS.forEach(c=>byCat[c]=0); DB.styles.forEach(s=>(s.items||[]).forEach(i=>{ byCat[i.category]=(byCat[i.category]||0)+1; }));
   const labels=CATS.filter(c=>byCat[c]>0), vals=labels.map(c=>byCat[c]);
   makeChart('chMat',{type:'doughnut',data:{labels:labels.map(catLabel),datasets:[{data:vals,backgroundColor:PALETTE,borderWidth:2,borderColor:'#fff'}]},
     options:{responsive:true,maintainAspectRatio:false,cutout:'58%',plugins:{legend:{position:'right',labels:{boxWidth:12,font:{size:11}}}}}});
+  bindBomDrill('chMat',labels,'category');
   const byCust={}; DB.styles.forEach(s=>{ byCust[s.customerCode]=(byCust[s.customerCode]||0)+1; }); const cu=Object.keys(byCust);
   makeChart('chCust',{type:'bar',data:{labels:cu.map(custName),datasets:[{label:'款式',data:cu.map(c=>byCust[c]),backgroundColor:'#4a90d9',borderRadius:7,maxBarThickness:46}]},
     options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{precision:0}}}}});
+  bindBomDrill('chCust',cu,'style');
 }
 function drawAnalysisCharts(byCat,byCust){
   const cats=Object.keys(byCat||{}).filter(c=>byCat[c]>0);
   makeChart('aCat',{type:'pie',data:{labels:cats.map(catLabel),datasets:[{data:cats.map(c=>byCat[c]),backgroundColor:PALETTE,borderWidth:2,borderColor:'#fff'}]},
     options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'right',labels:{boxWidth:12,font:{size:11}}}}}});
+  bindBomDrill('aCat',cats,'category');
   const cu=Object.keys(byCust||{});
   makeChart('aCust',{type:'bar',data:{labels:cu.map(custName),datasets:[{label:'BOM 項目',data:cu.map(c=>byCust[c]),backgroundColor:'#8e7cc3',borderRadius:7,maxBarThickness:46}]},
     options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{precision:0}}}}});
+  bindBomDrill('aCust',cu,'customer');
 }
 
 /* ---------- Seed ---------- */
