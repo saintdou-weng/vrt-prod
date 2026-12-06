@@ -110,6 +110,10 @@ async function styleAuditRead(domain='style'){
  if(rows.some(r=>r.domain!==domain||!r.id)||new Set(rows.map(r=>r.id)).size!==rows.length)throw new Error('正式照片索引身份不一致');
  return {m,rows};
 }
+function accIdentity(v,key,hash){
+ if(!v||normKey(v.code)!==key||!/^DLBC[0-9]{4}$/.test(key)||!v.name||!v.source||!/^([a-f0-9]{64})$/.test(v.sourceDigest||'')||!hash)throw new Error('輔料基本資料需有原表及完整料號');
+ return {code:key,name:String(v.name).trim().slice(0,160),source:String(v.source).trim().slice(0,160),sourceDigest:v.sourceDigest,verifiedAt:isoLocal()};
+}
 async function styleAuditWrite(rev,additions,repairs,domain='style'){
  const key='idx_'+domain;
  if(pushing||[...IDX.values()].some(r=>r.domain===domain&&r._pend))throw new Error('有其他款式照等待同步；先保留資料，不並行寫入');
@@ -121,12 +125,17 @@ async function styleAuditWrite(rev,additions,repairs,domain='style'){
   if(!idx.itemKey||idx.domain!==domain||idx.slot!=='ref'||!STAGE[idx.stage]||idx.hash!==im.hash||!im.data||idx._smartBucket!==key||map.has(idx.id))throw new Error('款式照方案不一致，未寫入');
   if(rows.some(r=>!r.retired&&r.itemKey===idx.itemKey&&r.hash===idx.hash))throw new Error('已有同款同圖，請先重新比對');
   const k='img_'+idx.hash.slice(0,24);if(!m.hashes[k])buckets[k]=[clean(im)];
-  ids.add(idx.id);map.set(idx.id,clean(idx));
+  if(idx.accessoryIdentity&&domain!=='accessory')throw new Error('輔料基本卡不能寫入其他相片區');
+  ids.add(idx.id);map.set(idx.id,clean(idx.accessoryIdentity?{...idx,accessoryIdentity:accIdentity(idx.accessoryIdentity,idx.itemKey,idx.hash)}:idx));
  }
  for(const x of repairs){
   const old=map.get(x.id);
   if(!old||old.retired||old.hash!==x.hash||old.itemKey!==x.itemKey)throw new Error('待處理照片已變動');
-  if(x.identity){
+  if(x.accessoryIdentity){
+    if(domain!=='accessory'||old.slot!=='ref'||!m.hashes['img_'+String(old.hash).slice(0,24)])throw new Error('來源與輔料雲端原圖未對上');
+    if(old.accessoryIdentity&&old.accessoryIdentity.sourceDigest!==x.accessoryIdentity.sourceDigest)throw new Error('同料號已有不同登記，複核後再處理');
+    ids.add(x.id);map.set(x.id,{...old,accessoryIdentity:accIdentity(x.accessoryIdentity,old.itemKey,old.hash)});
+  }else if(x.identity){
     const v=x.identity;if(domain!=='style'||normKey(v.style)!==old.itemKey||!v.customer||!v.source||!/approved/i.test(String(v.approval||''))||!Number.isInteger(v.row))throw new Error('只接受可追溯的已核可款式識別');
     ids.add(x.id);map.set(x.id,{...old,verifiedStyleIdentity:{style:old.itemKey,customer:String(v.customer).trim().slice(0,120),name:String(v.name||'').slice(0,100),source:String(v.source).slice(0,160),row:v.row,verifiedAt:isoLocal()}});
   }else{
@@ -147,6 +156,7 @@ async function styleAuditWrite(rev,additions,repairs,domain='style'){
   const by=new Map(next.rows.map(r=>[r.id,r]));
   if([...map.values()].some(r=>stable(r)!==stable(by.get(r.id))))throw new Error('索引逐筆讀回不一致');
   for(const x of additions){const k='img_'+x.im.hash.slice(0,24),rr=await verifiedPhotoBucket(next.m,k);if(!rr.some(r=>r.hash===x.im.hash&&r.data===x.im.data))throw new Error('照片原圖讀回失敗：'+x.idx.itemKey);}
+  for(const x of repairs.filter(r=>r.accessoryIdentity)){const rr=await verifiedPhotoBucket(next.m,'img_'+x.hash.slice(0,24));if(!rr.some(r=>r.hash===x.hash&&r.data&&(r.data===x.expectedData||!x.expectedData)))throw new Error('既有輔料原圖無法獨立讀回：'+x.itemKey);}
   for(const r of next.rows)if(!IDX.get(r.id)?._pend)IDX.set(r.id,r);
   emit();
   return {rows:next.rows,added:additions.length,corrected:repairs.length,m:next.m};
@@ -329,5 +339,5 @@ function seed(url){return seeding[url]||(seeding[url]=(async()=>{await ready;if(
 /* v1.2 每一頁打開就比對一次雲端照片索引（只抓有變的類別，縮圖在索引裡），還沒上傳完的照片也會接著上傳 */
 ready.then(()=>setTimeout(()=>{if(gasUrl())pull().catch(()=>{})},1200));
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reloadIdx()});
-g.VRTPhotos={retire:id=>update(id,{retired:true,cover:false}),rows:(d,k)=>itemRows(d,k).map(r=>({id:r.id,thumb:r.thumb,caption:r.caption||'',slot:r.slot,month:r.month,at:r.at,cover:!!r.cover,stage:r.stage||''})).sort((a,b)=>String(b.at).localeCompare(String(a.at))),version:VERSION,pending:()=>[...IDX.values()].filter(r=>r._pend).length,DOMAINS,ready,mount,library,viewer,summary,add,pull,push,seed,normKey,exportZip,styleAuditRead,styleAuditWrite,prepareStylePhoto:prepare,styleAuditIndexId:(key,hash,month,domain='style')=>'ix_'+hash.slice(0,16)+'_'+fnv(domain+'|'+key+'|ref|'+month),styleIdentities:()=>[...IDX.values()].filter(x=>x.domain==='style'&&!x.retired&&x.verifiedStyleIdentity).map(x=>x.verifiedStyleIdentity),status:()=>st,on:f=>{listeners.add(f);return()=>listeners.delete(f)}};
+g.VRTPhotos={retire:id=>update(id,{retired:true,cover:false}),rows:(d,k)=>itemRows(d,k).map(r=>({id:r.id,thumb:r.thumb,caption:r.caption||'',slot:r.slot,month:r.month,at:r.at,cover:!!r.cover,stage:r.stage||''})).sort((a,b)=>String(b.at).localeCompare(String(a.at))),version:VERSION,pending:()=>[...IDX.values()].filter(r=>r._pend).length,DOMAINS,ready,mount,library,viewer,summary,add,pull,push,seed,normKey,exportZip,styleAuditRead,styleAuditWrite,prepareStylePhoto:prepare,readAuditPhoto:async(m,hash)=>(await verifiedPhotoBucket(m,'img_'+String(hash).slice(0,24))).find(x=>x.hash===hash&&x.data)?.data||'',styleAuditIndexId:(key,hash,month,domain='style')=>'ix_'+hash.slice(0,16)+'_'+fnv(domain+'|'+key+'|ref|'+month),styleIdentities:()=>[...IDX.values()].filter(x=>x.domain==='style'&&!x.retired&&x.verifiedStyleIdentity).map(x=>x.verifiedStyleIdentity),status:()=>st,on:f=>{listeners.add(f);return()=>listeners.delete(f)}};
 })(window);
