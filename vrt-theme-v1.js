@@ -142,3 +142,6 @@ function fix(){if(!d.body)return;const dock=d.getElementById('vrtReturnDock');if
 for(const p of d.querySelectorAll('#vpPanel,#vmPanel'))if(p.querySelector('.psj-foot'))for(const x of p.querySelectorAll('.vrt-ui-done')){if(!x.querySelector('[data-vrt-fx]'))x.style.setProperty('display','none','important')}
 }let queued=false;function ask(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;fix()})}function boot(){new MutationObserver(ask).observe(d.body,{childList:true,subtree:true});ask()}if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();
+
+/* Shared page chart controls and touch interaction; no homepage layout changes. */
+(()=>{if(document.querySelector('script[src*="vrt-liquid-nav.js"]')||window.VRTLiq20261206)return;const x=document.createElement('script');x.src='https://saintdou-weng.github.io/ac-admin/shared/vrt-liquid-nav.js?v=20261206.5';x.defer=true;(document.head||document.documentElement).append(x)})();
