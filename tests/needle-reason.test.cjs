@@ -43,3 +43,14 @@ test('plan fills only unambiguous blank matches and preserves data on repeat',()
   assert.equal(I.needleReasonPlan([a,{...a,id:'different'}],[inc[0]]).updates.length,0);
   assert.equal(I.needleReasonPlan([{...a,reason:'Damage'},b],inc).updates.length,0);
 });
+test('preflight blocks inconsistent lines and separates unassigned counts',()=>{
+  const h=['No.','Needle Type','SIZE','Opening Balance','Received','Issued','Closing Balance','Reason','Line # 1'];
+  const wrong=parse(h,[[1,'DBX1','90/14',8,0,3,5,'Damage',5]]);
+  const correct=parse(h,[[1,'DBX1','90/14',8,0,3,5,'Damage',2]]);
+  assert.ok(wrong.needleChecks[0].errors.some(e=>e.includes('exceeds issued')));
+  assert.equal(wrong.needleChecks[0].issued,3);
+  assert.equal(wrong.needleChecks[0].total,5);
+  assert.equal(correct.needleChecks[0].errors.length,0);
+  assert.equal(correct.needleChecks[0].unassigned,1);
+  assert.equal(correct.needleChecks[0].total,3);
+});

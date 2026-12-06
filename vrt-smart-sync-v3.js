@@ -420,7 +420,7 @@
       const response=bj.data||bj;if(response.hash&&response.hash!==remoteH[k])throw new Error('雲端此區已更新，請重試 Pull：'+k);
       if(response.contentHash){const verified=await hashText(JSON.stringify(rows));if(verified!==response.contentHash&&verified!==response.contentHashFallback)throw new Error('Cloud bucket 內容核對失敗：'+k)}
       if(remoteC[k]!=null&&rows.length!==Number(remoteC[k]))throw new Error('Cloud bucket 筆數不一致，保留本機資料：'+k);
-      await cacheSave(url,tool,k,remoteH[k],rows);return{rows,cached:false};
+      try{await cacheSave(url,tool,k,remoteH[k],rows)}catch(err){if(!opts.allowVolatileBucketCache||err?.name!=='QuotaExceededError')throw err;}return{rows,cached:false};
     }
     // A maximum of three simultaneous read requests; every completed bucket survives interruption.
     await Promise.all(Array.from({length:Math.min(3,needed.length)},async()=>{while(cursor<needed.length){const k=needed[cursor++];try{ready.set(k,await fetchBucket(k));done++;status('pull',`已接收／快取 ${done}/${needed.length} 區 · 本機 ${localRecords.length.toLocaleString()} 筆`,'busy');onStatus(`增量下載 ${done}/${needed.length} 區`)}catch(e){missingBuckets.push({bucket:k,error:String(e&&e.message||e),cloudCount:Number(remoteC[k]||0),localCount:Number(localC[k]||0)});status('pull',`缺少／無法讀取 ${k}，其餘區塊繼續`,'warn');onStatus(`缺少下載區塊 ${k}｜其餘區塊繼續`)}}}));

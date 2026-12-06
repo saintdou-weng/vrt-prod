@@ -50,7 +50,7 @@
      if(close(rt-iss,l)||close(rt+rcv-iss,l))score.RL++;}
    const reversed=score.RL>score.LR;return {opening:reversed?R:L,closing:reversed?L:R,evidence:score,reversed,decided:score.LR!==score.RL}}
  function reasonClass(text){const s=cellNorm(text);if(!s)return 'unknown';if(/CHANGE\s*STYLE|ប្តូរម៉ូដ|更改样式|換款|换款|CHANGEOVER/.test(s))return 'changeover';if(/BROKEN|បាក់|破碎|斷針|断针|BREAK/.test(s))return 'broken';if(/DAMAGE|ខូច|损害|損壞|损坏|BENT|彎針|弯针/.test(s))return 'damage';if(/LOST|បាត់|迷失|遺失|丢失/.test(s))return 'lost';return 'other'}
- function dailyChanges(wb,filename){const out={parts:[],txns:[],stockReports:[],needleChanges:[],partChanges:[],warnings:[],source:filename,schemaVersion:413};
+ function dailyChanges(wb,filename){const out={parts:[],txns:[],stockReports:[],needleChanges:[],partChanges:[],warnings:[],needleChecks:[],source:filename,schemaVersion:413};
   const sheets=wb.SheetNames.map(sn=>({sn,a:aoa(wb.Sheets[sn])})).map(x=>({...x,hi:findChangeHeader(x.a)})).filter(x=>x.hi>=0&&(CHANGE_TITLE.test(sheetTop(x.a,x.hi+1))||/NEEDLE\s*TYPE|SPARE\s*PARTS?\s*TYPE/i.test((x.a[x.hi]||[]).map(cellText).join(' '))));
   if(!sheets.length){// Native Needle/Part Change export (Record ID / Date / Part Type ... ) round-trip.
    for(const sn of wb.SheetNames){const rows=X.utils.sheet_to_json(wb.Sheets[sn],{defval:''});for(const r of rows){if(!r['Part Type']||!r.Date)continue;const rec={id:r['Record ID']||'PC-'+hash([r.Date,r['Part Type'],r.Size,r.Line]),date:reportDate(r.Date),partType:txt(r['Part Type']),size:txt(r.Size),line:txt(r.Line),qty:n(r.Qty),machine:txt(r.Machine),operator:txt(r.Operator),reason:txt(r.Reason),reasonClass:reasonClass(r.Reason),returned:n(r.Returned),remark:txt(r.Remark)};if(!rec.date||!(rec.qty>0)||!Number.isInteger(rec.qty))throw new Error('換零件需有效日期及正整數數量');out.partChanges.push(rec)}}return out.partChanges.length?out:null;}
@@ -72,6 +72,9 @@
    // ── columns ───────────────────────────────────────────────────────────────
    const {head,ix}=detectChangeColumns(a,hi);
    if(ix.issued<0)out.warnings.push(sn+'：表頭沒有 Issued／發放欄，發放數以 0 計，請核對原表');
+   const needleErrors=[],validCount=v=>v==null||(Number.isInteger(v)&&v>=0),fmtIssue=(i,zh,en)=>'第 '+(i+1)+' 列：'+zh+' / Row '+(i+1)+': '+en;
+   if(needle&&ix.issued<0)needleErrors.push('缺發放欄 / Missing Issued column');
+   if(needle&&out.needleChecks.some(q=>q.date===d))needleErrors.push('同一天有多份日報 / Duplicate report date');
    const dataRows=[];let totalsRow=null;for(let i=hi+1;i<a.length;i++){const r=a[i]||[];const hasNo=n(r[ix.no])!=null,name=cellText(r[ix.name]);if(!hasNo&&!name){if(r.some((v,j)=>j>ix.size&&n(v)!=null&&n(v)!==0)&&!totalsRow)totalsRow={row:r,index:i};continue}if(!name)continue;if(!hasNo&&![...ix.stock,ix.issued,ix.received].some(j=>j>=0&&n(r[j])!=null))continue;dataRows.push({r,i})}
    if(ix.stock.length<2){if(ix.stock.length===1)ix.stock.push(-1);else ix.stock=[-1,-1];out.warnings.push(sn+'：只辨識到 '+Math.max(0,ix.stock.filter(j=>j>=0).length)+' 個庫存欄，期初／結存可能不完整')}
    const orient=changeOrientation(dataRows.map(x=>x.r),ix),opCol=orient.opening,clCol=orient.closing;
@@ -86,9 +89,11 @@
    for(const {r,i} of dataRows){const name=cellText(r[ix.name]),size=cellText(r[ix.size]),remark=ix.remark>=0?cellText(r[ix.remark]):'',explicitReason=ix.reason>=0?cellText(r[ix.reason]):'',reason=needle&&ix.reason>=0?explicitReason:remark;
     const opening=opCol>=0?n(r[opCol]):null,received=ix.received>=0?n(r[ix.received]):null,issuedRaw=ix.issued>=0?n(r[ix.issued]):null,closing=clCol>=0?n(r[clCol]):null;
     if([opening,received,issuedRaw,closing].some(v=>v!=null&&v<0))out.warnings.push(sn+' 第 '+(i+1)+' 列有負數，保留原值供核對');
-    const allocations=[];for(const [j,ln] of Object.entries(ix.lines)){const q=n(r[j]);if(q!=null&&q>0)allocations.push({line:'Line '+ln,qty:q})}
+    if(needle&&(!validCount(issuedRaw)||(ix.issued>=0&&cellText(r[ix.issued])&&!/^(?:[-—–]+|N\/A)$/i.test(cellText(r[ix.issued]))&&issuedRaw==null)))needleErrors.push(fmtIssue(i,'發放欄不是有效的非負整數','Issued must be a non-negative whole number'));
+    const allocations=[];for(const [j,ln] of Object.entries(ix.lines)){const q=n(r[j]),raw=cellText(r[j]);if(needle&&(!validCount(q)||(q==null&&raw&&!/^(?:[-—–]+|N\/A)$/i.test(raw))))needleErrors.push(fmtIssue(i,'第 '+ln+' 組數量無法辨識','Invalid quantity for Line '+ln));if(q!=null&&q>0)allocations.push({line:'Line '+ln,qty:q})}
     const allocated=allocations.reduce((s,z)=>s+z.qty,0),issued=issuedRaw==null&&allocated>0?allocated:issuedRaw;
     if(issuedRaw==null&&allocated>0)out.warnings.push(sn+' '+name+'：發放欄空白，線別合計 '+allocated+' 視為發放數');
+    if(needle&&issued!=null&&allocated>issued)needleErrors.push(fmtIssue(i,'各組合計 '+allocated+' 超過發放 '+issued,'Line total '+allocated+' exceeds issued '+issued));
     let unassigned=0;if(issued!=null&&allocated>issued)out.warnings.push(sn+' '+name+'：線別合計 '+allocated+' 大於發放 '+issued+'，保留線別數量供核對');
     if(issued!=null&&issued>allocated){unassigned=issued-allocated;if(allocated>0||Object.keys(ix.lines).length)out.warnings.push(sn+' '+name+'：發放 '+issued+' 只分到 '+allocated+'，未分線 '+unassigned)}
     let arithmetic='n/a';if(opening!=null&&issued!=null&&closing!=null){const plain=Math.abs(opening-issued-closing)<1e-6,recv=received!=null&&Math.abs(opening+received-issued-closing)<1e-6;arithmetic=plain?'opening-issued':recv?'opening+received-issued':'mismatch';if(arithmetic==='mismatch')out.warnings.push(sn+' '+name+'：期初 '+opening+(received?' ＋收 '+received:'')+' － 發放 '+issued+' ≠ 結存 '+closing+'，原值保留')}
@@ -101,8 +106,13 @@
     for(const z of recs){changes.push({id:(needle?'NC-':'PC-')+hash([d,id,z.line]),date:d,needleType:needle?rawName:undefined,partType:needle?undefined:rawName,size:rawSize,line:z.line,qty:z.qty,machine:'',operator:'',reason,reasonClass:reasonClass(reason),returned:null,remark:needle&&ix.reason>=0?remark:'',unassigned:!!z.unassigned,sourceFile:filename,sourceSheet:sn,sourceRow:i+1,sourceDate:cellText(rawDate)})}
    }
    if(needle){const blanks=changes.filter(r=>!r.reason).length;if(blanks)out.warnings.push(sn+'：'+blanks+' 筆換針無原因，保留空白，不推測。 / '+blanks+' needle changes have no source reason.');}
-   if(totalsRow){const t=totalsRow.row,chk=[[opCol,sumOpen,'期初'],[ix.issued,sumIssued,'發放'],[ix.received,sumRecv,'收貨'],[clCol,sumClose,'結存']];for(const [col,sum,label] of chk){if(col<0)continue;const v=n(t[col]);if(v!=null&&Math.abs(v-sum)>1e-6)out.warnings.push(sn+'：原表合計列 '+label+' '+v+' 與明細加總 '+sum+' 不同，採明細')}}
+   if(totalsRow){const t=totalsRow.row;if(needle&&ix.issued>=0&&n(t[ix.issued])!=null&&Math.abs(n(t[ix.issued])-sumIssued)>1e-6)needleErrors.push('原表發放合計 '+n(t[ix.issued])+'，明細 '+sumIssued+' / Issued total differs from details');const chk=[[opCol,sumOpen,'期初'],[ix.issued,sumIssued,'發放'],[ix.received,sumRecv,'收貨'],[clCol,sumClose,'結存']];for(const [col,sum,label] of chk){if(col<0)continue;const v=n(t[col]);if(v!=null&&Math.abs(v-sum)>1e-6)out.warnings.push(sn+'：原表合計列 '+label+' '+v+' 與明細加總 '+sum+' 不同，採明細')}}
    out.stockReports.push({id:(needle?'NEEDLE-':'PARTS-')+d+'_'+d,kind:needle?'needle':'machine',start:d,end:d,sourceFile:filename,sourceSheet:sn,sourceDate:cellText(rawDate),layout,items,fingerprint:hash(items)});
+   if(needle){
+     const by={},ids=new Set();let unassigned=0;
+     for(const r of changes){by[r.reasonClass]=(by[r.reasonClass]||0)+r.qty;if(r.unassigned)unassigned+=r.qty;if(ids.has(r.id))needleErrors.push('重複換針項目 / Duplicate change row');ids.add(r.id);}
+     out.needleChecks.push({date:d,sourceSheet:sn,issued:sumIssued,by,unassigned,rows:changes.length,total:changes.reduce((s,r)=>s+r.qty,0),errors:[...new Set(needleErrors)]});
+   }
    out[needle?'needleChanges':'partChanges'].push(...changes);
   }
   if(!out.stockReports.length)throw new Error('找不到可讀的換針／換零件分頁（需有 No.／SIZE／Issued 或 Balance 表頭）');
@@ -165,5 +175,5 @@
    }
    return out;
  }
- g.VRTImport40={version:'4.13.1',dailyChanges,needleReasonPlan,fabric,fabricId,mergeFabric,qc,validateQC,qcTotals,qcMerge,reportDate,reasonClass,detectChangeColumns,findChangeHeader};
+ g.VRTImport40={version:'4.13.2',dailyChanges,needleReasonPlan,fabric,fabricId,mergeFabric,qc,validateQC,qcTotals,qcMerge,reportDate,reasonClass,detectChangeColumns,findChangeHeader};
 })(typeof window!=='undefined'?window:globalThis);
