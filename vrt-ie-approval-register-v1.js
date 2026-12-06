@@ -7,6 +7,8 @@ const good=s=>['已簽核 / APPROVED','已簽核','APPROVED','已核可 / APPROV
 const sha=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(b=>b.toString(16).padStart(2,'0')).join('');
 const styleKey=r=>norm(r.customer)+'|'+norm(r.style)+'|'+r.testDate;
 function fnv(s){let n=2166136261>>>0;for(let i=0;i<s.length;i++){n^=s.charCodeAt(i);n=Math.imul(n,16777619)}return (n>>>0)%2}
+const syncHash=async s=>(await sha(s)).slice(0,24);
+function fallbackHash(s){let n=2166136261>>>0;for(let i=0;i<s.length;i++){n^=s.charCodeAt(i);n=Math.imul(n,16777619)}return ('00000000'+(n>>>0).toString(16)).slice(-8)+'_'+s.length.toString(36)}
 const regBucket=id=>'ie_importlog_0'+fnv(id);
 const text=(v,n)=>String(v??'').trim().slice(0,n);
 const ymd=(v)=>{if(typeof v==='number'){const t=g.XLSX?.SSF?.parse_date_code(v);return t?[t.y,String(t.m).padStart(2,'0'),String(t.d).padStart(2,'0')].join('-'):''}const s=text(v,20),m=s.match(/^(20\d\d)[/-](\d{1,2})[/-](\d{1,2})$/);if(!m)return '';const r=[m[1],m[2].padStart(2,'0'),m[3].padStart(2,'0')].join('-');const d=new Date(r+'T00:00:00Z');return isNaN(d)||d.toISOString().slice(0,10)!==r?'':r};
@@ -35,7 +37,7 @@ async function readBucket(m,k){
  const h=m.hashes[k],d=await remote('GET',{action:'smartBucket',tool,bucket:k,hash:h});
  const rows=d.records;
  if(!Array.isArray(rows)||rows.length!==Number(m.counts[k])||(d.hash&&d.hash!==h))throw Error('原表核可區塊筆數或版本無法核實：'+k);
- if(d.contentHash&&![d.contentHash,d.contentHashFallback].includes(await sha(JSON.stringify(rows))))throw Error('原表核可區塊內容無法核實。');
+ if(d.contentHash){const serialized=JSON.stringify(rows),given=[d.contentHash,d.contentHashFallback];if(!given.includes(await syncHash(serialized))&&!given.includes(fallbackHash(serialized)))throw Error('原表核可區塊內容無法核實：'+k);}
  return rows;
 }
 async function readRegister(m){
@@ -50,7 +52,7 @@ async function commit(plan){
  if(prior){if(S.stable(prior._vrtValue.approvedRows)!==S.stable(plan.rows))throw Error('相同來源識別的內容不同。');return readRegister(orig)}
  const ts=new Date().toISOString(),row={id:'v39:ie.importLog:'+id,_vrtEntity:'ie.importLog',_vrtValue:{id,timestamp:ts,updatedAt:ts,file:plan.file,sheet:plan.sheet,detectedType:TYPE,result:'原表已核可 '+plan.rows.length+' 款',approvedRows:plan.rows},recordDate:'',updatedAt:ts,_smartBucket:b};
  const next=(await S.buildBuckets(before.concat([row])))[k];if(!next||next.count!==before.length+1)throw Error('僅可追加一份 IE 原表核可收據。');
- const contentHash=await sha(JSON.stringify(next.records)),hashes={...orig.hashes,[k]:next.hash},counts={...orig.counts,[k]:next.count},uploadId=Date.now().toString(36)+'_iepapers_'+Math.random().toString(36).slice(2,10);
+ const contentHash=await syncHash(JSON.stringify(next.records)),hashes={...orig.hashes,[k]:next.hash},counts={...orig.counts,[k]:next.count},uploadId=Date.now().toString(36)+'_iepapers_'+Math.random().toString(36).slice(2,10);
  await remote('POST',{action:'smartBucket',tool,uploadId,bucket:k,hash:next.hash,contentHash,count:next.count,records:next.records});
  await remote('POST',{action:'smartCommit',tool,uploadId,baseRevision:orig.revision,contentHashes:{[k]:contentHash},allowShrink:false,hashes,counts,deleted:[],changedBuckets:[k],recordCount:Object.values(counts).reduce((n,c)=>n+Number(c),0),meta:orig.meta||{},summary:orig.summary||{}});
  const m=await manifest();if(m.hashes?.[k]!==next.hash||Object.keys(orig.hashes).some(x=>x!==k&&m.hashes?.[x]!==orig.hashes[x]))throw Error('已提交，但雲端版本與預期不一致，請重新讀回。');
