@@ -52,7 +52,7 @@ function derive(input,remote){
   const withOps=same.map(x=>({x,ops:opIndex.get(String(x.id))||[]})).filter(x=>x.ops.length>0).sort((a,b)=>Number(linked.has(b.x.id))-Number(linked.has(a.x.id))||Number(approved(b.x.approval))-Number(approved(a.x.approval)));
   const best=withOps[0], earlier=(ss.get(key(r))||[]).filter(x=>opIndex.get(String(x.id))?.length);
   let obd=!known.styles||!known.operations?'OBD 雲端讀取不全，未判定':best?'有本版可連結工序':earlier.length?'有其他版本工序，本版未對上':'未見此客戶完整款號的工序';
-  if(best?.x.operationCount>best.ops.length)obd+='；登記 '+best.x.operationCount+' 道，實讀 '+best.ops.length+' 道';
+  if(best&&Number(best.x.operationCount)>best.ops.length)obd+='；登記 '+best.x.operationCount+' 道，實讀 '+best.ops.length+' 道';
   const missing=best?.ops.filter(x=>!pos(x.smv)).map(x=>[x.no,x.descriptionZh||x.description].filter(Boolean).join(' '))||[];
   return {...r,cloudSmv,obd,count:best?.ops.length??'',missing,other:earlier.length};
  });

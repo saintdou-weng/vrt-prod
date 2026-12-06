@@ -16,14 +16,14 @@ function saveCsv(summary,rows){
 function open(loadCards){
  const P=g.VRTPhotos,Z=g.VRTPhotoImport;if(!P?.styleAuditWrite||!Z?.unzip)return;
  const el=document.createElement('div');el.className='vp-lib';el.style.zIndex=10002;
- el.innerHTML='<div class="vp-lib-box"><div class="vp-lib-hd"><b>輔料照片｜逐料號雲端核對</b><button class="vp-btn" data-close>✕</button></div><div class="vp-lib-body" style="padding:12px;overflow:auto"><p>只更新相符料號的輔料照片；不改庫存、數量、儲位。原標準照及歷史照一律保留。</p><label class="vp-btn">選擇輔料照片核對 ZIP<input type="file" accept=".zip"></label> <button class="vp-btn" data-write hidden>補匯確定缺圖並逐張讀回</button> <button class="vp-btn ghost" data-csv hidden>下載輔料照片核對 CSV</button><p role="status"></p><div data-dl></div><div data-results></div></div></div>';
+ el.innerHTML='<div class="vp-lib-box"><div class="vp-lib-hd"><b>輔料照片｜逐料號雲端核對</b><button class="vp-btn" data-close>✕</button></div><div class="vp-lib-body" style="padding:12px;overflow:auto"><p>只更新相符料號的輔料照片；不改庫存、數量、儲位。原標準照及歷史照一律保留。</p><label class="vp-btn">選擇輔料照片核對 ZIP<input type="file" accept=".zip"></label> <button class="vp-btn" data-write hidden>補匯確定缺圖並逐張讀回</button> <button class="vp-btn ghost" data-csv hidden>下載輔料照片核對 CSV</button> <button class="vp-btn ghost" data-samples hidden>下載待核照片樣本 JSON</button><p role="status"></p><div data-dl></div><div data-results></div></div></div>';
  document.body.appendChild(el);const q=s=>el.querySelector(s),status=t=>q('[role=status]').textContent=t;let busy=false,result=null;
  q('[data-close]').onclick=()=>{if(!busy)el.remove();};
  function summarize(){
   const s={};for(const r of result.rows)s[r.status]=(s[r.status]||0)+1;
   result.summary=s;
   q('[data-results]').innerHTML='<p>'+E('照片來源：176 料號／177 個不同圖，來源重複 83；另查 1,001 筆無來源照片料號。')+'</p><p>'+Object.entries(s).map(([a,b])=>E(a)+': '+b).join(' · ')+'</p><div style="max-height:55vh;overflow:auto"><table style="width:100%;min-width:830px"><thead><tr><th>料號</th><th>描述</th><th>來源</th><th>判定</th><th>備註</th></tr></thead><tbody>'+result.rows.filter(x=>x.primary!=null||x.status==='無圖且未見輔料卡').slice(0,300).map(r=>'<tr data-code="'+E(r.code)+'">'+[r.code,r.desc,r.source,r.status,r.note].map(x=>'<td style="padding:5px">'+E(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
-  q('[data-write]').hidden=!result.add.length&&!result.repair.length;q('[data-csv]').hidden=false;
+  q('[data-write]').hidden=!result.add.length&&!result.repair.length;q('[data-csv]').hidden=false;q('[data-samples]').hidden=!result.samples.length;
  }
  async function prepare(f){
    if(f.size>16000000)throw new Error('照片包超出上限');
@@ -33,7 +33,7 @@ function open(loadCards){
    for(const x of cards){const k=N(x.key||x.title);if(!by.has(k))by.set(k,[]);by.get(k).push(x);}
    if(!by.size)throw new Error('正式輔料卡暫時讀不到，不寫入');
    const index=new Map();for(const r of cloud.rows.filter(r=>!r.retired)){const k=N(r.itemKey);if(!index.has(k))index.set(k,[]);index.get(k).push(r);}
-   const rows=[],add=[],repair=[],cache=new Map(),seen=new Set();
+   const rows=[],add=[],repair=[],samples=[],cache=new Map(),seen=new Set();
    const bitmap=s=>s?(cache.get(s)||((v)=>{cache.set(s,v);return v})(pixels(s).catch(()=>null))):Promise.resolve(null);
    for(const a of data.rows){
     const k=N(a.code);if(!keycode(k)||seen.has(k)||!Array.isArray(a.images)||!a.images.length||a.images.length>5)throw new Error('料號與來源圖片有歧義');seen.add(k);
@@ -62,7 +62,11 @@ function open(loadCards){
         continue;
       }
       if(card.length!==1){log.status='無法配對輔料卡';log.note=card.length?'重複料號卡':'未找到相同完整料號';continue;}
-      if(best&&best.m<13&&k!=='DLBC0054'){log.status='近似圖待確認';log.note='不重複補匯';continue;}
+      if(live.length){
+        log.status='既有照片須比對';log.note='不覆蓋或重複補匯';
+        samples.push({code:k,description:log.desc,source:file.source,path:file.path,digest:file.digest,primary:file.primary,thumb:prepared.thumb,known:live.map(x=>({id:x.id,thumb:x.thumb,caption:x.caption,slot:x.slot,cover:x.cover,hash:x.hash,hasCloud:!!cloud.m.hashes['img_'+String(x.hash||'').slice(0,24)]}))});
+        continue;
+      }
       if(live.some(r=>r.hash===prepared.hash)){log.status='同圖待確認';log.note='已有同雜湊，不重複上傳';continue;}
       const hist=prior.length>0||!file.primary,key='idx_accessory',month='2026-12';
       const idx={id:P.styleAuditIndexId(k,prepared.hash,month,'accessory'),kind:'idx',domain:'accessory',itemKey:k,itemName:String(card[0].alt||card[0].name||a.name||k).slice(0,120),slot:'ref',month,caption:(hist?'歷史／補充 · ':'')+String(file.description||a.name||'').slice(0,135)+' · '+String(file.source||'').slice(0,40),stage:'photo',cover:!hist,at:hist?'2026-11-27T00:00:00':'2026-12-06T00:00:00',hash:prepared.hash,ah:prepared.ah,thumb:prepared.thumb,w:prepared.w,h:prepared.h,bytes:prepared.bytes,by:'accessory-audit',retired:false,_smartBucket:key};
@@ -75,7 +79,7 @@ function open(loadCards){
      const live=index.get(k)||[],refs=live.filter(r=>r.slot==='ref'),full=refs.filter(r=>cloud.m.hashes['img_'+String(r.hash||'').slice(0,24)]);
      rows.push({code:k,desc:a.name,source:'Excel 無內嵌圖',status:full.length?'原表無圖，雲端已有':by.has(k)?'原表與雲端皆缺標準照':'無圖且未見輔料卡',note:full.length?'既有 '+full.length+' 張，不因原表空白而處理':''});
    }
-   return {rows,add,repair,rev:cloud.m.revision};
+   return {rows,add,repair,samples,rev:cloud.m.revision};
  }
  q('input').onchange=async e=>{
   if(busy||!e.target.files[0])return;busy=true;
@@ -97,6 +101,8 @@ function open(loadCards){
   }catch(e){status(e.message||e.name);}finally{busy=false;}
  };
  q('[data-csv]').onclick=()=>{if(result)saveCsv(result.summary,result.rows);};
+ q('[data-samples]').onclick=()=>{if(!result)return;const u=URL.createObjectURL(new Blob([JSON.stringify(result.samples)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='VRT_PROD_輔料待判圖片對照.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),2500);};
+
 }
 g.VRTAccessoryAudit={open};
 })(window);
