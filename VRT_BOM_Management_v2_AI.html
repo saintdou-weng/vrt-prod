@@ -2198,7 +2198,7 @@ function onGlobalSearch(v){ v=(v||'').trim(); FILTER={cust:'',status:'',q:v};
 let CH={};
 const PALETTE=['#4a90d9','#8e7cc3','#4aa4a4','#4ea787','#d9a441','#7b8aa0','#d36b6b','#c45b9b','#5a72c4','#6aa84f'];
 function killChart(id){ if(CH[id]){ try{ CH[id].destroy(); }catch(e){} CH[id]=null; } }
-function makeChart(id,cfg){ const cv=document.getElementById(id); if(!cv||typeof Chart==='undefined')return; killChart(id); CH[id]=new Chart(cv.getContext('2d'),cfg); }
+function makeChart(id,cfg){ const cv=document.getElementById(id); if(!cv||typeof Chart==='undefined')return; const sig=JSON.stringify(cfg); const old=CH[id]; if(old&&old.canvas===cv&&old.config.type===cfg.type){if(old.$vrtDataSig===sig)return;old.data=cfg.data;old.options=cfg.options;old.$vrtDataSig=sig;old.update('none');return;} killChart(id); CH[id]=new Chart(cv.getContext('2d'),cfg);CH[id].$vrtDataSig=sig; }
 function drawDashCharts(){
   const byCat={}; CATS.forEach(c=>byCat[c]=0); DB.styles.forEach(s=>(s.items||[]).forEach(i=>{ byCat[i.category]=(byCat[i.category]||0)+1; }));
   const labels=CATS.filter(c=>byCat[c]>0), vals=labels.map(c=>byCat[c]);
@@ -2255,7 +2255,7 @@ async function init(){
   buildRibbon1(); setFabs(); go(fromSmv||new URLSearchParams(location.search).get('tab')==='costing'?'costing':'card');
   if(fromSmv)setTimeout(()=>toast('✓ 已接收 SMV Manager 的 Production SMV，請確認 Costing Base Minutes 後再儲存報價','good'),250);
   setCloudTag(DB.meta&&DB.meta.lastSync?'synced':'local');
-  let rz; window.addEventListener('resize',()=>{ clearTimeout(rz); rz=setTimeout(()=>{ if(CURRENT==='dashboard')drawDashCharts(); else if(CURRENT==='analysis')render(); },250); });
+  /* Chart.js observes canvas size itself. Do not destroy/rebuild graphs on viewport resize. */
 }
 document.addEventListener('DOMContentLoaded',init);
 if(document.readyState!=='loading')init();
