@@ -29,10 +29,11 @@
    m=s.match(/^\/?\s*(\d{1,2})\s*\/\s*(20\d{2})\s*$/);if(m)out.push({ymd:'',raw:s,year:+m[2],m:+m[1]});
  }return out}
  function findChangeHeader(a){for(let i=0;i<Math.min(a.length,8);i++){const r=(a[i]||[]).map(cellNorm),hasNo=r.some(v=>/^(លរ\s*)?NO\.?(\s|$)|^NO\.?\s*\d*$|^លរ/.test(v)),hasSize=r.some(v=>/SIZE|ទំហំ|尺寸/.test(v)),hasQty=r.some(v=>/ISSUED|BALANCE|STOCK\s*LEFT|OPENING|CLOSING|ផ្តល់|តុល្យភាព|នៅសល់/.test(v));if(hasNo&&hasSize&&hasQty)return i}return -1}
- function detectChangeColumns(a,hi){const head=(a[hi]||[]).map(cellNorm),find=re=>head.findIndex(v=>re.test(v)),ix={no:0,name:-1,size:-1,remark:-1,received:-1,issued:-1,lines:{}};
+ function detectChangeColumns(a,hi){const head=(a[hi]||[]).map(cellNorm),find=re=>head.findIndex(v=>re.test(v)),ix={no:0,name:-1,size:-1,remark:-1,reason:-1,received:-1,issued:-1,lines:{}};
    ix.name=find(/NEEDLE\s*TYPE|SPARE\s*PARTS?\s*TYPE|PART\s*TYPE|ប្រភេទ|针型|备件类型/);if(ix.name<0)ix.name=1;
    ix.size=find(/\bSIZE\b|ទំហំ|尺寸/);if(ix.size<0)ix.size=ix.name+1;
    ix.remark=find(/REMARK|សំគាល់|评论|備註|备注/);
+   ix.reason=find(/\bREASONS?\b|មូលហេតុ|原因|理由/);
    ix.received=find(/RECEIVED|ទទួល|已收到|收貨|收货/);
    ix.issued=find(/ISSUED|ផ្តល់ជូន|已发放|發放|发放/);
    // Numeric stock columns between SIZE and REMARK that are neither Received nor Issued.
@@ -79,10 +80,10 @@
    const headerTextReversed=/CLOSING|期末|BALANCE(?!.*(OPENING|STOCK))/.test(cellNorm(opHead))&&/OPENING|STOCK\s*LEFT|期初|未结/.test(cellNorm(clHead));
    if(headerTextReversed&&orient.decided)out.warnings.push(sn+'：表頭「'+opHead+'」依數字關係（期初－發放＝結存）判定為期初、「'+clHead+'」為結存；原值保留未改，請通知製表人');
    else if(orient.reversed)out.warnings.push(sn+'：右側庫存欄「'+opHead+'」實為期初、左側「'+clHead+'」為結存（依數字關係判定），原值保留未改');
-   const layout={header:hi+1,opening:opCol,received:ix.received,issued:ix.issued,closing:clCol,remark:ix.remark,lines:ix.lines,rule:orient.evidence.rule.recv>orient.evidence.rule.plain?'opening+received-issued':'opening-issued',headerTextReversed,columnsSwapped:orient.reversed,evidence:orient.evidence};
+   const layout={header:hi+1,opening:opCol,received:ix.received,issued:ix.issued,closing:clCol,remark:ix.remark,reason:ix.reason,lines:ix.lines,rule:orient.evidence.rule.recv>orient.evidence.rule.plain?'opening+received-issued':'opening-issued',headerTextReversed,columnsSwapped:orient.reversed,evidence:orient.evidence};
    if(!Object.keys(ix.lines).length)out.warnings.push(sn+'：找不到 # 1～# 12 線別欄，換件只記總數，未分線');
    const items=[],changes=[];let sumOpen=0,sumIssued=0,sumRecv=0,sumClose=0;
-   for(const {r,i} of dataRows){const name=cellText(r[ix.name]),size=cellText(r[ix.size]),remark=ix.remark>=0?cellText(r[ix.remark]):'';
+   for(const {r,i} of dataRows){const name=cellText(r[ix.name]),size=cellText(r[ix.size]),remark=ix.remark>=0?cellText(r[ix.remark]):'',explicitReason=ix.reason>=0?cellText(r[ix.reason]):'',reason=needle&&ix.reason>=0?explicitReason:remark;
     const opening=opCol>=0?n(r[opCol]):null,received=ix.received>=0?n(r[ix.received]):null,issuedRaw=ix.issued>=0?n(r[ix.issued]):null,closing=clCol>=0?n(r[clCol]):null;
     if([opening,received,issuedRaw,closing].some(v=>v!=null&&v<0))out.warnings.push(sn+' 第 '+(i+1)+' 列有負數，保留原值供核對');
     const allocations=[];for(const [j,ln] of Object.entries(ix.lines)){const q=n(r[j]);if(q!=null&&q>0)allocations.push({line:'Line '+ln,qty:q})}
@@ -95,10 +96,11 @@
     // Same identity as v4.0 (raw trimmed text) so previously imported rows are updated, never duplicated.
     const rawName=txt(r[ix.name]),rawSize=txt(r[ix.size]),id='DS-'+hash([needle,rawName,rawSize,n(r[ix.no])]);
     items.push({id,no:r[ix.no],name:rawName,size:rawSize,machine:remark,stockLeft:opening,used:issued,balance:closing,orderQty:null,unitPrice:null,totalPrice:null,daily:[],raw:C.copy(r),sourceRow:i+1,
-      itemName:name,needleType:needle?name:'',partType:needle?'':name,openingQty:opening,receivedQty:received,issuedQty:issued,closingQty:closing,reason:remark,reasonClass:reasonClass(remark),remark,lineAllocations:allocations,unassignedQty:unassigned,arithmetic});
+      itemName:name,needleType:needle?name:'',partType:needle?'':name,openingQty:opening,receivedQty:received,issuedQty:issued,closingQty:closing,reason,reasonClass:reasonClass(reason),remark,lineAllocations:allocations,unassignedQty:unassigned,arithmetic});
     const recs=allocations.slice();if(unassigned>0)recs.push({line:'未分線 / Unassigned',qty:unassigned,unassigned:true});
-    for(const z of recs){changes.push({id:(needle?'NC-':'PC-')+hash([d,id,z.line]),date:d,needleType:needle?rawName:undefined,partType:needle?undefined:rawName,size:rawSize,line:z.line,qty:z.qty,machine:'',operator:'',reason:remark,reasonClass:reasonClass(remark),returned:null,remark:'',unassigned:!!z.unassigned,sourceFile:filename,sourceSheet:sn,sourceRow:i+1,sourceDate:cellText(rawDate)})}
+    for(const z of recs){changes.push({id:(needle?'NC-':'PC-')+hash([d,id,z.line]),date:d,needleType:needle?rawName:undefined,partType:needle?undefined:rawName,size:rawSize,line:z.line,qty:z.qty,machine:'',operator:'',reason,reasonClass:reasonClass(reason),returned:null,remark:needle&&ix.reason>=0?remark:'',unassigned:!!z.unassigned,sourceFile:filename,sourceSheet:sn,sourceRow:i+1,sourceDate:cellText(rawDate)})}
    }
+   if(needle){const blanks=changes.filter(r=>!r.reason).length;if(blanks)out.warnings.push(sn+'：'+blanks+' 筆換針無原因，保留空白，不推測。 / '+blanks+' needle changes have no source reason.');}
    if(totalsRow){const t=totalsRow.row,chk=[[opCol,sumOpen,'期初'],[ix.issued,sumIssued,'發放'],[ix.received,sumRecv,'收貨'],[clCol,sumClose,'結存']];for(const [col,sum,label] of chk){if(col<0)continue;const v=n(t[col]);if(v!=null&&Math.abs(v-sum)>1e-6)out.warnings.push(sn+'：原表合計列 '+label+' '+v+' 與明細加總 '+sum+' 不同，採明細')}}
    out.stockReports.push({id:(needle?'NEEDLE-':'PARTS-')+d+'_'+d,kind:needle?'needle':'machine',start:d,end:d,sourceFile:filename,sourceSheet:sn,sourceDate:cellText(rawDate),layout,items,fingerprint:hash(items)});
    out[needle?'needleChanges':'partChanges'].push(...changes);
@@ -140,5 +142,28 @@
  function validateQC(r){if(!reportDate(r.date)||!txt(r.line))throw new Error('請填寫日期及線別');for(const k of ['inspected','rejected','output'])if(n(r[k])==null||r[k]<0||!Number.isInteger(+r[k]))throw new Error('數量須為零或正整數');if(r.rejected>r.inspected)throw new Error('Reject 不可大於檢驗量');for(const k of ['attendanceMinutes','producedMinutes','workers','totalWorkers','normalMinutes','overtimeMinutes','overtimeWorkers'])if(r[k]!=null&&(n(r[k])==null||+r[k]<0))throw new Error(k+' 須為有效非負數')}
  function qcTotals(rows){const active=rows.filter(r=>!r.deleted),sum=k=>active.reduce((s,r)=>s+(n(r[k])||0),0),a={records:active.length,lines:new Set(active.filter(r=>r.inspected>0).map(r=>r.line)).size,inspected:sum('inspected'),rejected:sum('rejected'),output:sum('output'),attendanceMinutes:sum('attendanceMinutes'),producedMinutes:sum('producedMinutes'),workers:sum('workers')};a.rejectRate=a.inspected?a.rejected/a.inspected:null;a.efficiency=a.attendanceMinutes?a.producedMinutes/a.attendanceMinutes:null;return a}
  function qcMerge(old,incoming){const m=new Map((old||[]).map(r=>[r.id,C.copy(r)]));let added=0,updated=0,unchanged=0;const content=r=>Object.fromEntries(Object.entries(r).filter(([k])=>!['updatedAt','createdAt','history','sourceFile','sourceSheet'].includes(k)));for(const raw of incoming){const r=C.copy(raw),prior=m.get(r.id);if(prior?.deleted){unchanged++;continue}if(prior&&C.stable(content(prior))===C.stable(content(r))){unchanged++;continue}if(prior){r.history=[...(prior.history||[]),{...prior,history:undefined}];updated++}else added++;r.updatedAt=new Date().toISOString();m.set(r.id,r)}return{records:[...m.values()],added,updated,unchanged}}
- g.VRTImport40={version:'4.13.0',dailyChanges,fabric,fabricId,mergeFabric,qc,validateQC,qcTotals,qcMerge,reportDate,reasonClass,detectChangeColumns,findChangeHeader};
+ // Only plan reason updates to existing rows. Never add records, change quantities or replace human edits.
+ function needleReasonPlan(existing,incoming){
+   const key=r=>[String(r.date||'').slice(0,10),cellNorm(r.needleType).replace(/\s/g,''),cellNorm(r.size).normalize('NFKC').replace(/\s/g,''),cellNorm(r.line).normalize('NFKC').replace(/\s/g,''),Number(r.qty)].join('|');
+   const index=new Map(),source=new Map();
+   for(const r of existing){const k=key(r);if(!index.has(k))index.set(k,[]);index.get(k).push(r);}
+   for(const r of incoming){const k=key(r);if(!source.has(k))source.set(k,[]);source.get(k).push(r);}
+   const out={updates:[],kept:0,review:[],blanks:0};
+   for(const [k,rows] of source){const r=rows[0],matches=index.get(k)||[];
+     if(!matches.length||matches.length!==1||rows.length!==1){
+       out.review.push({source:r,why:matches.length?'ambiguous':'missing'});continue;
+     }
+     if(!String(r.reason||'').trim()){out.blanks++;continue;}
+     const old=matches[0];
+     if(String(old.reason||'').trim()){
+       if((reasonClass(old.reason)===reasonClass(r.reason)&&reasonClass(r.reason)!=='other')||cellNorm(old.reason)===cellNorm(r.reason))out.kept++;
+       else out.review.push({source:r,why:'existing_reason'});
+       continue;
+     }
+     if(!old.id){out.review.push({source:r,why:'missing_id'});continue;}
+     out.updates.push({id:old.id,reason:r.reason,reasonClass:reasonClass(r.reason),sourceFile:r.sourceFile,sourceSheet:r.sourceSheet,sourceRow:r.sourceRow,qty:Number(r.qty)});
+   }
+   return out;
+ }
+ g.VRTImport40={version:'4.13.1',dailyChanges,needleReasonPlan,fabric,fabricId,mergeFabric,qc,validateQC,qcTotals,qcMerge,reportDate,reasonClass,detectChangeColumns,findChangeHeader};
 })(typeof window!=='undefined'?window:globalThis);
