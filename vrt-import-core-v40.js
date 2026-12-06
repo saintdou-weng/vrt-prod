@@ -171,7 +171,7 @@
        continue;
      }
      if(!old.id){out.review.push({source:r,why:'missing_id'});continue;}
-     out.updates.push({id:old.id,reason:r.reason,reasonClass:reasonClass(r.reason),sourceFile:r.sourceFile,sourceSheet:r.sourceSheet,sourceRow:r.sourceRow,qty:Number(r.qty)});
+     out.updates.push({id:old.id,date:old.date,reason:r.reason,reasonClass:reasonClass(r.reason),sourceFile:r.sourceFile,sourceSheet:r.sourceSheet,sourceRow:r.sourceRow,qty:Number(r.qty)});
    }
    return out;
  }

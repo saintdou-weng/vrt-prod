@@ -143,14 +143,14 @@
   /* v4.6 (PROD v4.20.1): cloud bucket reader shared by push verification and pull, and the "same day already replaced" test.
      A cloud row that this device does not have is SUPERSEDED when this device holds rows for the same business date (+ section):
      a re-import replaced that day. It is MISSING when the device has nothing for that date (+ section): it must be brought back. */
-  async function getCloudBucket(url,tool,k,hash,count,net){let cached=null;try{cached=await cacheRead(url,tool,k)}catch(_){}
+  async function getCloudBucket(url,tool,k,hash,count,net,fresh=false){let cached=null;if(!fresh)try{cached=await cacheRead(url,tool,k)}catch(_){}
     if(cached&&cached.hash===hash)return{rows:cached.records,cached:true};
     const bj=await jsonFetch(url+(url.includes('?')?'&':'?')+'action=smartBucket&tool='+enc(tool)+'&bucket='+enc(k)+'&hash='+enc(hash),Object.assign({redirect:'follow'},net||{})),rows=(bj.data&&bj.data.records)||bj.records;
     if(!Array.isArray(rows))throw new Error('Cloud bucket 格式不完整：'+k);
     const response=bj.data||bj;if(response.hash&&response.hash!==hash)throw new Error('雲端此區已更新，請重試：'+k);
     if(response.contentHash){const verified=await hashText(JSON.stringify(rows));if(verified!==response.contentHash&&verified!==response.contentHashFallback)throw new Error('Cloud bucket 內容核對失敗：'+k)}
     if(count!=null&&rows.length!==Number(count))throw new Error('Cloud bucket 筆數不一致：'+k);
-    try{await cacheSave(url,tool,k,hash,rows)}catch(_){}return{rows,cached:false};
+    if(!fresh)try{await cacheSave(url,tool,k,hash,rows)}catch(_){}return{rows,cached:false};
   }
   function coverKey(r){const d=recordDate(r);return d?d+'|'+String((r&&r.section)||''):''}
   function splitCloudExtra(localRows,cloudRows){const have=new Set((localRows||[]).map(semanticKey)),cover=new Set((localRows||[]).map(coverKey).filter(Boolean));const missing=[],superseded=[];
@@ -460,6 +460,69 @@
     const normalizedAway=Math.max(0,merged.length-actual.length);let msg=`完成｜本機 ${actual.length.toLocaleString()}｜下載 ${downloaded.toLocaleString()}｜未變 ${same.toLocaleString()}`;if(normalizedAway)msg+=`｜去重 ${normalizedAway.toLocaleString()}`;if(restored)msg+=`｜補回 ${restored.toLocaleString()}`;if(pendingUpload)msg+=`｜待上傳 ${pendingUpload.toLocaleString()}`;if(pendingMeta)msg+='｜設定待上傳';if(conflicts)msg+=`｜合併衝突 ${conflicts}`;if(missingBuckets.length)msg+=`｜雲端缺區 ${missingBuckets.length}`;status('pull',(missingBuckets.length?'⚠ ':'')+msg,(conflicts||missingBuckets.length)?'warn':(pendingUpload||pendingMeta?'warn':'ok'));onStatus(msg);return{ok:true,records:actual,restored,rawMergedCount:merged.length,normalizedAway,meta:effectiveMeta,downloaded,unchanged:same,pendingUpload,pendingBuckets,pendingMetaUpload:pendingMeta,conflicts,missingBuckets,partial:missingBuckets.length>0};
   }
 
+  // A reason correction targets only the corresponding cloud month. It uses the same
+  // revision-checked manifest commit as a normal sync without caching the rest of PROD.
+  async function fillNeedleReasons(opts){
+    const tool='spareparts',url=String(g.VRTPlatform?.getGasUrl()||opts.url||'').trim(),net=opts.network||{};
+    const spec=Array.isArray(opts.approved)?opts.approved:[];
+    if(!url||!spec.length||!Array.isArray(opts.source))throw new Error('缺少雲端設定或已預覽的原表');
+    const monthKeys=[...new Set(spec.map(u=>String(u.date||'').slice(0,7)))].sort();
+    if(monthKeys.some(m=>!/^20\d{2}-(0[1-9]|1[0-2])$/.test(m)))throw new Error('換針日期無法辨識');
+    const keys=monthKeys.map(m=>'p:maint_needle_'+m),before=await manifest(url,tool,net);
+    if(!before.exists||!before.revision||!before.hashes||!before.counts)throw new Error('雲端缺少可驗證的同步版本；沒有寫入');
+    const hashes={...before.hashes},counts={...before.counts},recordCount=totalCount(counts);
+    if(!recordCount||Object.keys(hashes).some(k=>!Number.isInteger(Number(counts[k]))||Number(counts[k])<0))throw new Error('雲端索引筆數不完整；沒有寫入');
+    const packs={};const existing=[];
+    for(const k of keys){
+      if(!hashes[k]||Number(counts[k])<1)throw new Error('指定月份沒有可核對的雲端換針資料');
+      const {rows}=await getCloudBucket(url,tool,k,hashes[k],counts[k],net,true);
+      if(rows.some(x=>x._vrtEntity!=='maintenance.needleChanges'||bucketKey(x)!==k||!x._vrtValue?.id||x.id!=='v39:maintenance.needleChanges:'+x._vrtValue.id))throw new Error('指定月份的雲端分類異常；沒有寫入');
+      packs[k]=rows;existing.push(...rows.map(x=>x._vrtValue));
+    }
+    if(new Set(existing.map(r=>r.id)).size!==existing.length)throw new Error('雲端換針紀錄重複；沒有寫入');
+    const approvedIds=new Map(spec.map(u=>[u.id,u]));
+    if(approvedIds.size!==spec.length)throw new Error('預覽資料重複；沒有寫入');
+    const plan=g.VRTImport40.needleReasonPlan(existing,opts.source.filter(r=>monthKeys.includes(String(r.date||'').slice(0,7))));
+    const edits=new Map(plan.updates.filter(u=>approvedIds.has(u.id)).map(u=>[u.id,u]));
+    const actualById=new Map(existing.map(r=>[r.id,r]));
+    for(const u of approvedIds.values()){
+      const old=actualById.get(u.id),edit=edits.get(u.id);
+      if(!old||Number(old.qty)!==u.qty||old.date!==u.date||
+         (edit?edit.reason!==u.reason:String(old.reason||'').trim()!==u.reason))
+        throw new Error('雲端資料已與預覽不同，請重新核對；沒有寫入');
+    }
+    if(!edits.size)return {ok:true,already:spec.length,updated:[]};
+    const pending={},contentHashes={},stamp=now();
+    for(const k of keys){
+      const next=packs[k].map(row=>{const old=row._vrtValue,u=edits.get(old.id);
+        if(!u)return row;
+        return {...row,updatedAt:stamp,_vrtValue:{...old,reason:u.reason,reasonClass:u.reasonClass,reasonBackfill:{previousReason:old.reason||'',previousClass:old.reasonClass||'',sourceFile:u.sourceFile,sourceSheet:u.sourceSheet,sourceRow:u.sourceRow,at:stamp},updatedAt:stamp}};
+      });
+      if(!next.some((r,i)=>r!==packs[k][i]))continue;
+      const b=(await buildBuckets(next))[k];
+      if(!b||b.count!==Number(counts[k]))throw new Error('換針筆數有變動，停止寫回');
+      pending[k]=b;hashes[k]=b.hash;contentHashes[k]=await hashText(JSON.stringify(b.records));
+    }
+    const post=body=>jsonFetch(url,Object.assign({method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},redirect:'follow',body:JSON.stringify(body)},net));
+    const changedBuckets=Object.keys(pending),uploadId=Date.now().toString(36)+'_needle_'+Math.random().toString(36).slice(2,10);
+    for(const k of changedBuckets){const b=pending[k];status('push','正在補填 '+k,'busy');await post({action:'smartBucket',tool,uploadId,bucket:k,hash:b.hash,contentHash:contentHashes[k],count:b.count,records:b.records});}
+    await post({action:'smartCommit',tool,uploadId,baseRevision:before.revision,contentHashes,allowShrink:false,hashes,counts,deleted:[],changedBuckets,recordCount,meta:before.meta||{},summary:before.meta?.summary||before.summary||{}});
+    try{
+      const after=await manifest(url,tool,net),updated=[];
+      for(const k of changedBuckets){
+        if(after.hashes?.[k]!==hashes[k]||Number(after.counts?.[k])!==Number(counts[k]))throw new Error('雲端版本或筆數不一致');
+        const {rows}=await getCloudBucket(url,tool,k,hashes[k],counts[k],net,true);
+        const byId=new Map(rows.map(row=>[row.id,row]));
+        for(const row of pending[k].records){
+          if(stable(byId.get(row.id))!==stable(row))throw new Error('讀回與提交明細不一致');
+          if(edits.has(row._vrtValue.id))updated.push(row._vrtValue);
+        }
+      }
+      if(updated.length!==edits.size)throw new Error('讀回的換針原因筆數不符');
+      status('push','已寫回並讀回 '+updated.length+' 筆換針原因','ok');return {ok:true,already:spec.length-updated.length,updated};
+    }catch(err){throw new Error('雲端已接受提交，但尚未確認讀回：'+(err.message||err.name));}
+  }
+
   // Universal status for legacy/non-smart requests. Smart requests are handled above.
   g.fetch=async function(input,init){
     let url='',method='GET',action='',tool='';try{url=typeof input==='string'?input:input.url;method=String((init&&init.method)||'GET').toUpperCase();const u=new URL(url,location.href);action=u.searchParams.get('action')||'';tool=u.searchParams.get('tool')||'';if(method==='POST'&&init&&init.body){try{const p=JSON.parse(init.body);action=p.action||action;tool=p.tool||tool}catch(_){} }}catch(_){}
@@ -468,5 +531,5 @@
     return _nativeFetch(input,init);
   };
 
-  g.VRTSmartSync={version:VERSION,status,push:opts=>guarded('push',push,opts||{}),pull:opts=>guarded('pull',pull,opts||{}),auditSent,buildBuckets,semanticKey,bucketKey,mergeRecords,stable,stateGet,statePut,authorizeShrink,auditPeriodsForRecords,auditApprovalForRecords};
+  g.VRTSmartSync={version:VERSION,status,push:opts=>guarded('push',push,opts||{}),pull:opts=>guarded('pull',pull,opts||{}),fillNeedleReasons:opts=>guarded('push',fillNeedleReasons,{...opts,tool:'spareparts'}),auditSent,buildBuckets,semanticKey,bucketKey,mergeRecords,stable,stateGet,statePut,authorizeShrink,auditPeriodsForRecords,auditApprovalForRecords};
 })(window);

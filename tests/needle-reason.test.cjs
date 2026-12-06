@@ -54,3 +54,36 @@ test('preflight blocks inconsistent lines and separates unassigned counts',()=>{
   assert.equal(correct.needleChecks[0].unassigned,1);
   assert.equal(correct.needleChecks[0].total,3);
 });
+test('targeted cloud correction keeps stock buckets and verifies server readback when local quota is full',async()=>{
+  const tool='spareparts',key='p:maint_needle_2026-11',untouched='p:maint_stock_2026-W48', id='needle1';
+  const needle={id,date:'2026-11-30',needleType:'DBX1',size:'100/16',line:'Line 1',qty:2,reason:'',reasonClass:'unknown'};
+  const src={...needle,reason:'Damage',sourceFile:'test.xlsx',sourceSheet:'11-30',sourceRow:5};
+  let existing=[{id:'v39:maintenance.needleChanges:'+id,_vrtEntity:'maintenance.needleChanges',_smartBucket:'maint_needle_2026-11',_vrtValue:needle,recordDate:needle.date}];
+  let manifest={exists:true,revision:'rev0',hashes:{[key]:'initial',[untouched]:'stock-unchanged'},counts:{[key]:1,[untouched]:40},meta:{domainVersion:39}};
+  let staged,commits=0,reads=[];
+  const fetch=async(url,init)=>{
+    const wants=new URL(url),p=init?.body&&JSON.parse(init.body),action=p?.action||wants.searchParams.get('action');
+    assert.equal(p?.tool||wants.searchParams.get('tool'),tool);
+    let data={};
+    if(action==='smartManifest')data=manifest;
+    else if(action==='smartBucket'&&!p){
+      assert.equal(wants.searchParams.get('bucket'),key);reads.push(wants.searchParams.get('hash'));data={records:existing,hash:manifest.hashes[key]};
+    }else if(action==='smartBucket'){assert.equal(p.bucket,key);assert.equal(p.count,1);staged=p;}
+    else if(action==='smartCommit'){
+      assert.equal(p.baseRevision,manifest.revision);assert.equal(p.counts[untouched],40);assert.equal(p.hashes[untouched],'stock-unchanged');assert.equal(p.deleted.length,0);
+      assert.equal(p.recordCount,41);assert.equal(p.changedBuckets.join(','),key);assert.equal(p.allowShrink,false);
+      existing=staged.records; manifest={...manifest,revision:'rev1',hashes:p.hashes};commits++;
+    }else throw new Error('Unexpected cloud action '+action);
+    return {ok:true,status:200,text:async()=>JSON.stringify({ok:true,data})};
+  };
+  const quota=()=>{const e=new Error('no space');e.name='QuotaExceededError';throw e;};
+  const bc={document:{readyState:'loading',addEventListener(){},querySelectorAll(){return[]}},location:{pathname:'/test',href:'https://example.test/test'},URL,fetch,Date,setTimeout,clearTimeout,indexedDB:{open:quota},localStorage:{getItem:quota,setItem:quota},VRTImport40:I};bc.window=bc;
+  vm.runInNewContext(fs.readFileSync(path.join(root,'vrt-smart-sync-v3.js'),'utf8'),bc);
+  const args={url:'https://example.test/sync',source:[src],approved:I.needleReasonPlan([needle],[src]).updates};
+  const res=await bc.VRTSmartSync.fillNeedleReasons(args);
+  assert.equal(res.updated[0].reason,'Damage'); assert.equal(res.updated[0].qty,2);assert.equal(res.updated[0].reasonBackfill.previousReason,'');
+  assert.equal(commits,1); assert.equal(reads.length,2);
+  assert.equal((await bc.VRTSmartSync.fillNeedleReasons(args)).already,1);assert.equal(commits,1);
+  await assert.rejects(bc.VRTSmartSync.fillNeedleReasons({...args,approved:[{...args.approved[0],qty:3}]}),/已與預覽不同/);
+  assert.equal(commits,1);
+});

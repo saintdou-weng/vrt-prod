@@ -114,7 +114,7 @@ g.VRTParts39={version:'4.13.0',install:function(){
       const incoming=(parsed?.needleChanges||[]).filter(r=>!badDates.has(r.date));
       if(!incoming.length)throw new Error(L('找不到換針日報資料','No needle-change daily reports found','រកមិនឃើញរបាយការណ៍ដូរម្ជុល'));
       const plan=I.needleReasonPlan(M.needleChanges,incoming);
-      reasonBackfill=incoming;
+      reasonBackfill={source:incoming,approved:plan.updates};
       const by={};
       for(const r of plan.updates){by[r.reasonClass]??={count:0,qty:0};by[r.reasonClass].count++;by[r.reasonClass].qty+=r.qty;}
       const stats=Object.entries(by).map(([k,v])=>'<li>'+e(reasonLabel(k))+'：'+v.count+' / '+v.qty+'</li>').join('');
@@ -125,32 +125,19 @@ g.VRTParts39={version:'4.13.0',install:function(){
   g.VRTParts39.applyNeedleReasons=async()=>{
     if(!reasonBackfill||importBusy)return;
     importBusy=true;
-    const status=$('needleReasonStatus'); let before=null,saved=false,updates=[];
+    const status=$('needleReasonStatus');
     try{
-      if(!(g.VRTPlatform?.getGasUrl()||SET.gasUrl))throw new Error(L('找不到雲端設定，未補填。','Cloud connection is required; nothing was changed.','ត្រូវការការតភ្ជាប់ពពក។'));
-      if(status)status.textContent=L('先讀回雲端再核對…','Refreshing cloud data before matching…','កំពុងអានទិន្នន័យពពក…');
-      const pull=await cloudDownload(true);
-      if(!pull?.ok||pull.partial||pull.conflicts||pull.pendingUpload)throw new Error(L('雲端資料未完整同步，這次未補填。','Cloud data is incomplete or has pending edits; no reasons were changed.','ទិន្នន័យពពកមិនទាន់ពេញលេញ។'));
-      updates=g.VRTImport40.needleReasonPlan(M.needleChanges,reasonBackfill).updates;
-      if(!updates.length){reasonBackfill=null;closeModal();toast(L('沒有可安全補填的空白原因','No safe blank reasons to fill','មិនមានមូលហេតុត្រូវបំពេញ'));return;}
-      before=C.copy(M);
-      const index=new Map(M.needleChanges.map(r=>[r.id,r])), stamp=new Date().toISOString();
-      for(const u of updates){
-        const old=index.get(u.id);
-        M.editHistory.push({id:'NCH-'+C.hash(old),record:C.copy(old),at:stamp,reason:'needle-reason-backfill'});
-        Object.assign(old,{reason:u.reason,reasonClass:u.reasonClass,reasonBackfill:{sourceFile:u.sourceFile,sourceSheet:u.sourceSheet,sourceRow:u.sourceRow,at:stamp},updatedAt:stamp});
-      }
-      await saveAll(false);saved=true;reasonBackfill=null;
-      if(status)status.textContent=L('已補填，正在上傳雲端…','Saved; uploading to cloud…','បានរក្សាទុក កំពុងផ្ទុកឡើង…');
-      const pushed=await cloudUpload(true);
-      if(!pushed?.ok||pushed.deleted||pushed.warnings?.length)throw new Error(L('雲端未確認','Cloud sync not confirmed','ការធ្វើសមកាលកម្មមិនបានបញ្ជាក់'));
-      closeModal();renderChanges(false);toast(L('已補填並提交雲端：','Filled and sent to cloud: ','បានបំពេញ និងផ្ញើ៖ ')+updates.length);
+      if(status)status.textContent=L('只讀所需月份，再補空白原因並核對雲端…','Reading affected months; filling and verifying blank reasons…','កំពុងអានខែពាក់ព័ន្ធ…');
+      const result=await g.VRTSmartSync.fillNeedleReasons({...reasonBackfill,url:g.VRTPlatform?.getGasUrl()||SET.gasUrl,network:{vrtTimeoutMs:90000,vrtRetryDelays:[3000,10000]}});
+      const verified=new Map(result.updated.map(r=>[r.id,r]));
+      // Render from verified cloud results, no full local-database rewrite.
+      M.needleChanges=M.needleChanges.map(r=>verified.get(r.id)||r);
+      reasonBackfill=null;closeModal();renderChanges(false);
+      toast(L('雲端已核實補填：','Cloud verified: ','បានផ្ទៀងផ្ទាត់៖ ')+result.updated.length+' · '+L('原本已有：','Already present: ','មានរួច៖ ')+result.already);
     }catch(err){
-      if(before&&!saved)M=before;
       const details=err?.message||err?.name||String(err);
-      const msg=saved?L('已補填於本機，雲端未確認：','Saved locally; cloud not confirmed: ','បានរក្សាទុកក្នុងឧបករណ៍៖ ')+details:details;
-      if(status)status.textContent=msg;
-      toast(msg);
+      if(status)status.textContent=details;
+      toast(details);
     }finally{importBusy=false;}
   };
   function renderChanges(part=false){g.VRTParts39.changeKind=part?'part':'needle';const xs=(part?M.partChanges:M.needleChanges).filter(r=>inDateRange(r.date)&&(!FILTER.q||C.norm(Object.values(r).join(' ')).includes(C.norm(FILTER.q)))).sort((a,b)=>b.date.localeCompare(a.date));
