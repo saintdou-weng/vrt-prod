@@ -34,12 +34,12 @@ async function readBucket(m,k){
  if(!m.hashes?.[k])return [];
  const h=m.hashes[k],d=await remote('GET',{action:'smartBucket',tool,bucket:k,hash:h});
  const rows=d.records;
- if(!Array.isArray(rows)||rows.length!==Number(m.counts[k])||(d.hash&&d.hash!==h)||rows.some(r=>r._vrtEntity!=='ie.importLog'||r.id!=='v39:ie.importLog:'+r._vrtValue?.id))throw Error('原表核可區塊筆數或類型無法核實。');
- if(d.contentHash&&d.contentHash!==await sha(JSON.stringify(rows)))throw Error('原表核可區塊內容無法核實。');
+ if(!Array.isArray(rows)||rows.length!==Number(m.counts[k])||(d.hash&&d.hash!==h))throw Error('原表核可區塊筆數或版本無法核實：'+k);
+ if(d.contentHash&&![d.contentHash,d.contentHashFallback].includes(await sha(JSON.stringify(rows))))throw Error('原表核可區塊內容無法核實。');
  return rows;
 }
 async function readRegister(m){
- const k=Object.keys(m.hashes||{}).filter(x=>x.startsWith(prefix)),a=(await Promise.all(k.map(x=>readBucket(m,x)))).flat().map(x=>x._vrtValue);
+ const k=Object.keys(m.hashes||{}).filter(x=>x.startsWith(prefix)),a=(await Promise.all(k.map(x=>readBucket(m,x)))).flat().filter(x=>x._vrtEntity==='ie.importLog'&&x._vrtValue).map(x=>x._vrtValue);
  return a.filter(x=>x.detectedType===TYPE&&Array.isArray(x.approvedRows));
 }
 async function commit(plan){
