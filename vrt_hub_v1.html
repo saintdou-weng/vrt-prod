@@ -8,8 +8,9 @@
 <script src="vrt-platform-v40.js?v=4.60.6"></script>
 <script>window.HUB_DEFER=/^#open=/.test(location.hash||'');/* 先套主題，免得閃一下 */(function(){var t='';try{t=localStorage.getItem('vrt_theme')||''}catch(e){}if(!t)t=(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';document.documentElement.setAttribute('data-theme',t)})();</script>
 <script src="vrt-theme-v1.js?v=4.61.0"></script>
-<script src="vrt-item-photos-v1.js?v=20261206.styleaudit1"></script>
+<script src="vrt-item-photos-v1.js?v=20261206.ieaudit1"></script>
 <script src="vrt-style-photo-audit-v1.js?v=20261206.styleaudit2"></script>
+<script src="vrt-ie-source-audit-v1.js?v=20261206.ieaudit1"></script>
 <script src="vrt-photo-import-v1.js?v=20261206.styleaudit1"></script>
 <script src="vrt-effects-v1.js?v=20261203.1"></script>
 <script src="vrt-visual-enhance-v2.js?v=20261204.2" defer></script>
@@ -211,6 +212,9 @@ function bgMenu(){let m=$('#bgMenu');if(!m){m=document.createElement('div');m.id
 $('#themeBtn').onclick=()=>{bgMenu().classList.toggle('on')};
 $('#photoLibBtn').insertAdjacentHTML('afterend','<button class="btn" id="stylePhotoAuditBtn" title="新版、舊版逐款雲端核對">📷 款式照片核對</button>');
 $('#stylePhotoAuditBtn').onclick=()=>{if(window.VRTStylePhotoAudit)VRTStylePhotoAudit.open(styleMaster);};
+$('#stylePhotoAuditBtn').insertAdjacentHTML('afterend','<button class="btn" id="ieSourceAuditBtn">IE 核可來源核對</button>');
+$('#ieSourceAuditBtn').onclick=()=>{if(window.VRTIESourceAudit)VRTIESourceAudit.open({gas:GAS,reset:()=>{delete memoB.stylemaster;delete memoB.custstyle;}});};
+
 $('#photoLibBtn').onclick=()=>{if(!window.VRTPhotos)return;const h=(location.hash||'').slice(1);const dm={fabric:'fabric',parts:'parts',ship:'customer',orders:'customer',style:'style',output:'line'}[h]||'fabric';VRTPhotos.library({domain:dm,items:d=>REF[d]?REF[d]().then(l=>l.map(x=>({key:(x.photo&&x.photo.key)||x.key,name:x.alt?x.alt:String(x.title).replace(/^[^A-Za-z0-9\u3400-\u9fff]+/,''),alt:x.title,code:x.code||''}))):Promise.resolve([]),onOpen:(d,k)=>{if(!REF[d])return false;SHEET.openRef(d,k);return true}})};
 window.addEventListener('storage',e=>{if(e.key==='vrt_theme'&&e.newValue)document.documentElement.setAttribute('data-theme',e.newValue)});
 
@@ -1000,6 +1004,13 @@ function styleMaster(){return once('stylemaster',async()=>{
   /* v4.64（Paul 11/29：裁剪計劃的嘜架點款號找不到）裁剪／嘜架紀錄也併進款式卡，只有裁剪紀錄的款也會有卡片 */
   (cutT.rows||[]).filter(r=>r&&(r.styleNo||r.style)&&r.date&&!r.deleted&&!r._deleted).forEach(r=>{const st=String(r.styleNo||r.style).trim();const o=get(styleK(st));(o.cut=o.cut||[]).push(r);o.title=o.title||st;vote(o.custs,r.customer||r.buyer);o.dates.push(String(r.date).slice(0,10))});
   plan.rows.filter(r=>r&&r.style).forEach(r=>{const o=get(styleK(r.style));o.plan.push(r);o.title=o.title||String(r.style).trim();vote(o.custs,r.customer);vote(o.names,r.product);if(r.startDate)o.dates.push(r.startDate);if(r.endDate)o.dates.push(r.endDate)});
+  // Use the verified IE customer for the photo/card only; no order, BOM or SMV records are changed.
+  let identities=window.VRTPhotos?.styleIdentities?.()||[];
+  try{
+    const cloud=await window.VRTPhotos?.styleAuditRead?.();
+    if(cloud?.rows)identities=cloud.rows.filter(r=>!r.retired&&r.verifiedStyleIdentity).map(r=>r.verifiedStyleIdentity);
+  }catch(_){}
+  for(const v of identities){if(!v?.style||!v.customer||!v.source)continue;const o=get(styleK(v.style));o.verified=v;o.title=o.title||String(v.style).trim();}
   const top=m=>[...m].sort((a,b)=>b[1]-a[1])[0]?.[0]||'';const d6=addD(ymdToday(),-183);
   return [...M.values()].filter(o=>o.key&&o.key.length>=2).map(o=>{
     const ieS=o.ie.slice().sort((a,b)=>String(b.testDate||b.reportEnd||'').localeCompare(String(a.testDate||a.reportEnd||'')));const ieOk=ieS.find(r=>/approved|已簽核/i.test(r.approval||''))||ieS[0];
@@ -1009,7 +1020,7 @@ function styleMaster(){return once('stylemaster',async()=>{
     const ds=[...new Set(o.dates.filter(d=>/^20\d\d-\d\d-\d\d$/.test(d)))].sort();const last=ds[ds.length-1]||'';
     const pcs=sum(o.sew,r=>r.pieces),pcs6=sum(o.sew.filter(r=>r.date>=d6),r=>r.pieces),e=effW(o.sew);const lastSew=lastDays(o.sew,1,r=>r.date)[0]||'';
     const planNow=o.plan.slice().sort((a,b)=>String(b.startDate||b.month||'').localeCompare(String(a.startDate||a.month||'')))[0]||null;
-    const cust=top(o.custs),name=top(o.names);const items=o.bom?(o.bom.items||[]).filter(x=>x&&(x.itemName||x.item||x.description)):[];
+    const cust=o.verified?.customer||top(o.custs),name=top(o.names)||o.verified?.name||'';const items=o.bom?(o.bom.items||[]).filter(x=>x&&(x.itemName||x.item||x.description)):[];
     const unit=+cs.unitCost||+cs.cost||null,price=+cs.salePrice||+cs.price||null,gm=cs.gm!=null&&isFinite(+cs.gm)?+cs.gm*100:null;
     const opsBy=groupBy(o.ops||[],r=>r.detailId||r.sourceFile||'—');const opsVers=[...opsBy].sort((a,b)=>String(b[0]).localeCompare(String(a[0])));
     const g={key:o.key,kind:'款式',title:o.title||o.key,cust,ck:custKey(cust).split(' ')[0]||'',name,smv,smvFrom,ds,last,pcs,pcs6,e,lastSew,unit,price,gm,ie:ieS,opsVers,bom:o.bom,sew:o.sew,plan:o.plan,cut:o.cut||[],planNow,items,
