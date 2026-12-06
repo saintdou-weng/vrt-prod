@@ -104,7 +104,7 @@ async function verifiedPhotoBucket(m,k){
  return rows.map(r=>r._vrtValue||r);
 }
 async function styleAuditRead(domain='style'){
- if(!['style','accessory','fabric'].includes(domain))throw new Error('不允許的照片類別');const key='idx_'+domain;
+ if(!['style','accessory','fabric','parts'].includes(domain))throw new Error('不允許的照片類別');const key='idx_'+domain;
  const m=await manifest();if(!m.exists||!m.revision||!m.hashes[key])throw new Error('正式雲端款式照片目錄未就緒');
  const rows=await verifiedPhotoBucket(m,key);
  if(rows.some(r=>r.domain!==domain||!r.id)||new Set(rows.map(r=>r.id)).size!==rows.length)throw new Error('正式照片索引身份不一致');
@@ -115,6 +115,7 @@ function accIdentity(v,key,hash){
  return {code:key,name:String(v.name).trim().slice(0,160),source:String(v.source).trim().slice(0,160),sourceDigest:v.sourceDigest,verifiedAt:isoLocal()};
 }
 async function styleAuditWrite(rev,additions,repairs,domain='style'){
+ if(!['style','accessory','fabric'].includes(domain))throw new Error('不允許的照片寫入範圍');
  const key='idx_'+domain;
  if(pushing||[...IDX.values()].some(r=>r.domain===domain&&r._pend))throw new Error('有其他款式照等待同步；先保留資料，不並行寫入');
  const {m,rows}=await styleAuditRead(domain);
