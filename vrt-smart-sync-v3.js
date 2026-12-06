@@ -523,6 +523,57 @@
     }catch(err){throw new Error('雲端已接受提交，但尚未確認讀回：'+(err.message||err.name));}
   }
 
+  async function reconcileSpareDuplicates(opts){
+    const tool='spareparts',url=String(g.VRTPlatform?.getGasUrl()||opts.url||'').trim(),net=opts.network||{};
+    const spec=Array.isArray(opts.approved)?opts.approved:[];
+    if(!url||!spec.length||!Array.isArray(opts.source)||typeof opts.bucketKeyForDate!=='function')throw new Error('缺少雲端設定或已核對的日報');
+    const specByDate=new Map(spec.map(u=>[u.date,u]));
+    if(specByDate.size!==spec.length)throw new Error('預覽日期重複');
+    const buckets=[...new Set(spec.map(u=>opts.bucketKeyForDate(u.date)))].sort();
+    if(buckets.some(k=>!/^p:maint_stock_20\d{2}-W\d{2}$/.test(k)))throw new Error('日報週期無法核對');
+    const before=await manifest(url,tool,net);
+    if(!before.exists||!before.revision||!before.hashes||!before.counts)throw new Error('沒有可核對的正式雲端版本；未更動');
+    const hashes={...before.hashes},counts={...before.counts},recordCount=totalCount(counts);
+    if(!recordCount||Object.keys(hashes).some(k=>!Number.isInteger(Number(counts[k]))))throw new Error('雲端索引不完整；未更動');
+    const current={};
+    for(const k of buckets){
+      if(!hashes[k]||Number(counts[k])<1)throw new Error('雲端缺少日報週期；未更動');
+      current[k]=(await getCloudBucket(url,tool,k,hashes[k],counts[k],net,true)).rows;
+    }
+    const rows=Object.values(current).flat(), reports=rows.filter(r=>r._vrtEntity==='maintenance.stockReports'&&r._vrtValue?.kind==='machine'&&specByDate.has(r._vrtValue.start));
+    if(reports.length!==spec.length||new Set(reports.map(r=>r._vrtValue.start)).size!==spec.length||reports.some(r=>r.id!=='v39:maintenance.stockReports:'+r._vrtValue.id||bucketKey(r)!==opts.bucketKeyForDate(r._vrtValue.start)))throw new Error('雲端日報位置或筆數不同；未更動');
+    const plan=g.VRTImport40.spareDuplicatePlan(reports.map(x=>x._vrtValue),opts.source.filter(r=>specByDate.has(r.start)));
+    const signature=x=>JSON.stringify([x.id,x.removed.map(r=>r.id).sort(),x.before,x.after]);
+    if(plan.review.length||plan.changes.length!==spec.length||plan.changes.some(x=>signature(x)!==signature(specByDate.get(x.date))))throw new Error('雲端明細已與預覽不同；未更動，請先重新核對');
+    const updated=new Map(),pending={},contentHashes={},stamp=now();
+    for(const p of plan.changes){
+      const old=reports.find(r=>r._vrtValue.id===p.id)._vrtValue;
+      const history={fingerprint:old.fingerprint,updatedAt:old.updatedAt,items:old.items,at:stamp,sourceFile:p.sourceFile,sourceSheet:p.sourceSheet,reason:'source-confirmed-duplicate'};
+      updated.set(p.id,{...old,items:p.kept,fingerprint:g.VRTData39.hash(p.kept),deletedItemIds:[...new Set([...(old.deletedItemIds||[]),...p.removed.map(x=>x.id)])],history:[...(old.history||[]),history],updatedAt:stamp});
+    }
+    for(const k of buckets){
+      const next=current[k].map(r=>r._vrtEntity==='maintenance.stockReports'&&updated.has(r._vrtValue?.id)?{...r,updatedAt:stamp,_vrtValue:updated.get(r._vrtValue.id)}:r);
+      const b=(await buildBuckets(next))[k];
+      if(!b||b.count!==Number(counts[k]))throw new Error('日報筆數不應改變；已停止');
+      pending[k]=b;hashes[k]=b.hash;contentHashes[k]=await hashText(JSON.stringify(b.records));
+    }
+    const uploadId=Date.now().toString(36)+'_spare_'+Math.random().toString(36).slice(2,10);
+    const post=body=>jsonFetch(url,Object.assign({method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},redirect:'follow',body:JSON.stringify(body)},net));
+    for(const k of buckets){const b=pending[k];status('push','核對並修正 '+k,'busy');await post({action:'smartBucket',tool,uploadId,bucket:k,hash:b.hash,contentHash:contentHashes[k],count:b.count,records:b.records});}
+    await post({action:'smartCommit',tool,uploadId,baseRevision:before.revision,contentHashes,allowShrink:false,hashes,counts,deleted:[],changedBuckets:buckets,recordCount,meta:before.meta||{},summary:before.meta?.summary||before.summary||{}});
+    try{
+      const after=await manifest(url,tool,net);
+      for(const k of buckets){
+        if(after.hashes?.[k]!==hashes[k]||Number(after.counts?.[k])!==Number(counts[k]))throw new Error('雲端版本或日報筆數不同');
+        const cloud=(await getCloudBucket(url,tool,k,hashes[k],counts[k],net,true)).rows;
+        const byId=new Map(cloud.map(r=>[r.id,r]));
+        if(pending[k].records.some(r=>stable(r)!==stable(byId.get(r.id))))throw new Error('讀回與預期明細不同');
+      }
+      const removed=plan.changes.reduce((n,p)=>n+p.removed.length,0);status('push','雲端已核實 '+updated.size+' 份日報，修正 '+removed+' 列','ok');
+      return {ok:true,reports:[...updated.values()],removed};
+    }catch(err){throw new Error('已提交雲端但尚無法確認讀回：'+(err.message||err.name));}
+  }
+
   // Universal status for legacy/non-smart requests. Smart requests are handled above.
   g.fetch=async function(input,init){
     let url='',method='GET',action='',tool='';try{url=typeof input==='string'?input:input.url;method=String((init&&init.method)||'GET').toUpperCase();const u=new URL(url,location.href);action=u.searchParams.get('action')||'';tool=u.searchParams.get('tool')||'';if(method==='POST'&&init&&init.body){try{const p=JSON.parse(init.body);action=p.action||action;tool=p.tool||tool}catch(_){} }}catch(_){}
@@ -531,5 +582,5 @@
     return _nativeFetch(input,init);
   };
 
-  g.VRTSmartSync={version:VERSION,status,push:opts=>guarded('push',push,opts||{}),pull:opts=>guarded('pull',pull,opts||{}),fillNeedleReasons:opts=>guarded('push',fillNeedleReasons,{...opts,tool:'spareparts'}),auditSent,buildBuckets,semanticKey,bucketKey,mergeRecords,stable,stateGet,statePut,authorizeShrink,auditPeriodsForRecords,auditApprovalForRecords};
+  g.VRTSmartSync={version:VERSION,status,push:opts=>guarded('push',push,opts||{}),pull:opts=>guarded('pull',pull,opts||{}),fillNeedleReasons:opts=>guarded('push',fillNeedleReasons,{...opts,tool:'spareparts'}),reconcileSpareDuplicates:opts=>guarded('push',reconcileSpareDuplicates,{...opts,tool:'spareparts'}),auditSent,buildBuckets,semanticKey,bucketKey,mergeRecords,stable,stateGet,statePut,authorizeShrink,auditPeriodsForRecords,auditApprovalForRecords};
 })(window);

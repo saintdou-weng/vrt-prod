@@ -87,3 +87,17 @@ test('targeted cloud correction keeps stock buckets and verifies server readback
   await assert.rejects(bc.VRTSmartSync.fillNeedleReasons({...args,approved:[{...args.approved[0],qty:3}]}),/已與預覽不同/);
   assert.equal(commits,1);
 });
+test('spare duplicate review retains the source snapshot and rejects ambiguous stock movements',()=>{
+ const date='2026-10-07',primary={id:'new-gauge',no:71,name:'Sewing Gauge',size:'S',openingQty:58,receivedQty:0,issuedQty:0,closingQty:58};
+ const extra={...primary,id:'old-gauge',openingQty:38,closingQty:38},blade={id:'blade',no:11,name:'Knife',size:'S',openingQty:10,receivedQty:0,issuedQty:0,closingQty:10};
+ const current={id:'PARTS-'+date+'_'+date,start:date,end:date,kind:'machine',items:[blade,primary,extra,{...blade,id:'old-blade'}]};
+ const source={...current,items:[blade,primary]};
+ const plan=I.spareDuplicatePlan([current],[source]);
+ assert.equal(plan.changes.length,1);
+ assert.equal(plan.changes[0].removed.map(r=>r.id).sort().join(','),'old-blade,old-gauge');
+ assert.equal(plan.changes[0].before[3]-plan.changes[0].after[3],48);
+ assert.equal(plan.changes[0].kept.find(r=>r.no===71).closingQty,58);
+ assert.equal(current.items.length,4);
+ const bad={...current,items:[blade,primary,{...extra,receivedQty:1},current.items[3]]};
+ assert.equal(I.spareDuplicatePlan([bad],[source]).review[0].why,'value-or-movement-mismatch');
+});

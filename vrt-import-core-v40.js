@@ -175,5 +175,46 @@
    }
    return out;
  }
- g.VRTImport40={version:'4.13.2',dailyChanges,needleReasonPlan,fabric,fabricId,mergeFabric,qc,validateQC,qcTotals,qcMerge,reportDate,reasonClass,detectChangeColumns,findChangeHeader};
+ // Reconcile only surplus duplicate lines. Never alter retained values or transfer quantities.
+ function spareDuplicatePlan(existing,source){
+   const normalize=v=>String(v??'').normalize('NFKC').replace(/[\u200b\ufeff\s]/gi,'').toUpperCase();
+   const ident=r=>JSON.stringify([Number(r.no),normalize(r.name),normalize(r.size)]);
+   const levels=r=>[r.openingQty??r.stockLeft,r.receivedQty,r.issuedQty??r.used,r.closingQty??r.balance].map(x=>Number(x)||0);
+   const sums=rows=>rows.reduce((a,r)=>{levels(r).forEach((q,i)=>a[i]+=q);return a;},[0,0,0,0]);
+   const index=new Map(existing.filter(r=>r.kind==='machine'&&r.start===r.end).map(r=>[r.start,r]));
+   const out={changes:[],unchanged:[],review:[]};
+   const repeated=new Set();
+   for(const r of source.filter(r=>r.kind==='machine'&&r.start===r.end)){
+     const date=r.start,old=index.get(date);
+     const issue=why=>out.review.push({date,why});
+     if(repeated.has(date)){issue('duplicate-source-date');continue;}repeated.add(date);
+     if(!old?.id||!old.items?.length||!r.items?.length){issue('missing-report');continue;}
+     const byId=new Set(old.items.map(x=>x.id));
+     if(byId.has(undefined)||byId.has('')||byId.size!==old.items.length){issue('invalid-system-identities');continue;}
+     const raw=new Map(r.items.map(x=>[ident(x),x]));
+     if(raw.size!==r.items.length){issue('duplicate-source-item');continue;}
+     const current=new Map();
+     for(const x of old.items){const key=ident(x);if(!current.has(key))current.set(key,[]);current.get(key).push(x);}
+     if(current.size!==raw.size||[...current.keys()].some(k=>!raw.has(k))){issue('item-set-mismatch');continue;}
+     const removed=[];let invalid=false;
+     for(const [k,row] of raw){
+       const options=current.get(k),matches=options.filter(x=>JSON.stringify(levels(x))===JSON.stringify(levels(row)));
+       if(!matches.length){invalid=true;break;}
+       const exact=matches.find(x=>x.id===row.id),kept=exact||matches[0];
+       for(const x of options.filter(x=>x!==kept)){
+         const [opening,received,issued,closing]=levels(x);
+         if(received!==0||issued!==0||opening!==closing){invalid=true;break;}
+         removed.push({id:x.id,no:x.no,name:x.name,size:x.size,opening,closing});
+       }
+       if(invalid)break;
+     }
+     if(invalid){issue('value-or-movement-mismatch');continue;}
+     const gone=new Set(removed.map(x=>x.id)),kept=old.items.filter(x=>!gone.has(x.id)),before=sums(old.items),after=sums(kept),expected=sums(r.items);
+     if(kept.length!==r.items.length||JSON.stringify(after)!==JSON.stringify(expected)||before[1]!==after[1]||before[2]!==after[2]){issue('quantity-check-failed');continue;}
+     if(!removed.length){out.unchanged.push(date);continue;}
+     out.changes.push({date,id:old.id,removed,before,after,kept,sourceFile:r.sourceFile,sourceSheet:r.sourceSheet});
+   }
+   return out;
+ }
+ g.VRTImport40={version:'4.13.3',dailyChanges,needleReasonPlan,spareDuplicatePlan,fabric,fabricId,mergeFabric,qc,validateQC,qcTotals,qcMerge,reportDate,reasonClass,detectChangeColumns,findChangeHeader};
 })(typeof window!=='undefined'?window:globalThis);
