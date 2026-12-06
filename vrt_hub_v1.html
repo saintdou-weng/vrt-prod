@@ -8,10 +8,11 @@
 <script src="vrt-platform-v40.js?v=4.60.6"></script>
 <script>window.HUB_DEFER=/^#open=/.test(location.hash||'');/* 先套主題，免得閃一下 */(function(){var t='';try{t=localStorage.getItem('vrt_theme')||''}catch(e){}if(!t)t=(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';document.documentElement.setAttribute('data-theme',t)})();</script>
 <script src="vrt-theme-v1.js?v=4.61.0"></script>
-<script src="vrt-item-photos-v1.js?v=20261206.ieaudit1"></script>
+<script src="vrt-item-photos-v1.js?v=20261206.accbasic1"></script>
 <script src="vrt-style-photo-audit-v1.js?v=20261206.styleaudit2"></script>
 <script src="vrt-ie-source-audit-v1.js?v=20261206.ieaudit2"></script>
 <script src="vrt-accessory-photo-audit-v1.js?v=20261206.accaudit2"></script>
+<script src="vrt-accessory-basic-cards-v1.js?v=20261206.accbasic1"></script>
 <script src="vrt-fabric-photo-audit-v1.js?v=20261206.fabaudit2"></script>
 <script src="vrt-photo-import-v1.js?v=20261206.styleaudit1"></script>
 <script src="vrt-effects-v1.js?v=20261203.1"></script>
@@ -218,6 +219,8 @@ $('#stylePhotoAuditBtn').insertAdjacentHTML('afterend','<button class="btn" id="
 $('#ieSourceAuditBtn').onclick=()=>{if(window.VRTIESourceAudit)VRTIESourceAudit.open({gas:GAS,reset:()=>{delete memoB.stylemaster;delete memoB.custstyle;}});};
 $('#ieSourceAuditBtn').insertAdjacentHTML('afterend','<button class="btn" id="accessoryPhotoAuditBtn">輔料照片核對</button>');
 $('#accessoryPhotoAuditBtn').onclick=()=>{if(window.VRTAccessoryAudit)VRTAccessoryAudit.open(accGroups);};
+$('#accessoryPhotoAuditBtn').insertAdjacentHTML('afterend','<button class="btn" id="accessoryBasicBtn">補輔料基本卡</button>');
+$('#accessoryBasicBtn').onclick=()=>window.VRTAccessoryBasic?.open(async()=>{delete memoB.acc;return accGroups()},()=>{delete memoB.acc;});
 $('#accessoryPhotoAuditBtn').insertAdjacentHTML('afterend','<button class="btn" id="fabricPhotoAuditBtn">布料照片核對</button>');
 $('#fabricPhotoAuditBtn').onclick=()=>{if(window.VRTFabricAudit)VRTFabricAudit.open(fabricTypeGroups);};
 
@@ -741,7 +744,7 @@ function accGroups(){return once('acc',async()=>{const BT=await bomTexts().catch
   styleMaster().then(l=>{SMK=new Set(l.map(g=>String(g.key)))}).catch(()=>{});
   {const pairs=[...new Map(rows.filter(r=>r&&r.stockType==='accessory'&&r.itemCode&&!r.deleted).map(r=>[String(r.itemCode).toUpperCase(),[r.itemCode,r.description||'']])).values()];try{ERPT=await erpTrim(pairs)}catch(_){ERPT=null}}const acc=rows.filter(r=>r&&r.stockType==='accessory'&&r.itemCode&&!r.deleted);const last=acc.map(r=>r.snapshotDate).filter(Boolean).sort().pop()||'';
   const now=acc.filter(r=>r.snapshotDate===last);const H=groupBy(acc,r=>nk(r.itemCode)),N=groupBy(now,r=>nk(r.itemCode));
-  return [...N].map(([k,a])=>{const bal=sum(a,r=>r.balance),unit=(a[0]||{}).unit||'',desc=(a.find(r=>r.description)||{}).description||'',cat=(a.find(r=>r.category)||{}).category||'';const hist=H.get(k)||[];
+  const inventoryCards=[...N].map(([k,a])=>{const bal=sum(a,r=>r.balance),unit=(a[0]||{}).unit||'',desc=(a.find(r=>r.description)||{}).description||'',cat=(a.find(r=>r.category)||{}).category||'';const hist=H.get(k)||[];
     const trend=[...groupBy(hist,r=>r.snapshotDate)].sort((x,y)=>x[0].localeCompare(y[0])).map(([d,b])=>({label:d.slice(5),v:sum(b,r=>r.balance)}));
     const NK=normK(a[0].itemCode);const used=NK.length>=6?BT.map(b=>{const it=b.items.filter(i=>i.t.indexOf(NK)>=0);return it.length?{b,it}:null}).filter(Boolean):[];
     const ex=ERPT&&ERPT.codes[String(a[0].itemCode).toUpperCase()]||null,lp=ex&&ex.p&&ex.p.last;
@@ -753,7 +756,12 @@ function accGroups(){return once('acc',async()=>{const BT=await bomTexts().catch
       <h4>📊 每年用量（ERP 訂單 BOM）</h4>${Object.keys(ex.y).length?CH.bars(Object.keys(ex.y).sort().map(y=>({label:y,v:Math.round(ex.y[y])}))):'<p class="note">—</p>'}
       <h4>💵 採購單價（ERP 採購單）</h4>${ex.p?kv([['最近單價',F(lp.p,4)+' '+lp.cur+'／'+(lp.unit||'')],['最近採購日',lp.d],['供應商',lp.sup],['採購單號',lp.no],['採購筆數',F(ex.p.n)]])+CH.bars(Object.keys(ex.p.y).sort().map(y=>({label:y,v:Math.round(ex.p.y[y].a)})),{legend:'每年採購金額（數量×單價，'+E(lp.cur)+'）'}):'<p class="note">ERP 採購單裡沒有這個料號。</p>'}`:(ERPT===null?'<p class="note">⚠️ 這台裝置還沒有 PSJERP 的資料，所以看不到「哪些款在用、每年用量、採購單價」。在這台裝置先打開一次 PSJERP（等它同步完），再回來重新整理就有。</p>':'')}
       ${ex?'':`<h4>👕 哪些款在用（${used.length} 款）</h4>`}${ex?'':used.length?table([['款號',u=>link('style',styleK(u.b.style),u.b.style)],['品名',u=>E(String(u.b.name).slice(0,28))],['客戶',u=>u.b.cust?link('customer',u.b.cust):''],['每件用量',u=>F(sum(u.it,i=>+i.x.qtyPcs||0),4),1],['單位',u=>E(u.it[0].x.unit||'')]],used):'<p class="note">BOM 裡還沒有寫到這個料號（很多 BOM 的副料只寫品名、沒寫料號，所以對不到；BOM 補上料號後這裡就會列出來）。</p>'}
-      <p class="note">輔料的進出明細、編輯請到「布料／副料庫存」分頁的副料。</p>`}}).sort((a,b)=>b.bal-a.bal)})}
+      <p class="note">輔料的進出明細、編輯請到「布料／副料庫存」分頁的副料。</p>`}}).sort((a,b)=>b.bal-a.bal);
+  let basics=[];try{const cloud=await window.VRTPhotos?.styleAuditRead?.('accessory');basics=(cloud?.rows||[]).filter(r=>!r.retired&&r.accessoryIdentity&&cloud.m.hashes['img_'+String(r.hash).slice(0,24)]).map(r=>r.accessoryIdentity);}catch(_){}
+  const seen=new Set(inventoryCards.map(c=>nk(c.key)));for(const v of basics){const k=nk(v.code);if(seen.has(k))continue;seen.add(k);
+    const major=accMajor('',v.name,v.code);inventoryCards.push({key:k,kind:'輔料',title:v.code,alt:v.name,bal:null,cat:'標籤',major,nUsed:0,sub:E(v.name),search:v.name+' '+major,photo:{domain:'accessory',key:k,name:v.name},kpis:[['—','尚無庫存紀錄'],['原表','基本資料']],detail:()=>'<h4>輔料基本資料</h4>'+kv([['料號',E(v.code)],['品名',E(v.name)],['來源',E(v.source)],['結存／儲位','未登記']])});
+  }return inventoryCards;
+})}
 REF.accessory=()=>accGroups().then(l=>addPh(l,'accessory'));
 const SPECS={
  output:{segments:[
