@@ -30,7 +30,7 @@
 /* v4.52 異常提醒：每頁都載（款號／PO／機台旁出現 ⚠️） */(function(){try{if(window.VRTAnomaly||document.querySelector('script[src*="vrt-anomaly-v1.js"]'))return;var s=document.createElement('script');s.src='vrt-anomaly-v1.js?v=1.0.0';(document.head||document.documentElement).appendChild(s)}catch(e){}})();
 (function(){try{if(window.VRTLink||document.querySelector('script[src*="vrt-link-v1.js"]'))return;var s=document.createElement('script');s.src='vrt-link-v1.js?v=4.34.0';(document.head||document.documentElement).appendChild(s)}catch(e){}})();
 /* v4.47（Paul 11/22）每一頁上方都有 🎵 放鬆音樂的 ON/OFF 小開關（預設關）；程式共用 PSJERP 的 music.js，各平台同一份 */
-(function(){try{if(window.__VRT_MUSIC||document.querySelector('script[src*="/PSJERP/music.js"]'))return;var s=document.createElement('script');s.src='https://saintdou-weng.github.io/PSJERP/music.js?v=2.30&h='+Math.floor(Date.now()/36e5);s.defer=true;(document.head||document.documentElement).appendChild(s)}catch(e){}})();
+(function(){try{if(window.__VRT_MUSIC||document.querySelector('script[src*="/PSJERP/music.js"]'))return;var s=document.createElement('script');s.src='https://saintdou-weng.github.io/PSJERP/music.js?v=20261207.1&h='+Math.floor(Date.now()/36e5);s.defer=true;(document.head||document.documentElement).appendChild(s)}catch(e){}})();
 
 /* legible：字與底色對比不足自動加深、卡片微浮（Paul 11/27）。一支檔案在 ac-admin/shared/legible.js */(function(){try{if(window.VRTLegible||document.querySelector('script[src*="legible.js"]'))return;var s=document.createElement("script");s.src="https://saintdou-weng.github.io/ac-admin/shared/legible.js?v=1.2.0";s.async=true;(document.head||document.documentElement).appendChild(s)}catch(e){}})();
 
@@ -46,7 +46,7 @@
 /* V20261206.18: PROD local unified palette, independent from shared rollout */
 
 /* V20261205.14 - opt-in appearance, no business data or network writes. */
-(function(){'use strict';const w=window,d=document,H=d.documentElement,site=location.pathname.split('/')[1]?.toLowerCase();if(site!=='vrt-prod'||w.VRTSurface14)return;w.VRTSurface14=true;
+(function(){'use strict';const w=window,d=document,H=d.documentElement,site=location.pathname.split('/')[1]?.toLowerCase();if(site!=='vrt-prod'||w.VRTSurface14)return;try{if(w.parent!==w&&/\/(?:PSJERP|psjhr)\//i.test(w.parent.location.pathname))return}catch(_){}w.VRTSurface14=true;
 const K='vrt_surface14_'+site,defaults={depth:'keep',material:'keep',scene:'keep',first:'keep',second:'keep',blend:'50',card:'keep',card2:'keep',cardblend:'50'},prefs={...defaults};try{Object.assign(prefs,JSON.parse(localStorage.getItem(K)||'{}'))}catch(_){}
 const lang=()=>{let l=H.lang||'zh';try{let k=({'ac-hra-pay':'hrpay_lang','ac-hra-portal':'ac_hra_lang','ac-gascheck':'gc_lang','ac-gas-sec':'sec_lang','ac-ga-exp':'ac_ga_exp_lang','ac-audit':'ac_audit_lang','vrt-prod':'vrt_lang'})[site],v=k&&localStorage.getItem(k);if(v&&/^(zh|en|km|kh)/.test(v))l=v}catch(_){}return /^en/i.test(l)?1:/^(km|kh)/i.test(l)?2:0};const T=(a,b,c)=>[a,b,c][lang()];
 const colors={keep:[null,'原設定','Original','ដូចដើម'],mist:['#cbd5df','霧藍','Mist blue','ខៀវស្រអាប់'],sage:['#a6bba8','鼠尾草綠','Sage','បៃតងប្រផេះ'],lavender:['#c1b6d4','薰衣草灰','Lavender','ស្វាយប្រផេះ'],slate:['#8196b0','石板藍','Slate blue','ខៀវថ្ម'],teal:['#80aaa8','青灰','Teal grey','ខៀវបៃតង'],sand:['#dac5a7','暖砂','Warm sand','ខ្សាច់ក្តៅ'],rose:['#cba7ae','玫瑰灰','Rose grey','ផ្កាឈូកប្រផេះ'],clay:['#bf947e','陶土','Clay','ដីឥដ្ឋ'],honey:['#c6ad74','蜜金','Honey','មាសទឹកឃ្មុំ'],taupe:['#afa49b','暖灰','Taupe','ប្រផេះក្តៅ']};
@@ -106,7 +106,7 @@ const css=':is(button:not([disabled]),a.btn,.hd-tile,.hd-box,.card,.panel,.kpi,.
 function paint(doc){if(!doc?.head)return;let style=doc.getElementById('psj-shared-surface-v18');if(!style){style=doc.createElement('style');style.id='psj-shared-surface-v18';doc.head.append(style)}
 if(!c){style.textContent='';return}const n=parseInt(c.slice(1),16),light=((n>>16)*.2126+((n>>8)&255)*.7152+(n&255)*.0722)>135,ink=light?'#172332':'#f4f7fb',glass=prefs.material==='glass',alpha=Math.max(25,Math.min(85,+prefs.glassOpacity||55));
 const fill=glass?'color-mix(in srgb,'+c+' '+alpha+'%,transparent)':c,texture=glass?'linear-gradient(145deg,#ffffff35,transparent 38%,#ffffff12 75%)':prefs.material==='metal'?'linear-gradient(145deg,#ffffff45,transparent 40%,#00000018 70%,#ffffff25)':'none';
-style.textContent='html body '+css+'{background-color:'+fill+'!important;background-image:'+texture+'!important;color:'+ink+'!important;'+(glass?'backdrop-filter:blur(4px)!important;':'')+'}';doc.head.append(style)}
+style.textContent='html body '+css+'{background-color:'+fill+'!important;background-image:'+texture+'!important;color:'+ink+'!important;'+(glass?'backdrop-filter:blur(4px)!important;':'')+'}';}
 paint(d);for(const fr of d.querySelectorAll('iframe.pframe')){try{paint(fr.contentDocument)}catch(e){}}
 }
 window.psjUnifySurface=unifySurface;
@@ -144,4 +144,4 @@ for(const p of d.querySelectorAll('#vpPanel,#vmPanel'))if(p.querySelector('.psj-
 })();
 
 /* Shared page chart controls and touch interaction; no homepage layout changes. */
-(()=>{if(document.querySelector('script[src*="vrt-liquid-nav.js"]')||window.VRTLiq20261206)return;const x=document.createElement('script');x.src='https://saintdou-weng.github.io/ac-admin/shared/vrt-liquid-nav.js?v=20261206.5';x.defer=true;(document.head||document.documentElement).append(x)})();
+(()=>{if(document.querySelector('script[src*="vrt-liquid-nav.js"]')||window.VRTLiq20261206)return;const x=document.createElement('script');x.src='https://saintdou-weng.github.io/ac-admin/shared/vrt-liquid-nav.js?v=20261206.23';x.defer=true;(document.head||document.documentElement).append(x)})();
