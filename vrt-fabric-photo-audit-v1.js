@@ -53,7 +53,7 @@ function open(loadCards){
       candidates.sort((x,y)=>Number(y.exact)-Number(x.exact)||x.m-y.m);
       const best=candidates[0],same=best&&(best.exact||best.m<5&&best.s<.035);
       const log={code:k,desc:file.description||a.name,source:file.source,primary:!!file.primary,status:'',id:'',role:'',note:String(file.reviewNote||'')};rows.push(log);
-      if(file.hold){log.status='來源疑似錯配，暫不補匯';log.note=String(file.hold)+'；既有同碼照片 '+live.length+' 張';continue;}
+      if(file.hold){log.status='來源疑似錯配，暫不補匯';log.note=String(file.hold)+'；既有同碼照片 '+live.length+' 張';samples.push({code:k,description:log.desc,source:file.source,path:file.path,digest:file.digest,primary:file.primary,thumb:prepared.thumb,sourceHold:true,known:live.map(x=>({id:x.id,thumb:x.thumb,caption:x.caption,slot:x.slot,cover:x.cover,hash:x.hash,hasCloud:!!cloud.m.hashes['img_'+String(x.hash||'').slice(0,24)]}))});continue;}
       if(same){
         const r=best.r;matched.add(r.id);log.id=r.id;log.role=r.slot!=='ref'?'異常照':r.cover||prior.length===1?'標準照':'標準照／歷史';
         if(!cloud.m.hashes['img_'+String(r.hash||'').slice(0,24)]){log.status='只有縮圖，原圖未核實';continue;}
