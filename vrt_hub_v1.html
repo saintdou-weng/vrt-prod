@@ -8,7 +8,7 @@
 <script src="vrt-platform-v40.js?v=4.60.6"></script>
 <script>window.HUB_DEFER=/^#open=/.test(location.hash||'');/* 先套主題，免得閃一下 */(function(){var t='';try{t=localStorage.getItem('vrt_theme')||''}catch(e){}if(!t)t=(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';document.documentElement.setAttribute('data-theme',t)})();</script>
 <script src="vrt-theme-v1.js?v=4.61.0"></script>
-<script src="vrt-item-photos-v1.js?v=20261206.accbasic1"></script>
+<script src="vrt-item-photos-v1.js?v=20261206.accbasic2"></script>
 <script src="vrt-style-photo-audit-v1.js?v=20261206.styleaudit2"></script>
 <script src="vrt-ie-source-audit-v1.js?v=20261206.ieaudit2"></script>
 <script src="vrt-accessory-photo-audit-v1.js?v=20261206.accaudit2"></script>
@@ -221,6 +221,24 @@ $('#ieSourceAuditBtn').insertAdjacentHTML('afterend','<button class="btn" id="ac
 $('#accessoryPhotoAuditBtn').onclick=()=>{if(window.VRTAccessoryAudit)VRTAccessoryAudit.open(accGroups);};
 $('#accessoryPhotoAuditBtn').insertAdjacentHTML('afterend','<button class="btn" id="accessoryBasicBtn">補輔料基本卡</button>');
 $('#accessoryBasicBtn').onclick=()=>window.VRTAccessoryBasic?.open(async()=>{delete memoB.acc;return accGroups()},()=>{delete memoB.acc;});
+$('#accessoryBasicBtn').insertAdjacentHTML('afterend','<button class="btn" id="partPhotoAuditBtn">匯出零件照片核對</button>');
+$('#partPhotoAuditBtn').onclick=async()=>{
+ const b=$('#partPhotoAuditBtn');if(b.disabled)return;b.disabled=true;const prev=b.textContent;
+ try{
+  b.textContent='讀取雲端零件及相片…';
+  const [{rows,m},cards]=await Promise.all([VRTPhotos.styleAuditRead('parts'),partGroups()]);
+  const keys=new Set(cards.map(c=>VRTPhotos.normKey(c.key)));if(!keys.size||keys.size!==cards.length)throw Error('零件主檔無法獨立核對');
+  const index=new Map();for(const r of rows){if(r.retired)continue;if(!index.has(r.itemKey))index.set(r.itemKey,[]);index.get(r.itemKey).push(r);}
+  function audit(key,name,type){const a=index.get(key)||[],full=a.filter(r=>m.hashes['img_'+String(r.hash).slice(0,24)]),ref=full.filter(r=>r.slot==='ref');
+   return [key,name,type,full.length?type==='正式料號'?'有相片':'舊照片鍵，未對上正式料號':a.length?'索引有圖，原圖未見':'未見照片',String(full.length),String(ref.length)];}
+  const out=[['料號／照片鍵','名稱','資料類型','PROD狀態','雲端照片','標準照'],...cards.map(c=>audit(VRTPhotos.normKey(c.key),c.alt||c.title,'正式料號')),...[...index].filter(([k])=>!keys.has(k)).map(([k,a])=>audit(k,a[0]?.itemName||k,'未對上料號的照片鍵'))];
+  const blob=new Blob(['\ufeff'+out.map(row=>row.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
+  const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='VRT_PROD_零件照片清冊.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+  b.textContent='已匯出：'+cards.length+' 個零件料號';
+ }catch(e){b.textContent='零件相片未核實：'+String(e.message||e.name);}
+ finally{b.disabled=false;setTimeout(()=>{if(!b.disabled)b.textContent=prev;},9000);}
+};
+
 $('#accessoryPhotoAuditBtn').insertAdjacentHTML('afterend','<button class="btn" id="fabricPhotoAuditBtn">布料照片核對</button>');
 $('#fabricPhotoAuditBtn').onclick=()=>{if(window.VRTFabricAudit)VRTFabricAudit.open(fabricTypeGroups);};
 
