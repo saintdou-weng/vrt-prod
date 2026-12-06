@@ -6,7 +6,7 @@
 (function(g){
 'use strict';
 if(g.VRTPhotos&&g.VRTPhotos.version)return;
-const VERSION='1.5.1',TOOL='item_photos',DBN='VRT_ItemPhotos';
+const VERSION='1.5.2',TOOL='item_photos',DBN='VRT_ItemPhotos';
 const DOMAINS=[
  ['fabric','🧶','布料','Fabric'],['accessory','🧷','輔料','Accessories'],['parts','🔩','零件','Spare parts'],['needle','🪡','針','Needles'],['defect','🔍','瑕疵','Defects'],
  ['customer','👥','客戶','Customers'],['style','📐','款式／BOM','Styles / BOM'],['ship','🚢','成品／出貨','FG / Shipping'],
@@ -94,16 +94,66 @@ async function jget(q){const u=gasUrl();if(!u)throw new Error('這台還沒設�
 async function jpost(body){const u=gasUrl();if(!u)throw new Error('這台還沒設定雲端（GAS URL）');const r=await fetch(u,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body),redirect:'follow'});const j=await r.json();if(!j||j.ok===false)throw new Error((j&&j.error)||'雲端沒有回應');return j}
 async function manifest(){const j=await jget('action=smartManifest&tool='+TOOL);const m=j.data||j;return {exists:!!m.exists,hashes:m.hashes||{},counts:m.counts||{},revision:m.revision||m.updatedAt||'',meta:m.meta||{},legacy:!!m.legacy}}
 async function bucket(k,h){const j=await jget('action=smartBucket&tool='+TOOL+'&bucket='+encodeURIComponent(k)+'&hash='+encodeURIComponent(h||''));const rows=(j.data&&j.data.records)||j.records||[];return rows.map(r=>r&&r._vrtValue?r._vrtValue:r)}
+// Read the style bucket from the server, independently of local image storage.
+async function verifiedPhotoBucket(m,k){
+ const h=m.hashes[k];if(!h)return [];
+ const j=await jget('action=smartBucket&tool='+TOOL+'&bucket='+encodeURIComponent(k)+'&hash='+encodeURIComponent(h));
+ const body=j.data||j,rows=body.records;
+ if(!Array.isArray(rows)||!Number.isInteger(Number(m.counts[k]))||rows.length!==Number(m.counts[k])||(body.hash&&body.hash!==h))throw new Error('雲端照片桶的筆數或版本不符：'+k);
+ if(body.contentHash){const v=await hashText(JSON.stringify(rows));if(v!==body.contentHash&&v!==body.contentHashFallback)throw new Error('雲端照片內容無法驗證：'+k);}
+ return rows.map(r=>r._vrtValue||r);
+}
+async function styleAuditRead(){
+ const m=await manifest();if(!m.exists||!m.revision||!m.hashes.idx_style)throw new Error('正式雲端款式照片目錄未就緒');
+ const rows=await verifiedPhotoBucket(m,'idx_style');
+ if(rows.some(r=>r.domain!=='style'||!r.id)||new Set(rows.map(r=>r.id)).size!==rows.length)throw new Error('正式照片索引身份不一致');
+ return {m,rows};
+}
+async function styleAuditWrite(rev,additions,repairs){
+ if(pushing||[...IDX.values()].some(r=>r.domain==='style'&&r._pend))throw new Error('有其他款式照等待同步；先保留資料，不並行寫入');
+ const {m,rows}=await styleAuditRead();
+ if(m.revision!==rev)throw new Error('照片索引已變動，請重新比對');
+ const map=new Map(rows.map(r=>[r.id,r])),buckets={},ids=new Set();
+ for(const x of additions){
+  const {idx,im}=x;
+  if(!idx.itemKey||idx.domain!=='style'||idx.slot!=='ref'||!STAGE[idx.stage]||idx.hash!==im.hash||!im.data||idx._smartBucket!=='idx_style'||map.has(idx.id))throw new Error('款式照方案不一致，未寫入');
+  if(rows.some(r=>!r.retired&&r.itemKey===idx.itemKey&&r.hash===idx.hash))throw new Error('已有同款同圖，請先重新比對');
+  const k='img_'+idx.hash.slice(0,24);if(!m.hashes[k])buckets[k]=[clean(im)];
+  ids.add(idx.id);map.set(idx.id,clean(idx));
+ }
+ for(const x of repairs){
+  const old=map.get(x.id);
+  if(!old||old.retired||old.hash!==x.hash||old.itemKey!==x.itemKey||!STAGE[x.stage])throw new Error('待分類款式照已變動');
+  ids.add(x.id);map.set(x.id,{...old,stage:x.stage,caption:String(x.caption).slice(0,200)});
+ }
+ const hashes={...m.hashes},counts={...m.counts},payload={},contentHashes={};
+ if(!ids.size)return {rows,added:0,corrected:0,m};
+ buckets.idx_style=[...map.values()];
+ for(const [k,b] of Object.entries(buckets)){const rr=sortRows(b);payload[k]=rr;hashes[k]=await bucketHash(rr);counts[k]=rr.length;contentHashes[k]=await hashText(JSON.stringify(rr));}
+ const uploadId=Date.now().toString(36)+'_styleaudit_'+Math.random().toString(36).slice(2,9),changedBuckets=Object.keys(payload);
+ for(const k of changedBuckets)await jpost({action:'smartBucket',tool:TOOL,uploadId,bucket:k,hash:hashes[k],contentHash:contentHashes[k],count:counts[k],records:payload[k]});
+ await jpost({action:'smartCommit',tool:TOOL,uploadId,baseRevision:m.revision,contentHashes,allowShrink:false,hashes,counts,deleted:[],changedBuckets,recordCount:Object.values(counts).reduce((a,v)=>a+Number(v),0),meta:m.meta,summary:{photos:Object.keys(hashes).filter(k=>/^img_/.test(k)).length}});
+ try{
+  const next=await styleAuditRead();
+  if(next.m.hashes.idx_style!==hashes.idx_style||next.rows.length!==counts.idx_style)throw new Error('款式索引版本不同');
+  const by=new Map(next.rows.map(r=>[r.id,r]));
+  if([...map.values()].some(r=>stable(r)!==stable(by.get(r.id))))throw new Error('索引逐筆讀回不一致');
+  for(const x of additions){const k='img_'+x.im.hash.slice(0,24),rr=await verifiedPhotoBucket(next.m,k);if(!rr.some(r=>r.hash===x.im.hash&&r.data===x.im.data))throw new Error('照片原圖讀回失敗：'+x.idx.itemKey);}
+  for(const r of next.rows)if(!IDX.get(r.id)?._pend)IDX.set(r.id,r);
+  emit();
+  return {rows:next.rows,added:additions.length,corrected:repairs.length,m:next.m};
+ }catch(err){throw new Error('已提交雲端，但尚未驗證讀回：'+(err.message||err.name));}
+}
 let pulling=null;
 function pull(){return pulling||(pulling=(async()=>{await ready;if(!gasUrl())return;setStatus('☁↓ 比對雲端照片…','busy');
   try{const m=await manifest();if(!m.exists){setStatus('☁ 雲端還沒有照片','ok');return}
     const seen=(await idbGet('kv','bh'))||{};let n=0;
     for(const k of Object.keys(m.hashes).filter(k=>/^idx_/.test(k))){if(seen[k]===m.hashes[k])continue;const rows=await bucket(k,m.hashes[k]);
-      const put=[];rows.forEach(r=>{if(!r||!r.id)return;const old=IDX.get(r.id);if(old&&old._pend)return;put.push(r);IDX.set(r.id,r);n++});if(put.length)await idbPutMany('idx',put);seen[k]=m.hashes[k]}
-    await idbPut('kv',seen,'bh');setStatus(n?`☁↓ 已下載 ${n} 筆照片資料`:'☁ 照片已是最新','ok');emit();if(n)tell();push().catch(()=>{})}
+      const put=[];rows.forEach(r=>{if(!r||!r.id)return;const old=IDX.get(r.id);if(old&&old._pend)return;put.push(r);IDX.set(r.id,r);n++});if(put.length)try{await idbPutMany('idx',put);seen[k]=m.hashes[k]}catch(err){if(err?.name!=='QuotaExceededError')throw err;}else seen[k]=m.hashes[k]}
+    try{await idbPut('kv',seen,'bh')}catch(err){if(err?.name!=='QuotaExceededError')throw err;}setStatus(n?`☁↓ 已下載 ${n} 筆照片資料`:'☁ 照片已是最新','ok');emit();if(n)tell();push().catch(()=>{})}
   catch(e){setStatus('☁↓ 照片雲端暫時讀不到：'+(e.message||e),'warn')}finally{pulling=null}})())}
 async function image(hash){const loc=await idbGet('img',hash);if(loc&&loc.data)return loc.data;
-  const m=await manifest();const k='img_'+hash.slice(0,24);if(!m.hashes[k])return '';const rows=await bucket(k,m.hashes[k]);const r=rows.find(x=>x.hash===hash);if(r&&r.data){await idbPut('img',{hash,id:r.id,kind:'img',data:r.data,_smartBucket:k});return r.data}return ''}
+  const m=await manifest();const k='img_'+hash.slice(0,24);if(!m.hashes[k])return '';const rows=await bucket(k,m.hashes[k]);const r=rows.find(x=>x.hash===hash);if(r&&r.data){try{await idbPut('img',{hash,id:r.id,kind:'img',data:r.data,_smartBucket:k})}catch(err){if(err?.name!=='QuotaExceededError')throw err;}return r.data}return ''}
 let pushing=null,again=false;
 function push(){if(pushing){again=true;return pushing}return pushing=(async()=>{try{do{again=false;await pushOnce()}while(again)}finally{pushing=null}})()}
 async function pushOnce(){await ready;const pend=[...IDX.values()].filter(r=>r._pend);const pendIds=new Set(pend.map(r=>r.id));if(!pend.length)return;if(!gasUrl()){setStatus(`⚠️ ${pend.length} 張只在這台（沒有雲端設定）`,'warn');return}
@@ -271,5 +321,5 @@ function seed(url){return seeding[url]||(seeding[url]=(async()=>{await ready;if(
 /* v1.2 每一頁打開就比對一次雲端照片索引（只抓有變的類別，縮圖在索引裡），還沒上傳完的照片也會接著上傳 */
 ready.then(()=>setTimeout(()=>{if(gasUrl())pull().catch(()=>{})},1200));
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reloadIdx()});
-g.VRTPhotos={retire:id=>update(id,{retired:true,cover:false}),rows:(d,k)=>itemRows(d,k).map(r=>({id:r.id,thumb:r.thumb,caption:r.caption||'',slot:r.slot,month:r.month,at:r.at,cover:!!r.cover,stage:r.stage||''})).sort((a,b)=>String(b.at).localeCompare(String(a.at))),version:VERSION,pending:()=>[...IDX.values()].filter(r=>r._pend).length,DOMAINS,ready,mount,library,viewer,summary,add,pull,push,seed,normKey,exportZip,status:()=>st,on:f=>{listeners.add(f);return()=>listeners.delete(f)}};
+g.VRTPhotos={retire:id=>update(id,{retired:true,cover:false}),rows:(d,k)=>itemRows(d,k).map(r=>({id:r.id,thumb:r.thumb,caption:r.caption||'',slot:r.slot,month:r.month,at:r.at,cover:!!r.cover,stage:r.stage||''})).sort((a,b)=>String(b.at).localeCompare(String(a.at))),version:VERSION,pending:()=>[...IDX.values()].filter(r=>r._pend).length,DOMAINS,ready,mount,library,viewer,summary,add,pull,push,seed,normKey,exportZip,styleAuditRead,styleAuditWrite,prepareStylePhoto:prepare,styleAuditIndexId:(key,hash,month)=>'ix_'+hash.slice(0,16)+'_'+fnv('style|'+key+'|ref|'+month),status:()=>st,on:f=>{listeners.add(f);return()=>listeners.delete(f)}};
 })(window);

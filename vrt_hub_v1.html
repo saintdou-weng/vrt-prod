@@ -8,8 +8,9 @@
 <script src="vrt-platform-v40.js?v=4.60.6"></script>
 <script>window.HUB_DEFER=/^#open=/.test(location.hash||'');/* 先套主題，免得閃一下 */(function(){var t='';try{t=localStorage.getItem('vrt_theme')||''}catch(e){}if(!t)t=(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';document.documentElement.setAttribute('data-theme',t)})();</script>
 <script src="vrt-theme-v1.js?v=4.61.0"></script>
-<script src="vrt-item-photos-v1.js?v=4.63.0"></script>
-<script src="vrt-photo-import-v1.js?v=4.63.0"></script>
+<script src="vrt-item-photos-v1.js?v=20261206.styleaudit1"></script>
+<script src="vrt-style-photo-audit-v1.js?v=20261206.styleaudit1"></script>
+<script src="vrt-photo-import-v1.js?v=20261206.styleaudit1"></script>
 <script src="vrt-effects-v1.js?v=20261203.1"></script>
 <script src="vrt-visual-enhance-v2.js?v=20261204.2" defer></script>
 <script src="vrt-ui-fx-v1.js?v=20261203.1"></script>
@@ -208,6 +209,8 @@ function bgMenu(){let m=$('#bgMenu');if(!m){m=document.createElement('div');m.id
   fi.onchange=()=>{const f=fi.files[0];if(!f)return;const im=new Image();im.onload=()=>{const s=Math.min(1,1600/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);try{localStorage.setItem('vrt_bg_img',c.toDataURL('image/jpeg',.72));localStorage.setItem('vrt_bg','custom')}catch(e){}applyBg();URL.revokeObjectURL(im.src)};im.src=URL.createObjectURL(f)};
   return m}
 $('#themeBtn').onclick=()=>{bgMenu().classList.toggle('on')};
+$('#photoLibBtn').insertAdjacentHTML('afterend','<button class="btn" id="stylePhotoAuditBtn" title="新版、舊版逐款雲端核對">📷 款式照片核對</button>');
+$('#stylePhotoAuditBtn').onclick=()=>{if(window.VRTStylePhotoAudit)VRTStylePhotoAudit.open(styleMaster);};
 $('#photoLibBtn').onclick=()=>{if(!window.VRTPhotos)return;const h=(location.hash||'').slice(1);const dm={fabric:'fabric',parts:'parts',ship:'customer',orders:'customer',style:'style',output:'line'}[h]||'fabric';VRTPhotos.library({domain:dm,items:d=>REF[d]?REF[d]().then(l=>l.map(x=>({key:(x.photo&&x.photo.key)||x.key,name:x.alt?x.alt:String(x.title).replace(/^[^A-Za-z0-9\u3400-\u9fff]+/,''),alt:x.title,code:x.code||''}))):Promise.resolve([]),onOpen:(d,k)=>{if(!REF[d])return false;SHEET.openRef(d,k);return true}})};
 window.addEventListener('storage',e=>{if(e.key==='vrt_theme'&&e.newValue)document.documentElement.setAttribute('data-theme',e.newValue)});
 
