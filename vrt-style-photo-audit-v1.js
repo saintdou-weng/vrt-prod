@@ -6,10 +6,10 @@ const code=s=>norm(s).replace(/\.0+$/,'');
 const client=s=>{
  const n=norm(s).replace(/[^A-Z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
  if(/^(ADI|AMERICAN DAWN)\b/.test(n))return 'ADI';
- if(/^(ALSCO (?:PTE|SINGAPORE)|ALSCO)$/.test(n)||/^ALSCO PTE\b/.test(n))return 'ALSCO';
- if(/^(ALS|AUSTRALIAN LINEN|AUSTRALIA LINEN)\b/.test(n))return 'ALS';
+ if(/^(ALSCO (?:PTE|SINGAPORE)|ALSCO|ALSCOL)$/.test(n)||/^ALSCO PTE\b/.test(n))return 'ALSCO';
+ if(/^(ALS|ASL|AUSTRALIAN LINEN|AUSTRALIA LINEN)\b/.test(n))return 'ALS';
  if(/^(WPL|WHITE PLAINS LINEN)\b/.test(n))return 'WPL';
- if(/^(NU|NORTHERN UNIFORM)\b/.test(n))return 'NU';
+ if(/^(NU|NORTHERN UNIFORM|NORTERN UNIFORM)\b/.test(n))return 'NU';
  if(/^(MAGNUS|MAGNUS TEXTILE)\b/.test(n))return 'MAGNUS';
  if(/^DICKSON\b/.test(n))return 'DICKSON';
  if(/^(RED KAP|REDKAP)\b/.test(n))return 'REDKAP';
@@ -38,9 +38,12 @@ function open(loadCards){
  q('[data-x]').onclick=()=>{if(!busy)el.remove();};
  const status=s=>q('[data-status]').textContent=s;
  const head=['列號','客戶','完整款號','PROD款號','新版圖片','舊版','標準實物','Sketch','歷史照','批次判定','備註'];
- const outRows=entries=>entries.map(x=>[x.row,x.customer,x.style,x.key||'',x.images.length,x.oldNote,x.real,x.sketch,x.hist,x.state,x.notes.join('；')]);
+ const outRows=entries=>entries.map(x=>[x.row,x.customer,x.style,x.key||'',x.images.length,({'same-content':'與新版同圖','same-content-different-resize':'同圖，不同比例','old-source-no-image':'原表未附圖','no-old-style':'舊版未列'})[x.oldNote]||x.oldNote,x.real,x.sketch,x.hist,x.state,x.notes.join('；')]);
  const draw=()=>{
   const rows=outRows(result.entries);q('[data-result]').innerHTML='<p>'+E(result.summary)+'</p><div style="overflow:auto"><table style="min-width:950px;width:100%;text-align:left"><thead><tr>'+head.map(x=>'<th>'+E(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map((r,i)=>'<tr data-source-row="'+r[0]+'" style="border-top:1px solid #7774">'+r.map(v=>'<td style="padding:6px">'+E(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+  const comparisons=result.entries.flatMap(x=>x.pairs.map((p,i)=>({x,p,i})));
+  const safe=u=>/^data:image\/(png|jpeg|webp);base64,[A-Z0-9+/=]+$/i.test(u||'')?E(u):'';
+  if(comparisons.length)q('[data-result]').insertAdjacentHTML('afterbegin','<details open><summary>待確認照片並排對照（左新版／右雲端）</summary>'+comparisons.map(({x,p,i})=>'<figure data-compare="'+x.row+'-'+i+'" style="display:inline-block;margin:4px"><figcaption>'+E(x.style+' · '+p.note)+'</figcaption><img alt="'+E(x.style)+' 新版" style="height:145px;max-width:180px;object-fit:contain" src="'+safe(p.source)+'"><img alt="'+E(x.style)+' 雲端" style="height:145px;max-width:180px;object-fit:contain" src="'+safe(p.cloud)+'"></figure>').join('')+'</details>');
   q('[data-export]').hidden=false;q('[data-write]').hidden=!result.additions.length&&!result.repairs.length;
  };
  async function audit(f){
@@ -56,13 +59,14 @@ function open(loadCards){
   const additions=[],repairs=new Map(),entries=[];
   for(const r of list){
    if(!Number.isInteger(r.row)||!r.customer||!r.style||!Array.isArray(r.images)||r.images.length>5)throw new Error('照片來源列不完整');
-   const e={...r,notes:[],real:0,sketch:0,hist:0,state:'待核對'};entries.push(e);
+   const e={...r,notes:[],pairs:[],real:0,sketch:0,hist:0,state:'待核對'};entries.push(e);
    const avail=by.get(code(r.style))||[],exact=avail.filter(c=>client(c.cust)===client(r.customer));const sameKey=photos.get(code(r.style))||[];
-   if(exact.length!==1){
-     e.state=!avail.length?'正式款式卡尚未讀到':!exact.length?'客戶未對上':'款式卡不唯一';e.notes.push(avail.map(c=>c.cust).filter(Boolean).join('／')||'不新增空白款式卡');
-     continue;
-   }
-   const card=exact[0];e.key=code(card.key);
+   const emptyBuyer=avail.length===1&&!norm(avail[0].cust)&&r.buyerCorroborated===true;
+   const canWrite=exact.length===1||emptyBuyer;
+   const initial=!avail.length?'正式款式卡尚未讀到':!exact.length?'客戶未對上':'款式卡不唯一';
+   if(!canWrite)e.notes.push(avail.map(c=>c.cust).filter(Boolean).join('／')||'不建立新款式卡');
+   else if(emptyBuyer)e.notes.push('款式卡客戶空白，已與獨立 IE 原表核對客戶；未改買主');
+   const card=exact[0]||avail[0]||{key:r.style,cust:r.customer};e.key=code(card.key);
    if(!r.images.length)e.notes.push('新舊來源皆未附圖');
    const refs=sameKey.filter(isActive),live=sameKey.filter(x=>!x.retired);
    e.hist=Math.max(0,refs.length-1);e.real=refs.filter(x=>verifiedStage(x)==='photo').length;e.sketch=refs.filter(x=>verifiedStage(x)==='sketch').length;
@@ -87,7 +91,7 @@ function open(loadCards){
     if(same.length){
       found++;const ref=same.find(c=>isActive(c.x))||same[0];
       if(!cloud.m.hashes['img_'+String(ref.x.hash||'').slice(0,24)]&&!staged.some(y=>y.idx.id===ref.x.id)){amb++;e.notes.push('同圖已有縮圖，但未核到雲端原圖');}
-      if(same.length===1&&isActive(ref.x)&&verifiedStage(ref.x)!==a.stage&&!staged.some(y=>y.idx.id===ref.x.id)){
+      if(canWrite&&same.length===1&&isActive(ref.x)&&verifiedStage(ref.x)!==a.stage&&!staged.some(y=>y.idx.id===ref.x.id)){
         let cap=String(ref.x.caption||'');
         if(a.stage==='photo')cap=cap.replace(/\bSKETCH\b|線稿|图稿|款式圖/gi,'').trim();
         if(a.stage==='sketch'&&!/sketch|線稿|款式圖/i.test(cap))cap=('Sketch · '+cap).trim();
@@ -95,7 +99,8 @@ function open(loadCards){
       }
       continue;
     }
-    if(comparisons[0]?.mean<15.5){amb++;e.notes.push('有近似圖片，先不重複補匯');continue;}
+    if(comparisons[0]?.mean<15.5){amb++;e.notes.push('有近似圖片，先不重複補匯');e.pairs.push({source:prepared.thumb,cloud:comparisons[0].x.thumb,note:a.stage==='sketch'?'線稿':'實物'});continue;}
+    if(!canWrite){amb++;e.notes.push('此款號下未核到新版同圖，不寫入');if(comparisons[0]?.x.thumb)e.pairs.push({source:prepared.thumb,cloud:comparisons[0].x.thumb,note:'客戶或款式卡待核'});continue;}
     // Never guess whether an unrelated current cover is the right variant.
     if(a.primary&&refs.some(x=>verifiedStage(x)===a.stage||verifiedStage(x)==='unknown')){amb++;e.notes.push('同類舊照與新版不同，保留等人工核對');continue;}
     if(fullMissing.length){amb++;e.notes.push('既有照片原圖缺失，需先確認');continue;}
@@ -104,7 +109,8 @@ function open(loadCards){
     const im={hash:prepared.hash,id:'im_'+prepared.hash,kind:'img',data:prepared.data,_smartBucket:'img_'+prepared.hash.slice(0,24)};
     staged.push({idx,im});additions.push({idx,im});add++;
    }
-   e.state=amb?'待人工確認':add?'可補照片':r.images.length?'新版照片已對到':'無來源圖片';
+   e.state=!canWrite?initial:amb?'待人工確認':add?'可補照片':r.images.length?'新版照片已對到':'無來源圖片';
+   if(!canWrite&&found)e.notes.push('照片庫同款號已有同圖，因款式卡或客戶未核實，沒有變更');
    e.notes.push('新版 '+found+' 張已對到'+(add?'；可補 '+add+' 張':'')+(amb?'；待確認 '+amb+' 張':''));
   }
   const summary='新版 '+entries.length+' 款；正式照片索引 '+cloud.rows.length+' 筆；可補 '+additions.length+' 張；可校正分類 '+repairs.size+' 張。';
