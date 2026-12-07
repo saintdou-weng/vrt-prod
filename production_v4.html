@@ -1454,8 +1454,9 @@ window.addEventListener('DOMContentLoaded',()=>loadAll());
 
 <script src="vrt-daily-report-v1.js?v=20261208"></script>
 <script src="vrt-report-style-v1.js?v=20261207"></script>
-<script src="vrt-schedule-variance-v1.js?v=20261208"></script>
-<script src="vrt-aps-v1.js?v=20261208"></script>
+<script src="vrt-schedule-variance-v1.js?v=20261208.1"></script>
+<script src="vrt-schedule-learning-v1.js?v=20261208.1"></script>
+<script src="vrt-aps-v1.js?v=20261208.1"></script>
 <script>
 /* ═══ v4.16 D1 生產日報 Daily production report — numbers computed by code (vrt-daily-report-v1.js), AI only rewrites text ═══ */
 (function(){
@@ -1513,7 +1514,7 @@ window.addEventListener('DOMContentLoaded',()=>loadAll());
     const mode=modeOfKey(date||'');const period=opts.period||(mode!=='day'?'week':curPeriod());const kind=opts.kind||(mode==='plan'?'plan':period==='week'?curKind():'eff');let anchor=date||'';if(period==='week'&&/-W\d{2}/.test(anchor)){const wkKey=anchor.replace(/-plan$/,'');const w=weekKeys().find(x=>x.key===wkKey);anchor=w?w.anchor:''}
     const key=period==='week'?((anchor?VRTDailyReport.helpers.isoWeekKey(anchor):(weekKeys()[0]||{}).key||'')+(kind==='plan'?'-plan':'')):date;
     const existing=key?await drGet(key):null;if(existing&&!opts.force){DR_CUR=existing;render(existing);return existing}
-    status('⏳ 計算中…');try{const data=await drCollect();const f=VRTDailyReport.compute(data,{date:anchor||'',today:TODAY,period,kind});const r=VRTDailyReport.render(f),rz=VRTDailyReport.render(f,{lang:'zh'});
+    status('⏳ 計算中…');try{const data=await drCollect();const f=VRTDailyReport.compute(data,{date:anchor||'',today:TODAY,period,kind});if(window.VRTScheduleLearning&&f.scheduleVariance)try{f.scheduleVariance.progress=await VRTScheduleLearning.observe(f.scheduleVariance,{today:TODAY,scope:'report:'+kind+':'+period});}catch(e){f.scheduleVariance.progressError=String(e.message||e)}const r=VRTDailyReport.render(f),rz=VRTDailyReport.render(f,{lang:'zh'});
       const rep={date:f.date,period,kind:f.kind,facts:f,text:r.text,html:r.html,textZh:rz.text,htmlZh:rz.html,zhChars:r.zhChars,generatedAt:f.generatedAt,source:'page',version:VRTDailyReport.version};
       if(existing){rep.sentAt=existing.sentAt||'';}
       await drPut(rep);DR_CUR=rep;await refreshIndex();fillDates(rep.date);render(rep);status('✓ 已產生 '+rep.date+(opts.silent?'（自動）':''));

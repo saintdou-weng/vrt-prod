@@ -9,3 +9,5 @@
 `test_variance_browser.js`為可重現的本地瀏覽器流程，封鎖外部請求，不寄訊息。本次執行環境未裝瀏覽器，官方下載回403，未宣稱此互動測試已通過；以純函式、完整應用語法、產生頁面HTML及Word相容HTML檢查，並轉PDF查看版面。
 
 Apps Script：已同步更新`AppsScript/v445_aps_block.gs`（純分析模組加既有摘要接點）。GitHub Pages更新不會部署Apps Script；雲端定時摘要仍需將此檔同步部署到現有專案。本次無Apps Script部署憑證，也未觸發發送。
+
+2026/12/08 Paul 後續已明確取消本項特定訊息需求：本項完成以系統內自動比對與改善追蹤為主，Apps Script 部署不再列為本項待辦。原有其它通知設定維持原樣。

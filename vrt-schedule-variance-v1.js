@@ -43,6 +43,7 @@ function analyse(B,start,end,opt){opt=opt||{};const target=Number.isFinite(+opt.
 function summary(v,opt){opt=opt||{};if(!v)return '';const lines=['排單差異與改善（'+v.start+'–'+(v.cutoff<v.start?v.end:v.cutoff)+'）'];
  if(v.dataIssues&&v.dataIssues.length)lines.push('另有 '+v.dataIssues.length+' 筆款號、組別或日期資料待核，未以猜測補進相合度。');
  if(!v.hasActual){lines.push('尚無可核對線日；不把缺日報當零產出。');return lines.join('\n')}
+ if(v.progress&&g.VRTScheduleLearning)lines.push(g.VRTScheduleLearning.text(v.progress));
  const m=v.metrics;lines.push('比對已記錄 '+v.coverage.reportedLineDays+' 個線日；建議輸出可核 '+v.coverage.aiReportedLineDays+' 個線日，各項依相同已知範圍計算。');if(!v.coverage.aiReportedLineDays)lines.push('建議排單缺少可核的模型輸出或歷史日量，暫不算建議相合度，不當零預排。');lines.push('同組同款相合度：正式↔實績 '+pct(m.planActual.score)+'；建議↔實績 '+pct(m.aiActual.score)+'；建議↔正式 '+pct(m.aiPlan.score)+'，目標 '+v.target+'%。');
  const aiGap=m.aiActual;if(aiGap.score!=null&&aiGap.score<v.target)lines.push('建議排單距目標 '+aiGap.gapPp+' 個百分點；'+(aiGap.feasibleFixedTotals?'固定總量下尚需對準 '+N(aiGap.alignQty)+' 件，先校正料況、可用組別及同款近期日量。':'固定總量下最高 '+pct(aiGap.maxPossible)+'，須先重核需求與可做量，不能只調組追分數。'));
  const gap=m.planActual;if(gap.score<v.target){lines.push(gap.feasibleFixedTotals?'固定雙邊總量下，至少再對準 '+N(gap.alignQty)+' 件才達目標；不是直接新增這些產量。':'雙邊總量不同，固定總量時最高只能 '+pct(gap.maxPossible)+'；先核工作量與範圍，不能只換組追分數。')}
