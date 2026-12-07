@@ -325,6 +325,7 @@
     if(!/^\d{4}-\d{2}-\d{2}$/.test(anchor||''))anchor=K.anchor==='today'?today:(latestDate(rowsOf(kind,data),dateFnOf(kind),today)||today);
     const P=periodOf(period,anchor,today),prev=opts.noPrev?null:periodOf(period,P.prevAnchor,today);
     let r;try{r=BUILDERS[kind](data,P,prev,today)}catch(e){r={text:'⚠️ 摘要計算失敗 Summary failed: '+esc(e&&e.message||e),empty:true}}
+    if(['prodplan','sewing'].indexOf(kind)>=0&&opts.varianceData&&g.VRTScheduleVariance){try{const v=g.VRTScheduleVariance.fromData(opts.varianceData,P.start,P.end,{today});if(v){r.text=esc(g.VRTScheduleVariance.summary(v,{compact:true,lang:'both'}))+'\n\n'+r.text;r.stats=Object.assign({},r.stats||{},{scheduleVariance:v});}}catch(e){r.text+='\n排單差異資料待核：'+esc(String(e.message||e));}}
     const metaLine=[opts.metaLine,K.anchor==='today'?'':'資料至 data to: '+esc(anchor)].filter(Boolean).join(' · ');
     const head=header(kind,P,{line:metaLine});const foot=opts.footer==null?'\n\n👆 /prod　/prod2　/sum':opts.footer;
     return {kind,period,anchor,P,prev,head,body:r.text,stats:r.stats,empty:!!r.empty,text:head+'\n\n'+r.text+foot};

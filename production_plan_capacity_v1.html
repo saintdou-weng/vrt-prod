@@ -33488,7 +33488,7 @@ async function loadActuals() {
   try{arr=await new Promise(res=>{let created=false;const q=indexedDB.open('VRT_SewingProduction');q.onupgradeneeded=e=>{created=true;try{e.target.transaction.abort()}catch(_){ }res([])};q.onerror=()=>res([]);q.onsuccess=e=>{const d=e.target.result;if(created||!d.objectStoreNames.contains('daily_records')){d.close();res([]);return}const x=d.transaction('daily_records','readonly').objectStore('daily_records').getAll();x.onsuccess=()=>{const a=x.result||[];d.close();res(a)};x.onerror=()=>{d.close();res([])}}})}catch(_){arr=[]}
   if(!arr.length){let raw=null;try{raw=localStorage.getItem(RCFG.actualsKey)||localStorage.getItem(RCFG.actualsAlt)}catch(_){};if(raw)try{arr=JSON.parse(raw)||[]}catch(_){}}
   if(!arr.length)return {ok:false,msg:'找不到車縫實績（VRT_SewingProduction/daily_records）',byDate:{},rows:0};
-  const by={};let skipped=0;arr.forEach(r=>{const d=rDate(r.date),L=rLine(r.lineNo);if(!d||!L){skipped++;return}const dt=rYmd(d),k=dt+'|'+L,o=by[k]||(by[k]={date:dt,line:L,pieces:0,workers:0,cartons:0,target:0,stdMin:0,remark:'',styles:0});o.pieces+=rn(r.pieces);o.workers=Math.max(o.workers,rn(r.workers));o.cartons+=rn(r.cartons);o.target+=rn(r.target);o.styles=Math.max(o.styles,rn(r.styleCount));const p=rn(r.pieces),smv=rn(r.smvCompareCurrent||r.smv);if(smv>0&&p>0)o.stdMin+=smv*p;else if(rn(r.efficiency)>0&&rn(r.workers)>0){const e=rn(r.efficiency)>1?rn(r.efficiency)/100:rn(r.efficiency);o.stdMin+=e*rn(r.workers)*RCFG.minutesPerDay}const rm=[r.remark,r.issue].filter(x=>x&&String(x).trim()).join('；');if(rm&&!o.remark)o.remark=String(rm).replace(/\s+/g,' ').trim()});
+  if(window.VRTScheduleVariance)arr=VRTScheduleVariance.pick(arr);window.VRT_PLAN_REPORT_ACTUAL_ROWS=arr;const by={};let skipped=0;arr.forEach(r=>{const d=rDate(r.date),L=rLine(r.lineNo);if(!d||!L){skipped++;return}const dt=rYmd(d),k=dt+'|'+L,o=by[k]||(by[k]={date:dt,line:L,pieces:0,workers:0,cartons:0,target:0,stdMin:0,remark:'',styles:0});o.pieces+=rn(r.pieces);o.workers=Math.max(o.workers,rn(r.workers));o.cartons+=rn(r.cartons);o.target+=rn(r.target);o.styles=Math.max(o.styles,rn(r.styleCount));const p=rn(r.pieces),smv=rn(r.smvCompareCurrent||r.smv);if(smv>0&&p>0)o.stdMin+=smv*p;else if(rn(r.efficiency)>0&&rn(r.workers)>0){const e=rn(r.efficiency)>1?rn(r.efficiency)/100:rn(r.efficiency);o.stdMin+=e*rn(r.workers)*RCFG.minutesPerDay}const rm=[r.remark,r.issue].filter(x=>x&&String(x).trim()).join('；');if(rm&&!o.remark)o.remark=String(rm).replace(/\s+/g,' ').trim()});
   const list=Object.values(by).filter(o=>o.workers>0||o.pieces>0).map(o=>{o.avail=o.workers*RCFG.minutesPerDay;return o}),byDate={};list.forEach(o=>(byDate[o.date]=byDate[o.date]||[]).push(o));return{ok:true,rows:arr.length,lineDays:list.length,skipped,byDate,list,msg:`車縫實績 ${arr.length} 筆 → ${list.length} 個線日（IndexedDB）`};
 }
 function actFor(dates) {
@@ -33632,13 +33632,13 @@ window.rptCompute = function () {
   RS.ctx = { wk, label: wk.label, act: A, planMatched, planWeek, prevAct, prevLabel: i > 0 ? RS.weeks[i - 1].label : '',
     trend, expDays: wk.dates.length, partial: A.nDays < wk.dates.length,
     notes: (document.getElementById('rptNotes') || {}).value || '' };
-  RS.ctx.findings = rules(RS.ctx);
+  RS.ctx.findings = rules(RS.ctx);try{RS.ctx.scheduleVariance=window.VRTScheduleVariance&&window.VRTAPS?VRTScheduleVariance.fromData({sewing:window.VRT_PLAN_REPORT_ACTUAL_ROWS||[],prodplan:DATA.records},wk.dates[0],wk.dates[wk.dates.length-1],{today:new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Phnom_Penh'}).format(new Date())}):null;}catch(e){RS.ctx.varianceError=String(e.message||e)}
   rptRender();
 };
 
 /* ---------- 畫面 render ---------- */
 function rptRender() {
-  const c = RS.ctx, A = c.act, P = c.planMatched, PW = c.planWeek;
+  const c = RS.ctx, A = c.act, P = c.planMatched, PW = c.planWeek;if(document.getElementById('rptVariance'))document.getElementById('rptVariance').innerHTML=window.VRTScheduleVariance&&c.scheduleVariance?VRTScheduleVariance.html(c.scheduleVariance):'排單三方差異：需可核對的款式日報。';
   const K = (v, zh, en) => `<div style="background:#eef4fa;border-radius:8px;padding:12px 8px;text-align:center"><div style="font-size:20px;font-weight:800;color:#1f3864">${v}</div><div style="font-size:11px;font-weight:700;margin-top:4px">${zh}</div><div style="font-size:10px;color:#64748b">${en}</div></div>`;
   document.getElementById('rptKpi').innerHTML =
     K(rF(PW.qty), '整週排單（件）', 'Full-week plan') +
@@ -33763,6 +33763,7 @@ window.rptExport = function () {
   add(bi('達成率會受該週實績日數影響：未完成週的實績尚未涵蓋整週，達成率會偏低，判讀時請一併看實績日數欄。',
     'Attainment is affected by how many days carry actuals: in an unfinished week the actuals do not yet cover the full period and attainment reads low, so the days column should be read alongside it.'));
 
+  if(c.scheduleVariance&&window.VRTScheduleVariance){add(H('排單三方差異與改善','Schedule Variance and Recovery'));VRTScheduleVariance.summary(c.scheduleVariance).split('\n').forEach(x=>add(PP(T(x,{size:19}),{after:55})));}
   add(H('五、資料檢核', '5. Data Audit'));
   const aw = [5400, 1400, 2900];
   const ars = [hr(aw, ['檢核項目 Check', '類型 Type', '結果 Result'])];
@@ -33824,6 +33825,7 @@ window.renderReport = async function () {
     </div>
     <div id="rptKpi" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:9px"></div>
   </div>
+  <div id="rptVariance"></div>
   <div class="card"><div class="ct">🧵 計畫 vs 實績（各組）　Plan versus Actual by Line</div><div class="rsc" id="rptLines"></div></div>
   <div class="card"><div class="ct">🏷 客戶別排單　Plan by Customer</div><div class="rsc" id="rptCust"></div></div>
   <div class="card"><div class="ct">📈 近期趨勢　Recent Trend</div><div class="rsc" id="rptTrend"></div></div>
@@ -33843,8 +33845,10 @@ window.renderReport = async function () {
 /* PROD v3.4 HRA-style automatic reconcile; manual cloud buttons and original business logic remain unchanged. */
 window.addEventListener('load',function(){setTimeout(function(){try{if(window.VRTProdAutoSync)VRTProdAutoSync.install({key:'prodplan',lockKey:'prodplan',pull:async function(){return await (window.cloudPull&&window.cloudPull(true));},push:async function(){return await (window.cloudPush&&window.cloudPush(true));},canSync:function(){return !!VRTPlatform.getGasUrl();},startDelay:1200});}catch(e){console.warn('[VRT Auto prodplan]',e)}},0)},{once:true});
 </script>
-<script src="vrt-tg-summary-v1.js?v=4.21.0"></script>
-<script src="vrt-telegram-v1.js?v=4.21.0"></script>
+<script src="vrt-schedule-variance-v1.js?v=20261208"></script>
+<script src="vrt-aps-v1.js?v=20261208"></script>
+<script src="vrt-tg-summary-v1.js?v=20261208"></script>
+<script src="vrt-telegram-v1.js?v=20261208"></script>
 <script>
 /* v4.14 每頁獨立 Telegram 摘要（日／週／月／年，中英雙語，與機器人同一份文字） */
 try{VRTTelegram.init({kind:"prodplan",tool:"prodplan",getData:()=>DATA.records})}catch(e){console.warn("VRTTelegram init",e)}

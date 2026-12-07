@@ -345,6 +345,7 @@
     const focus=(PL&&x.po)?'':(top.focus&&order.indexOf(top.focus)>0?top.focus:'');const seq=focus?[focus].concat(order.filter(k=>k!==focus)):order;
     seq.forEach(k=>{(SEC[k]?SEC[k]():[]).forEach(push)});
     const todo=todoLines(f,sc);if(todo.length){push(HR);push('⚠️ '+b('要處理'));todo.forEach((t,i)=>{if(t.one){push((i+1)+'. '+esc(t.who)+'：'+esc(t.act)+'（'+esc(t.q)+'）');return}push((i+1)+'. '+esc(t.q));push('　→ '+esc(t.who)+(t.act?'：'+esc(t.act):''))})}
+    if(f.scheduleVariance&&g.VRTScheduleVariance)push(esc(g.VRTScheduleVariance.summary(f.scheduleVariance,{compact:true})));
     push(HR);const src=[];src.push('車縫 '+(s.rows?md(W?f.days[f.days.length-1].date:f.anchor):'—'));src.push('裁剪 '+(c&&c.rows?md(f.end<=f.today?f.end:f.today):'—'));if(!PL)src.push('QC '+(q&&q.reports&&q.date?md(q.date):'—'));if(f.fabric&&f.fabric.snapshotDate)src.push('布料 '+md(f.fabric.snapshotDate));if(PL&&L)src.push('排單 '+md(f.start)+'–'+md(f.end));if(PL&&x.po&&x.po.lastData)src[0]='車縫 '+md(x.po.lastData);
     push('<i>資料：'+src.join('・')+'</i>');
     const html=out.join('\n');return {html,text:html.replace(/<[^>]+>/g,''),lines:out.length,scen:sc,focus:focus||order[0]}}

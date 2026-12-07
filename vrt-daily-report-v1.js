@@ -12,7 +12,7 @@
    docHtml(facts, text) → full management report (Word-compatible HTML, .doc)   aiPrompt / checkAiText / checkNumbersAgainstText */
 (function(g){'use strict';
   if(g.VRTDailyReport&&String(g.VRTDailyReport.version||'')>='2.1.0')return;   /* GAS：主檔先載入舊版 1.x，這裡要蓋過去 */
-  const VERSION='2.1.0';
+  const VERSION='2.2.0';
   /* ── small helpers (standalone so the file does not depend on vrt-tg-summary-v1.js) ── */
   const num=v=>{const n=Number(v);return isFinite(n)?n:0};
   const N=n=>{const v=Number(n||0);return (Number.isInteger(v)?v:Math.round(v*10)/10).toLocaleString('en-US')};
@@ -651,11 +651,17 @@
     return {ok:bad.length===0,bad:[...new Set(bad)]}}
   const STYLE_GUIDE='寫法照工廠既有的管理報告（VRT 生產週月報）：先給有證據的管理判定（「本週不是…，而是…」「更大的問題在月末」「真正需要控制的是」），再給數據；段落式敘述而不是制式條列；明確區分概念（排單負荷≠效率、件數≠標準工時、退修不再從產量扣除、排單是暴露量不是核實餘量）；指出線別的雙重風險（低效＋高退修）與「高產但高退修」；該說「不能據此斷定」就說，資料沒有的不猜；每個異常寫明線別／PO／日期與建議負責人。\nFollow the factory\'s management-report style (VRT weekly capacity report / October loading update): verdict and conclusion first, then the numbers; every point one Chinese line + one English line; keep concepts apart (loading ≠ efficiency, piece count ≠ standard minutes, rejects are not deducted from output twice); call out dual-risk lines (weak efficiency + high reject) and high-output/high-reject lines; say when the data does not support a claim and never guess missing data; name the line / PO and the owner for every issue.';
   function aiPrompt(f,opts){opts=opts||{};if(opts.lang==='zh'&&f.scenarios)return aiPromptZh(f,opts);const base=renderV13(f,{lang:opts.lang});const W=f.period==='week',PL=f.kind==='plan',ZH=opts.lang==='zh';const nameZh=PL?'排單週報':W?'效率週報':'日報';
-    const system='你是 VRT 成衣廠的生產助理。你只能改寫文字，絕對不能自己計算、推算、四捨五入或補充任何數字；所有數字必須逐字沿用「事實 JSON」與「規則版」中已出現的數字（含百分比、件數、天數、線別、PO）。不得新增事實 JSON 沒有的結論。只輸出報告本文，不要加說明。\nYou are the production assistant of VRT garment factory. You only rephrase; you must never compute, derive, round or add any number — copy every number verbatim from the facts JSON / rule-based report. No claims beyond the facts. Output the report body only.\n'+STYLE_GUIDE+'\n'+managementRules_();
+    const system='你是 VRT 成衣廠的生產助理。你只能改寫文字，絕對不能自己計算、推算、四捨五入或補充任何數字；所有數字必須逐字沿用「事實 JSON」與「規則版」中已出現的數字（含百分比、件數、天數、線別、PO）。不得新增事實 JSON 沒有的結論。若事實含scheduleVariance，保留其差異、證據及改善作法；不得刪成只有百分比。只輸出報告本文，不要加說明。\nYou are the production assistant of VRT garment factory. You only rephrase; you must never compute, derive, round or add any number — copy every number verbatim from the facts JSON / rule-based report. No claims beyond the facts. Output the report body only.\n'+STYLE_GUIDE+'\n'+managementRules_();
     const user='【事實 JSON Facts】\n'+JSON.stringify(slim(f))+'\n\n【規則版'+nameZh+' Rule-based report（格式與數字都要沿用 keep layout and numbers）】\n'+base.text+'\n\n【要求 Requirements】\n1. 保持段落：管理判定一行、1️⃣ '+(W?'管理摘要':'今日重點')+' 3 點、2️⃣ 關鍵數字（逐行照抄 copy the table lines verbatim）、3️⃣ 異常與建議 最多 3 點（每點寫明線別或 PO、建議找誰 who）。'+(ZH?'只寫中文，不要英文。':'每點中文一行＋English 一行。')+'\n2. 中文總字數約 '+(W?'450':'250')+' 字以內 (about '+(W?'450':'250')+' Chinese characters max)。\n3. 語氣照工廠既有報告：判斷、數字、原因與作法自然連貫，直接交代限制、負責人與下一步；'+(PL?'排單負荷≠效率、排單是暴露量不是核實餘量、空檔與換款要點名組別與日期；不提機修。':'件數≠標準工時、退修不再從產量扣除、雙重風險線要點名；')+'避免制式條列腔，但數字一個都不能改 — numbers must stay identical.';
     return {system,user,maxTokens:opts.maxTokens||(W?2000:1200)}}
   function slim(f){const c=JSON.parse(JSON.stringify(f));delete c.generatedAt;delete c.basis;if(c.sewing)c.sewing.byLine=(c.sewing.byLine||[]).slice(0,12);if(c.lines)c.lines=c.lines.slice(0,12);return c}
 
+  function varianceText_(f,compact,lang){return f.scheduleVariance&&g.VRTScheduleVariance?g.VRTScheduleVariance.summary(f.scheduleVariance,{compact:!!compact,lang:lang==='zh'?'zh':'both'}):'';}
+  const computeBase_=compute;
+  compute=function(data,opts){const f=computeBase_(data,opts);if(g.VRTScheduleVariance)try{f.scheduleVariance=g.VRTScheduleVariance.fromData(data||{},f.start,f.end,{today:f.today});}catch(e){f.scheduleVarianceError=String(e&&e.message||e)}return f;};
+  const renderBase_=render;
+  render=function(f,opts){const r=renderBase_(f,opts),t=varianceText_(f,true,opts&&opts.lang);if(t){const ti=r.text.indexOf('\n'),hi=r.html.indexOf('\n');r.text=ti>=0?r.text.slice(0,ti)+'\n\n'+t+'\n'+r.text.slice(ti+1):r.text+'\n\n'+t;r.html=hi>=0?r.html.slice(0,hi)+'\n\n'+esc(t)+'\n'+r.html.slice(hi+1):r.html+'\n\n'+esc(t);r.zhChars=zhCount(r.text);}return r;};
+  function injectVariance_(body,f){if(!f.scheduleVariance||!g.VRTScheduleVariance)return body;let pos=0;for(let i=0;i<3;i++){const next=body.indexOf('</p>',pos);if(next<0)break;pos=next+4;}return body.slice(0,pos)+g.VRTScheduleVariance.html(f.scheduleVariance)+body.slice(pos);}
   /* ── Word export: full management report (HTML that Word opens as a document, .doc) ── */
   function docHtml(f,text,opts){opts=opts||{};const W=f.period==='week';const tgText=String(text||'');
     const ragCell=(r,label)=>'<td style="background:'+(r==='G'?'#dcfce7':r==='A'?'#fef3c7':r==='R'?'#fee2e2':'#f1f5f9')+';border:1px solid #cbd5e1;padding:8px;text-align:center;font-size:10pt"><b>'+esc(label)+'</b><br>'+(r?RAG_ZH[r]:'—')+'</td>';
@@ -664,7 +670,7 @@
     const h=(t)=>'<h2 style="font-size:12.5pt;margin:14pt 0 6pt 0;color:#1e3a8a;border-bottom:1px solid #cbd5e1;padding-bottom:2pt">'+esc(t)+'</h2>';
     const tbl=(head,rows)=>'<table border="1" cellpadding="4" style="border-collapse:collapse;font-size:9.5pt;width:100%;margin:4pt 0 8pt 0"><tr style="background:#e2e8f0">'+head.map(x=>'<th style="text-align:left">'+esc(x)+'</th>').join('')+'</tr>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+esc(c==null?'—':c)+'</td>').join('')+'</tr>').join('')+'</table>';
     const VZH={ok:'可接受 / Acceptable',low:'偏低 / Low',weak:'低效 / Weak'},RZH={dual:'雙重風險 / Dual risk',quality:'品質風險 / Quality risk',capacity:'產能風險 / Capacity risk',normal:'一般 / Normal'};
-    const shell=(body,titleZh,titleEn)=>'<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>VRT '+esc(titleZh)+' '+esc(f.label)+'</title><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]--><style>body{font-family:"Microsoft JhengHei","Noto Sans TC",Calibri,sans-serif;font-size:10.5pt}td,th{vertical-align:top}</style></head><body>'+body+'</body></html>';
+    const shell=(body,titleZh,titleEn)=>'<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>VRT '+esc(titleZh)+' '+esc(f.label)+'</title><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]--><style>body{font-family:"Noto Sans CJK TC","Microsoft JhengHei","Noto Sans TC",Calibri,sans-serif;font-size:10.5pt}td,th{vertical-align:top}</style></head><body>'+injectVariance_(body,f)+'</body></html>';
     const footer=()=>(tgText?h('附：Telegram 摘要版 | Appendix: Telegram summary')+'<pre style="font-size:9pt;white-space:pre-wrap;background:#f8fafc;border:1px solid #e2e8f0;padding:8px">'+esc(tgText)+'</pre>':'')+'<p style="font-size:9pt;color:#777;margin-top:10pt">VRT Internal Management Report | '+esc(f.label)+' | 數字由程式計算 Numbers computed by code · '+esc(String(f.generatedAt||'').slice(0,16).replace('T',' '))+'</p>';
     if(f.kind==='plan'){
       /* ── 排單週報 Word version (照 10 月排單更新的寫法) ── */

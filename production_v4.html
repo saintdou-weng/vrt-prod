@@ -8,7 +8,7 @@
 <title>VRT 生產進度總表 v4.6</title>
 <script src="vrt-effects-v1.js?v=20261203.1"></script>
 <link rel="stylesheet" href="vrt-visual-overview-v1.css?v=20261203.1">
-<script src="vrt-tg-summary-v1.js?v=4.21.0"></script>
+<script src="vrt-tg-summary-v1.js?v=20261208"></script>
 <script src="vrt-visual-overview-core.js?v=20261203.1"></script>
 <script src="vrt-visual-overview-v1.js?v=20261204.2" defer></script>
 <script src="vrt-production-motion-plus.js?v=20261204.2" defer></script>
@@ -1232,7 +1232,7 @@ let APS_X=null;function apsIdb(name,store,key){return new Promise(res=>{try{cons
 async function apsLoadX(){if(APS_X)return APS_X;const fp=await apsIdb('vrt_pocc_fabric_po_v1','lines')||[];let cs=await apsIdb('vrt_custstats_v31','data','current');if(!cs){try{cs=JSON.parse(localStorage.getItem('vrt_custstats_v31')||'null')}catch(_){cs=null}}
   const fabric=(fp||[]).map(r=>({po:[...(r.customerPORefs||[]),...(r.matchedPOs||[])],style:r.style||'',eta:r.expectedArrival||r.eta||r.fabArrival||'',actual:r.actualArrival||(/receiv|arriv|已到|到廠/i.test(r.shipStatus||'')?(r.expectedArrival||''):'')})).filter(r=>r.po.length&&(r.eta||r.actual));
   const custDetails=((cs&&cs.details)||[]).map(r=>({po:r.po,style:r.style,cuttingWip:r.cuttingWip,noFabric:r.noFabric,etd:r.etd}));APS_X={fabric,custDetails,fabRows:(fp||[]).length,csDate:cs&&cs.snapshotDate||''};return APS_X}
-function apsData(){const S=VRTDailyReport.helpers.sewPick(SEW),sew=[];Object.keys(S).forEach(d=>{if(d>='2026-06-01')S[d].forEach(r=>sew.push(r))});const X=APS_X||{};return VRTAPS.build({sewing:sew,plan:PLAN,styles:STYLES,resolveSk:resolveSk,today:TODAY,fabric:X.fabric||[],custDetails:X.custDetails||[]})}
+function apsData(){const sew=window.VRTScheduleVariance?VRTScheduleVariance.pick(SEW).filter(r=>String(r.date||'')>='2026-06-01'):Object.values(VRTDailyReport.helpers.sewPick(SEW)).flat();const X=APS_X||{};return VRTAPS.build({sewing:sew,plan:PLAN,styles:STYLES,resolveSk:resolveSk,today:TODAY,fabric:X.fabric||[],custDetails:X.custDetails||[]})}
 let APS_TRY=0;function apsOpen(){const el=document.getElementById('aps-root');if(!el||!window.VRTAPS)return;if(!PLAN.length||!SEW.length){el.innerHTML='<div class="card" style="padding:16px">⏳ 排產和車縫資料還在讀取，讀完會自動顯示…</div>';if(APS_TRY++<20)setTimeout(apsOpen,2000);return}APS_TRY=0;if(!APS_X){el.innerHTML='<div class="card" style="padding:16px">⏳ 讀取布料到廠與裁片資料…</div>';apsLoadX().then(apsOpen,()=>{APS_X={fabric:[],custDetails:[]};apsOpen()});return}try{window.APS_B=apsData();VRTAPS.render(el,window.APS_B)}catch(e){el.innerHTML='<div class="card" style="padding:16px">AI 排單比對算不出來：'+String(e&&e.message||e)+'</div>'}}
 function rebuildAndRender(){try{const pa=document.getElementById('pane-aps');if(pa&&pa.classList.contains('on'))setTimeout(apsOpen,50)}catch(_){}SCHED=buildSchedule();fillPlanPeriodSelect();renderGantt();renderQueue();}
 function setL(m){document.getElementById('loading').style.display='flex';document.getElementById('lmsg').textContent=m;}
@@ -1452,9 +1452,10 @@ window.addEventListener('DOMContentLoaded',()=>loadAll());
 
 
 
-<script src="vrt-daily-report-v1.js?v=20261207"></script>
+<script src="vrt-daily-report-v1.js?v=20261208"></script>
 <script src="vrt-report-style-v1.js?v=20261207"></script>
-<script src="vrt-aps-v1.js?v=4.49.0"></script>
+<script src="vrt-schedule-variance-v1.js?v=20261208"></script>
+<script src="vrt-aps-v1.js?v=20261208"></script>
 <script>
 /* ═══ v4.16 D1 生產日報 Daily production report — numbers computed by code (vrt-daily-report-v1.js), AI only rewrites text ═══ */
 (function(){
@@ -1513,7 +1514,7 @@ window.addEventListener('DOMContentLoaded',()=>loadAll());
     const key=period==='week'?((anchor?VRTDailyReport.helpers.isoWeekKey(anchor):(weekKeys()[0]||{}).key||'')+(kind==='plan'?'-plan':'')):date;
     const existing=key?await drGet(key):null;if(existing&&!opts.force){DR_CUR=existing;render(existing);return existing}
     status('⏳ 計算中…');try{const data=await drCollect();const f=VRTDailyReport.compute(data,{date:anchor||'',today:TODAY,period,kind});const r=VRTDailyReport.render(f),rz=VRTDailyReport.render(f,{lang:'zh'});
-      const rep={date:f.date,kind:f.kind,facts:f,text:r.text,html:r.html,textZh:rz.text,htmlZh:rz.html,zhChars:r.zhChars,generatedAt:f.generatedAt,source:'page',version:VRTDailyReport.version};
+      const rep={date:f.date,period,kind:f.kind,facts:f,text:r.text,html:r.html,textZh:rz.text,htmlZh:rz.html,zhChars:r.zhChars,generatedAt:f.generatedAt,source:'page',version:VRTDailyReport.version};
       if(existing){rep.sentAt=existing.sentAt||'';}
       await drPut(rep);DR_CUR=rep;await refreshIndex();fillDates(rep.date);render(rep);status('✓ 已產生 '+rep.date+(opts.silent?'（自動）':''));
       if(gasUrl()){call({action:'dailyReportSave',report:rep,force:!!opts.force}).then(d=>{if(d&&d.ok){DR_CLOUD[rep.date]={date:rep.date,generatedAt:rep.generatedAt,source:'page'};if(d.kept&&d.report&&d.report.ai&&d.report.ai.ok&&!(rep.ai&&rep.ai.ok)){rep.ai=d.report.ai;drPut(rep);if(DR_CUR===rep)render(rep)}}}).catch(e=>console.warn('[daily] cloud save',e.message))}
@@ -1521,7 +1522,7 @@ window.addEventListener('DOMContentLoaded',()=>loadAll());
   window.drSend=async function(){const rep=DR_CUR;if(!rep)return;if(!gasUrl()){status('尚未設定 GAS 網址',false);return}
     const useAi=rep.ai&&rep.ai.ok?await VRTDialog.confirm('要推送 AI 文字版嗎？\n「確定」＝AI 版（數字已核對）　「取消」＝規則版',{okText:'AI 版',cancelText:'規則版'}):false;
     if(rep.sentAt&&!(await VRTDialog.confirm(rep.date+' 的日報已在 '+String(rep.sentAt).slice(0,16).replace('T',' ')+' 推送過，要再推一次？')))return;
-    $('drSend').disabled=true;status('⏳ 傳送中…');try{const freshR=rep.version===VRTDailyReport.version;const text=useAi?rep.ai.html:(curLang()==='zh'?((freshR&&rep.htmlZh)||VRTDailyReport.render(rep.facts,{lang:'zh'}).html):((freshR&&rep.html)||VRTDailyReport.render(rep.facts).html));const SITE=location.href.replace(/[^\/]*$/,'');const d=await post({action:'sendMessage',text,parse_mode:'HTML',disable_web_page_preview:true,reply_markup:{inline_keyboard:[[{text:rep.kind==='plan'?'📅 排單':'📊 生產總覽',url:SITE+(rep.kind==='plan'?'production_plan_capacity_v1.html':'production_v4.html')},{text:'🏭 生產入口',url:SITE+'portal_v2.html'}]]},auditTool:'production_overview',auditType:'daily_report'});if(!d||!d.ok)throw new Error((d&&d.error)||'send failed');
+    $('drSend').disabled=true;status('⏳ 傳送中…');try{const freshR=rep.version===VRTDailyReport.version;let text=useAi?rep.ai.html:(curLang()==='zh'?((freshR&&rep.htmlZh)||VRTDailyReport.render(rep.facts,{lang:'zh'}).html):((freshR&&rep.html)||VRTDailyReport.render(rep.facts).html));if(window.VRTScheduleVariance&&rep.facts.scheduleVariance)text=VRTScheduleVariance.merge(text,rep.facts.scheduleVariance,{html:true,lang:curLang()});const SITE=location.href.replace(/[^\/]*$/,'');const d=await post({action:'sendMessage',text,parse_mode:'HTML',disable_web_page_preview:true,reply_markup:{inline_keyboard:[[{text:rep.kind==='plan'?'📅 排單':'📊 生產總覽',url:SITE+(rep.kind==='plan'?'production_plan_capacity_v1.html':'production_v4.html')},{text:'🏭 生產入口',url:SITE+'portal_v2.html'}]]},auditTool:'production_overview',auditType:'daily_report'});if(!d||!d.ok)throw new Error((d&&d.error)||'send failed');
       rep.sentAt=new Date().toISOString();rep.sentAi=!!useAi;await drPut(rep);call({action:'dailyReportSave',report:{date:rep.date,facts:rep.facts,sentAt:rep.sentAt,sentAi:rep.sentAi,text:rep.text,html:rep.html,generatedAt:rep.generatedAt,source:rep.source,zhChars:rep.zhChars}}).catch(()=>{});
       render(rep);refreshIndex();status('✅ 已推送到 Telegram 生產群組'+(d.data&&d.data.plainFallback?'（純文字）':''))}catch(e){status('✗ 推送失敗：'+e.message,false)}finally{$('drSend').disabled=false}};
   window.drAi=async function(){const rep=DR_CUR;if(!rep)return;if(!gasUrl()){status('尚未設定 GAS 網址',false);return}$('drAi').disabled=true;status('⏳ Claude 改寫中…（數字會逐一核對）');
@@ -1529,7 +1530,7 @@ window.addEventListener('DOMContentLoaded',()=>loadAll());
       if(!d||!d.ai)throw new Error((d&&d.error)||'no reply');rep.ai=d.ai;await drPut(rep);render(rep);refreshIndex();if(d.ai.ok)status('✓ AI 文字版完成 · '+d.ai.usage.inTokens+'/'+d.ai.usage.outTokens+' tokens ≈ $'+Number(d.ai.costUsd||0).toFixed(4));else status('⚠️ AI 版含事實以外的數字（'+(d.ai.badNumbers||[]).join(', ')+'），未採用',false);cloudUsage()}
     catch(e){status('✗ AI 失敗：'+e.message,false)}finally{$('drAi').disabled=false}};
   window.drWord=function(){const rep=DR_CUR;if(!rep)return;const html=VRTDailyReport.docHtml(rep.facts,(rep.ai&&rep.ai.ok?rep.ai.text+'\n\n— 規則版 Rule-based —\n':'')+rep.text);const blob=new Blob(['\ufeff'+html],{type:'application/msword;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.setAttribute('download',(modeOfKey(rep.date)==='plan'?'VRT_WeeklyLoading_':modeOfKey(rep.date)==='week'?'VRT_WeeklyEfficiency_':'VRT_DailyReport_')+rep.date.replace(/-plan$/,'')+'.doc');document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);status('已匯出 Word（.doc）')};
-  window.drCopy=async function(){const rep=DR_CUR;if(!rep)return;try{await navigator.clipboard.writeText((rep.ai&&rep.ai.ok?rep.ai.text:rep.text));status('已複製')}catch(e){status('無法複製',false)}};
+  window.drCopy=async function(){const rep=DR_CUR;if(!rep)return;try{let text=rep.ai&&rep.ai.ok?rep.ai.text:rep.text;if(window.VRTScheduleVariance&&rep.facts.scheduleVariance)text=VRTScheduleVariance.merge(text,rep.facts.scheduleVariance,{lang:curLang()});await navigator.clipboard.writeText(text);status('已複製')}catch(e){status('無法複製',false)}};
   /* auto: once per data date, right after the page has loaded its data (no Telegram send here — the ✈️ button or the GAS 10:00 job does that) */
   window.drAutoGenerate=async function(){if(DR_AUTO_DONE||!SEW.length)return;DR_AUTO_DONE=true;try{const d=sewDates()[0];if(!d)return;const have=await drGet(d);if(have)return;await drGenerate(d,{silent:true});const tb=$('tb-daily');if(tb)tb.textContent='📰 生產日報 ●'}catch(e){console.warn('[daily] auto',e)}};
   const _hideL=window.hideL;window.hideL=function(){_hideL.apply(this,arguments);setTimeout(()=>{try{drAutoGenerate()}catch(_){}},50)};
