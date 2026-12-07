@@ -179,7 +179,7 @@ function vHow(){return `<div class="card"><h3>這頁在看什麼</h3><ol style="
 async function render(){const[s,e]=range();$('#range').textContent=s===e?s:s+' ～ '+e;
   const lines=[...new Set(PACK.map(r=>r.line))].sort((a,b)=>+a.replace(/\D/g,'')-+b.replace(/\D/g,''));$('#lineSel').innerHTML='<option value="">全部線別</option>'+lines.map(l=>`<option${l===LINE?' selected':''}>${E(l)}</option>`).join('');
   $('#tabs').innerHTML=[['pack','📦 裝箱'],['cut','✂️ 裁剪用布'],['flow','⇄ 裁→車→包'],['pstaff','🎁 包裝人員'],['istaff','♨️ 整燙人員'],['how','ⓘ 說明']].map(([k,t])=>`<button data-t="${k}" class="${TAB===k?'on':''}">${t}</button>`).join('');
-  if(TAB==='pstaff'||TAB==='istaff'){$('#out').innerHTML='<div id="cpStaff"></div>';const k=TAB==='pstaff'?'pack':'iron',go=()=>window.VRTDeptStaff.render($('#cpStaff'),k);if(window.VRTDeptStaff)go();else{const sc=document.createElement('script');sc.src='vrt-dept-staff-v1.js?v=1.2';sc.onload=go;document.head.appendChild(sc)}return}
+  if(TAB==='pstaff'||TAB==='istaff'){$('#out').innerHTML='<div id="cpStaff"></div>';const k=TAB==='pstaff'?'pack':'iron',go=()=>window.VRTDeptStaff.render($('#cpStaff'),k);if(window.VRTDeptStaff)go();else{const sc=document.createElement('script');sc.src='vrt-dept-staff-v1.js?v=1.3';sc.onload=go;document.head.appendChild(sc)}return}
   $('#out').innerHTML=TAB==='pack'?vPack():TAB==='cut'?vCut():TAB==='flow'?await vFlow():vHow()}
 /* ── wiring ── */
 function wire(){$('#anchor').value=ANCHOR;$('#per').onclick=e=>{const b=e.target.closest('button');if(!b)return;PER=b.dataset.p;[...$('#per').children].forEach(x=>x.classList.toggle('on',x===b));render()};

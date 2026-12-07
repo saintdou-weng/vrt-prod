@@ -22,7 +22,7 @@
     fg: { ic: '📦', zh: '成品人員', match: (p, d) => d === 'fg' && !PACK.test(txt(p)) && !IRON.test(txt(p)), algo: '', note: '先列人員和出勤；成品倉效率（入庫／出貨件數、搬櫃數）以後再定。' },
     sample: { ic: '🧪', zh: '樣本人員', match: (p, d) => SAMPLE.test(txt(p)), algo: 'sample', note: '試算：樣品記錄裡「打樣人」是他的筆數、件數（不是 %）。打樣人要填工號或姓名才對得上。' }
   };
-  function loadP() { return g.VRTPeople ? Promise.resolve(g.VRTPeople) : new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vrt-people-v1.js?v=2.1.4'; s.onload = () => res(g.VRTPeople); s.onerror = () => rej(new Error('vrt-people-v1.js')); document.head.appendChild(s); }); }
+  function loadP() { return g.VRTPeople ? Promise.resolve(g.VRTPeople) : new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vrt-people-v1.js?v=2.1.6'; s.onload = () => res(g.VRTPeople); s.onerror = () => rej(new Error('vrt-people-v1.js')); document.head.appendChild(s); }); }
   function loadS() { return g.VRTSample ? Promise.resolve(g.VRTSample) : new Promise(res => { const s = document.createElement('script'); s.src = 'vrt-sample-v1.js?v=1.0.0'; s.onload = () => res(g.VRTSample || null); s.onerror = () => res(null); document.head.appendChild(s); }); }
   function css() {
     if (document.getElementById('dsCss')) return; const s = document.createElement('style'); s.id = 'dsCss';
@@ -46,17 +46,20 @@
     box.innerHTML = '<p style="color:#64748b">⏳ 讀取' + D.zh + '、出勤…</p>';
     let P; try { P = await loadP(); await P.loadCloud(); } catch (e) { box.innerHTML = '<p>⚠ ' + E(e.message || e) + '</p>'; return; }
     const HR = await P.loadHR(), map = P.groupMap(), t0 = today();
-    const ppl = (HR.people || []).filter(p => (!P.activeOn || P.activeOn(p, t0)) && D.match(p, P.deptOf(p, map)));
+    const ppl = (HR.people || []).filter(p => {
+      const inRoster=st.former ? !!(P.formerOn(p,t0)) : st.per==='d'&&st.day===t0 ? P.activeOn(p,t0) : P.employedDuring(p,a,b);
+      return inRoster&&D.match(p,P.deptOf(p,map));
+    });
     ppl.sort((x, y) => String(x.grp || '').localeCompare(String(y.grp || ''), undefined, { numeric: true }) || String(x.id).localeCompare(String(y.id), undefined, { numeric: true }));
     let S = null; if (D.algo === 'sample') { try { const SM = await loadS(); if (SM) { if (SM.load) await SM.load(); S = (SM.rows ? SM.rows() : []).filter(r => !r.deleted); } } catch (_) { S = null; } }
     const per = [['d', '日'], ['w', '週'], ['m', '月'], ['y', '年']];
     let h = '<div class="ds-bar">' + per.map(([k, l]) => '<button data-per="' + k + '" class="' + (st.per === k ? 'on' : '') + '">' + l + '</button>').join('') +
-      '<input type="date" data-day value="' + E(st.day) + '" max="' + t0 + '"><b style="margin-left:6px">' + E(a) + ' ～ ' + E(b0) + '</b></div>';
-    h += '<div class="ds-note">' + D.ic + ' <b>' + D.zh + ' ' + ppl.length + ' 人</b>（PSJHR 在職，依組別／職位文字自動分；分錯請在 PSJHR 改組別）。<br>📏 ' + E(D.note) + '</div>';
-    if (!ppl.length) { box.innerHTML = h + '<p>目前 PSJHR 沒有符合的在職人員（組別／職位要有 ' + E({ cut: 'CUT', iron: 'IRON／PRESS', pack: 'PACK', fg: 'FINISHED GOODS／FG', sample: 'SAMPLE' }[key]) + ' 字樣）。</p>'; bind(); return; }
+      '<input type="date" data-day value="' + E(st.day) + '" max="' + t0 + '"><label><input type="checkbox" data-former '+(st.former?'checked':'')+'> 離職人員</label><b style="margin-left:6px">' + E(a) + ' ～ ' + E(b0) + '</b></div>';
+    h += '<div class="ds-note">' + D.ic + ' <b>' + D.zh + ' ' + ppl.length + ' 人</b>（PSJHR 工號與任職日期）。<br>📏 ' + E(D.note) + '</div>';
+    if (!ppl.length) { box.innerHTML = h + '<p>這次查詢沒有符合的人員（組別／職位要有 ' + E({ cut: 'CUT', iron: 'IRON／PRESS', pack: 'PACK', fg: 'FINISHED GOODS／FG', sample: 'SAMPLE' }[key]) + ' 字樣）。</p>'; bind(); return; }
     const L = ppl.map(p => ({ p })); const grps = [...new Set(ppl.map(p => p.grp || '—'))];
     const lab = D.algo === 'cut' || D.algo === 'sew' ? ['期間效率', '今年平均', '出勤天數'] : D.algo === 'sample' ? ['期間打樣筆數', '件數', '出勤天數'] : ['效率', '今年出勤', '期間出勤'];
-    const card = (x, i) => '<div class="ds-c" data-i="' + i + '"><div class="ds-h"><div class="ds-ph" data-ph="' + E(x.p.id) + '">👤</div><div style="flex:1;min-width:0"><b>' + E(x.p.name || x.p.en || x.p.id) + '</b><div style="font-size:11.5px;color:#64748b">' + E(x.p.id) + ' · ' + E(x.p.pos || x.p.grp || '') + '</div></div></div>' +
+    const card = (x, i) => '<div class="ds-c" data-i="' + i + '"><div class="ds-h"><div class="ds-ph" data-ph="' + E(x.p.id) + '">👤</div><div style="flex:1;min-width:0"><b>' + E(x.p.name || x.p.en || x.p.id) + '</b><div style="font-size:11.5px;color:#64748b">' + E(x.p.id) + ' · ' + E(x.p.pos || x.p.grp || '') + (x.p.exit?' · 離職 '+E(x.p.exit):'') + '</div></div></div>' +
       '<div class="ds-k"><div><b data-f="a">…</b><span>' + lab[0] + '</span></div><div><b data-f="b">…</b><span>' + lab[1] + '</span></div><div><b data-f="c">…</b><span>' + lab[2] + '</span></div></div></div>';
     let idx = 0; h += grps.map(gp => '<div class="ds-grp">' + E(gp) + ' <small style="color:#64748b">' + ppl.filter(p => (p.grp || '—') === gp).length + ' 人</small></div><div class="ds-g">' + L.filter(x => (x.p.grp || '—') === gp).map(x => { x.i = idx++; return card(x, x.i); }).join('') + '</div>').join('');
     box.innerHTML = h; const LL = L.slice().sort((x, y) => x.i - y.i); bind();
@@ -86,6 +89,7 @@
     }
     function bind() {
       box.querySelectorAll('[data-per]').forEach(bt => bt.onclick = () => { st.per = bt.dataset.per; render(box, key); });
+      const former=box.querySelector('[data-former]');if(former)former.onchange=()=>{st.former=former.checked;render(box,key);};
       const di = box.querySelector('[data-day]'); if (di) di.onchange = () => { st.day = di.value || today(); render(box, key); };
     }
   }

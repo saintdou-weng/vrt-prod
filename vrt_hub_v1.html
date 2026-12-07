@@ -655,8 +655,8 @@ function sewerGroupsOld(){return once('sewer',async()=>{const db=await hrIdb();c
   return out.sort((a,b)=>String(a.line).localeCompare(String(b.line),'en',{numeric:true})||a.title.localeCompare(b.title))})}
 /* v4.56（Paul 11/29）每一位員工都是一張卡（不只車工）：出勤、效率（🧪 模擬）、多能工、停工／支援，
    而且每一段都能再點下去 → 線別 → 款式 → 這條線的人 → 回到員工（循環）；同組同事、組長也能點。資料只讀 PSJHR 與平台雲端，不虛構。 */
-function empGroups(){return once('emp',async()=>{/* v4.61 同時開始讀：日報（車縫、品管）、人員雲端、PSJHR，不再一個等一個 */const PSW=loadTool('sewing',keepMonths(2)).catch(()=>({rows:[]})),PQC=loadTool('qc',keepMonths(2)).catch(()=>({rows:[]}));
-  await loadJs('vrt-people-v1.js?v=2.1.5');const VP=window.VRTPeople;if(!VP)throw new Error('人員模組載入失敗');const PCL=VP.loadCloud().catch(()=>{});
+function empGroups(includeId){return once(includeId?'emp:'+includeId:'emp',async()=>{/* v4.61 同時開始讀：日報（車縫、品管）、人員雲端、PSJHR，不再一個等一個 */const PSW=loadTool('sewing',keepMonths(2)).catch(()=>({rows:[]})),PQC=loadTool('qc',keepMonths(2)).catch(()=>({rows:[]}));
+  await loadJs('vrt-people-v1.js?v=2.1.6');const VP=window.VRTPeople;if(!VP)throw new Error('人員模組載入失敗');const PCL=VP.loadCloud().catch(()=>{});
   const h=await VP.loadHR();if(h.none||!h.people.length){const e=new Error('這台還沒有 PSJHR 員工資料。請先在這台打開一次 PSJHR（會自動下載），再回來這裡。');e.hr=true;throw e}
   await PCL;const map=VP.groupMap(),today=ymdToday();
   const {rows:sw}=await PSW;const days=lastDays(sw,30,r=>r.date),D=new Set(days);
@@ -665,13 +665,13 @@ function empGroups(){return once('emp',async()=>{/* v4.61 同時開始讀：日�
   /* 2026-12-02 Paul：品管卡要有個人數字——用 Final QC 報告的 QC ID（當天有寫用當天，沒寫用今年負責組）；圖表＝每天瑕疵率＋列表 */
   const {rows:qcr}=await PQC;const QD=new Set(lastDays(qcr,30,r=>r.date));const qcIn=qcr.filter(r=>r&&!r.deleted&&r.reportKind!=='sewingkpi'&&QD.has(r.date));
   const qcFac=(()=>{const i=sum(qcIn,r=>+r.inspected||0),j=sum(qcIn,r=>+r.rejected||0);return i?j/i*100:null})();
-  const qcOf=p=>{const id=String(+p.id),yl=(VP.linesFor&&VP.linesFor(p.id,today)||[]).map(lnum);const duty=VP.qcDutyFor(p.id,today);const rows=qcIn.filter(r=>{if(duty)return duty.qcScope==='endline'&&yl.includes(lnum(r.line));const ins=(r.inspector||[]).map(x=>String(+x));return ins.length?ins.includes(id):yl.includes(lnum(r.line))});
+  const qcOf=p=>{const id=String(+p.id),yl=(VP.linesFor&&VP.linesFor(p.id,today)||[]).map(lnum);const duty=VP.qcDutyFor(p.id,today);const rows=qcIn.filter(r=>{if(!VP.employedDuring(p,r.date,r.date))return false;if(duty)return duty.qcScope==='endline'&&yl.includes(lnum(r.line));const ins=(r.inspector||[]).map(x=>String(+x));return ins.length?ins.includes(id):yl.includes(lnum(r.line))});
    const i=sum(rows,r=>+r.inspected||0),j=sum(rows,r=>+r.rejected||0);const L=[...new Set(rows.map(r=>lnum(r.line)).concat(yl))].filter(Boolean).sort((a,b)=>a-b);
    const sl=sw.filter(r=>D.has(r.date)&&L.includes(lnum(r.lineNo||r.line)));return {rows,L,rate:i?j/i*100:null,ins:i,rej:j,eff:sl.length?effW(sl):null}};
-  const ppl=h.people.filter(p=>VP.activeOn(p,today)).map(p=>Object.assign({},p,{d:VP.deptOf(p,map),role:VP.roleOf(p),line:VP.lineOf(p)}));
+  const ppl=h.people.filter(p=>VP.activeOn(p,today)||includeId===p.id).map(p=>Object.assign({},p,{d:VP.deptOf(p,map),role:VP.roleOf(p),line:VP.lineOf(p)}));
   const byGrp=groupBy(ppl,p=>(p.grp||p.dept||'—'));const dn=k=>{const x=VP.DEPTS.find(d=>d[0]===k);return x?x[1]+' '+x[2]:'❔ 未分類'};
   const rn=k=>{const x=VP.ROLE.find(r=>r[0]===k);return x?x[1]:'組員'};const fac=effW(sw.filter(r=>D.has(r.date)));
-  return ppl.map(p=>{/* 12/03 Paul：大組長管好幾組 → 用那幾組合計 */const ML=((VP.linesFor&&VP.linesFor(p.id,today))||[]).length?VP.linesFor(p.id,today):VP.assignOf(p).lines||[];const ls=ML.length>1?ML.flatMap(l=>byLine.get(lnum(l))||[]):(byLine.get(lnum(p.line))||[]),le=effW(ls),lk=p.line?lineKey(p.line):'';const isQC=p.d==='qc',Q=isQC?qcOf(p):null;if(isQC&&!Q.L.length&&!VP.qcDutyFor(p.id,today)){Q.rate=qcFac;Q.allF=true}const sim=isQC?(Q.eff!=null?Q.eff:VP.qcDutyFor(p.id,today)?null:fac):ls.length?le:(p.d==='sew'||p.line)?fac:null;
+  return ppl.map(p=>{/* 12/03 Paul：大組長管好幾組 → 用那幾組合計 */const ML=((VP.linesFor&&VP.linesFor(p.id,today))||[]).length?VP.linesFor(p.id,today):VP.assignOf(p).lines||[];const ls=(ML.length>1?ML.flatMap(l=>byLine.get(lnum(l))||[]):(byLine.get(lnum(p.line))||[])).filter(r=>VP.employedDuring(p,r.date,r.date)),le=effW(ls),lk=p.line?lineKey(p.line):'';const isQC=p.d==='qc',Q=isQC?qcOf(p):null;if(isQC&&VP.activeOn(p,today)&&!Q.L.length&&!VP.qcDutyFor(p.id,today)){Q.rate=qcFac;Q.allF=true}const sim=VP.formerOn(p,today)&&!ls.length?null:isQC?(Q.eff!=null?Q.eff:VP.qcDutyFor(p.id,today)?null:fac):ls.length?le:(p.d==='sew'||p.line)?fac:null;
    const AS=VP.assignOf(p),JB=VP.JOBS.find(j=>j[0]===AS.job);
    return {m:isQC?(Q.rate!=null?Q.rate:null):sim,mT:isQC?'瑕疵率':'效率',isQC,role:rn(p.role),pos:p.pos||'',lines:isQC&&Q.L.length?Q.L.map(x=>'L'+x):(VP.linesFor&&(VP.linesFor(p.id,today)||[]).length?VP.linesFor(p.id,today):AS.lines),job:JB?JB[1]:'',key:String(p.id),kind:'員工',title:p.name||p.en||p.id,alt:p.en||'',sub:E([p.id,p.grp||p.dept,p.pos].filter(Boolean).join(' · ')),line:p.line||'',chip:dn(p.d).split(' ')[1]||'',search:[p.id,p.name,p.en,p.grp,p.dept,p.pos,dn(p.d)].join(' '),pid:VP.pid(p.id),
     badge:`<span class="tag">${E(rn(p.role))}</span>`,
@@ -679,7 +679,7 @@ function empGroups(){return once('emp',async()=>{/* v4.61 同時開始讀：日�
     detail:()=>{const isSew=p.d==='sew'||!!lnum(p.line);const mates=(byGrp.get(p.grp||p.dept||'—')||[]).filter(x=>x.id!==p.id),heads=mates.filter(x=>x.role!=='member');
      const st=[...groupBy(ls,r=>r.styleNo)].map(([s,b])=>[s,sum(b,r=>r.pieces)]).sort((a,b)=>b[1]-a[1]).slice(0,8);const mv=VP.moves().filter(m=>VP.pid(m.emp)===VP.pid(p.id)).slice(-10).reverse();
      const chip=x=>link('emp',x.id,(x.name||x.en||x.id)+(x.role!=='member'?' · '+rn(x.role):''));
-     return `<div class="hrPh" data-pid="${E(VP.pid(p.id))}" style="float:right;margin:0 0 8px 10px"></div><h4>基本資料</h4>${kv([['工號 Emp No.',p.id],['姓名 Name',p.name],['英文 EN',p.en],['部門（平台）',dn(p.d)],['組別 Group',p.grp||p.dept],['職稱 Position',p.pos],['角色',rn(p.role)],['到職 Join',p.join],['年資',tenure(p.join)]])}
+     return `<div class="hrPh" data-pid="${E(VP.pid(p.id))}" style="float:right;margin:0 0 8px 10px"></div><h4>基本資料</h4>${kv([['工號 Emp No.',p.id],['姓名 Name',p.name],['英文 EN',p.en],['部門（平台）',dn(p.d)],['組別 Group',p.grp||p.dept],['職稱 Position',p.pos],['角色',rn(p.role)],['到職 Join',p.join],['離職 Left',p.exit],['狀態 Status',p.status],['年資',tenure(p.join)]])}
       <h4>🔗 往下連</h4><p>${lk?'🧵 線別 '+link('line',lk,p.line||lk)+' · ':''}${st.length?'👕 這條線近 30 天的款：'+st.map(([s,n])=>link('style',styleK(s),s)+' <small class="note">'+F(n)+'</small>').join('、'):''}</p>
       ${heads.length?`<p>👑 組長／助理：${heads.map(chip).join('、')}</p>`:''}${mates.length?`<details><summary>👥 同組同事 ${mates.length} 人（點了看他們的卡）</summary><p style="line-height:2">${mates.slice(0,80).map(chip).join('、')}</p></details>`:''}
       <h4>🛠️ 負責工作／線別</h4><div class="empWork" data-id="${E(p.id)}"><p class="note">⏳</p></div>
@@ -696,7 +696,7 @@ function empGroups(){return once('emp',async()=>{/* v4.61 同時開始讀：日�
 /* v4.57 2026-12-01 Paul：員工卡加「歷史效率」：車工＝當天所在線；品管／機修＝負責線（2 組、3 組…）的平均；沒來的日子不算。每天＋每月，可切 30 天／90 天／12 個月。 */
 async function empEhPaint(el,rg){const VP=window.VRTPeople;if(!VP||!VP.effPerson){el.innerHTML='<p class="note">人員模組太舊，請重新整理。</p>';return}el.innerHTML='<p class="note">⏳ 讀日報與出勤推算中…</p>';
   try{const h=await VP.loadHR();const map=VP.groupMap();const r=h.people.find(x=>String(x.id)===String(el.dataset.id));if(!r){el.innerHTML='<p class="note">PSJHR 找不到這位員工。</p>';return}
-   const p=Object.assign({},r,{d:VP.deptOf(r,map),role:VP.roleOf(r),line:VP.lineOf(r)});const to=ymdToday();const from=rg==='2020'?'2020-01-01':rg==='365'?addD(to,-364):addD(to,-(+rg-1));
+   const p=Object.assign({},r,{d:VP.deptOf(r,map),role:VP.roleOf(r),line:VP.lineOf(r)});const now=ymdToday(),to=r.exit&&r.exit<=now?addD(r.exit.slice(0,10),-1):now;const from=rg==='2020'?'2020-01-01':rg==='365'?addD(to,-364):addD(to,-(+rg-1));
    const R=await VP.effPerson(p,from,to),duty=VP.qcDutyFor(p.id,to),R3=duty?await VP.qcThree(p,to):null;if(!el.isConnected)return;const pc=v=>v==null?'—':v.toFixed(1)+'%';const ms=R.months,cur=ms[0];
    const basis=R.basis==='qc_formal'?'正式負責線 '+R.lines.join('、'):R.basis==='qc_cut_reference'?'裁剪日報（裁剪QC範圍參考）':R.basis==='qc_scope_no_eff'?'無對應效率來源':R.basis==='report'?'報告上寫的負責組別（每天自動讀）':R.basis==='cut'?'裁剪日報':R.basis==='lines'?'負責線 '+R.lines.join('、')+' 的平均':R.basis==='mechsheet'?'機修日報／Final QC 報告帶入的今年負責組（當天報告有寫就用當天）':R.basis==='factory'?('全廠車縫平均'+(R.isQC||/qc|mechanic|inline|endline|leader/.test(R.job)?'（報告上還沒出現他的工號；Final QC 報告的 QC ID／機修日報一匯入就自動改用那幾組，不用人工選）':'')):'當天所在線';const last=R.rows.filter(x=>x.eff!=null).slice(-1)[0];
    const btn=(v,l)=>`<button class="btn s ${rg===v?'p':''}" data-ehr="${v}">${l}</button>`;
@@ -1001,7 +1001,7 @@ function matchIdx(l,kind,key){const K=String(key).toUpperCase().trim(),N=normK(k
   if(N.length>=5)i=l.findIndex(x=>{const a=normK(x.key);return a.length>=5&&(a.startsWith(N)||N.startsWith(a))});
   /* v4.44 機修：換零件紀錄的名稱常常只寫英文或少幾個字 → 名稱互相包含也算 */
   if(i<0&&N.length>=6&&(kind==='parts'||kind==='needle'))i=l.findIndex(x=>{const a=normK(x.key);return a.length>=6&&(a.indexOf(N)>=0||N.indexOf(a)>=0)});return i}
-async function findRef(kind,key){for(const k of (CHAIN[kind]||[kind])){const f=REF[k];if(!f)continue;let l;try{l=await f()}catch(_){continue}if(!l||!l.length)continue;const idx=matchIdx(l,k,key);if(idx>=0)return {list:l,idx,k}}return null}
+async function findRef(kind,key){for(const k of (CHAIN[kind]||[kind])){const f=REF[k];if(!f)continue;let l;try{l=k==='emp'?await empGroups(String(key)):await f()}catch(_){continue}if(!l||!l.length)continue;const idx=matchIdx(l,k,key);if(idx>=0)return {list:l,idx,k}}return null}
 REF.emp=()=>empGroups();REF.style=segBuild('style',/近 3 個月車縫/);REF.line=segBuild('output',/車縫/);REF.customer=segBuild('orders',/每個客戶/);REF.shipcust=segBuild('ship',/每個客戶/);REF.pdfpo=segBuild('orders',/PDF/);
 /* v4.53（Paul 11/27：按客戶要列出下單、數量、生產、圖表）每個客戶的款式與生產：從款式總表（IE＋BOM＋車縫日報＋排單）依客戶彙整 */
 function custStyleGroups(){return once('custstyle',async()=>{const sm=await styleMaster();const M=new Map();sm.forEach(g=>{const c=String(g.cust||'').trim();if(!c)return;let k=[...M.keys()].find(x=>custSame(x,c));if(!k){k=c;M.set(k,[])}M.get(k).push(g)});

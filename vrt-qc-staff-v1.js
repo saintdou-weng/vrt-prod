@@ -14,7 +14,7 @@
   const pr = v => v == null || !isFinite(v) ? '—' : (v * 100).toFixed(2) + '%';
   const LN = l => { const v = String(l || '').replace(/^Line\s*/i, '').replace(/^L/i, '').replace(/^0+/, ''); return /^\d{1,2}$/.test(v) ? 'L' + v : ''; };
   const byNum = (a, b) => (+a.slice(1)) - (+b.slice(1));
-  function loadP() { return g.VRTPeople ? Promise.resolve(g.VRTPeople) : new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vrt-people-v1.js?v=2.1.5'; s.onload = () => res(g.VRTPeople); s.onerror = () => rej(new Error('vrt-people-v1.js')); document.head.appendChild(s); }); }
+  function loadP() { return g.VRTPeople ? Promise.resolve(g.VRTPeople) : new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vrt-people-v1.js?v=2.1.6'; s.onload = () => res(g.VRTPeople); s.onerror = () => rej(new Error('vrt-people-v1.js')); document.head.appendChild(s); }); }
   /* 每個工号：最新日期出現的組、全部出現過的組（天數） */
   function assign(records) {
     const M = new Map();
@@ -61,7 +61,7 @@
       const duty=P.qcDutyFor(p.id,today);return { p, o, duty, lines: duty?(duty.lines||[]):(ml&&ml.length?ml.slice():o?[...o.lastLines].sort(byNum):[]), days: o ? o.dates.size : 0, top: o ? [...o.days].sort((a, b) => b[1] - a[1]) : [] }; });
     LIST.sort((a, b) => (b.lines.length ? 1 : 0) - (a.lines.length ? 1 : 0) || a.lines.join().localeCompare(b.lines.join(), undefined, { numeric: true }));
     const on = LIST.filter(x => x.duty||x.lines.length), off = LIST.filter(x => !x.duty&&!x.lines.length);
-    const card = (x, i) => '<div class="qs-c" data-i="' + i + '"><div class="qs-h"><div class="qs-ph" data-ph="' + E(x.p.id) + '">👤</div><div style="flex:1;min-width:0"><b>' + E(x.p.name || x.p.en || x.p.id) + '</b><div style="font-size:11.5px;color:#64748b">' + E(x.p.id) + ' · ' + E(x.p.grp || '') + '</div></div></div>' +
+    const card = (x, i) => '<div class="qs-c" data-i="' + i + '"><div class="qs-h"><div class="qs-ph" data-ph="' + E(x.p.id) + '">👤</div><div style="flex:1;min-width:0"><b>' + E(x.p.name || x.p.en || x.p.id) + '</b><div style="font-size:11.5px;color:#64748b">' + E(x.p.id) + ' · ' + E(x.p.grp || '') + (P.formerOn(x.p,today)?' · 離職 '+E(x.p.exit||''):'') + '</div></div></div>' +
       '<div style="margin:6px 0">' + (x.duty ? '<b>'+E(P.qcScopeName(x.duty))+'</b> · '+E(x.duty.from)+' 起' : x.lines.length ? x.lines.map(l => '<span class="qs-p">' + E(l) + '</span>').join('') + (x.o ? ' <small style="color:#64748b">' + E(x.o.last) + '</small>' : '') : '<small style="color:#b45309">報告上還沒出現這個工號（還沒分組）</small>') + '</div>' +
       '<div class="qs-k"><div><b data-f="rate">…</b><span>負責組瑕疵率</span></div><div><b data-f="eff">…</b><span>' + yr + ' 近3個完整月份負責範圍效率</span></div><div><b>' + (x.days || '—') + '</b><span>報告天數</span></div></div></div>';
     box.innerHTML = '<div class="qs-note">👷 <b>品管人員 ' + LIST.length + '</b>（已分組 ' + on.length + '）。報告右上角「QC ID」會自動分到每個人；當天報告有寫就用當天那幾組，沒有就用最新報告的組別當今年負責組。<br>' +

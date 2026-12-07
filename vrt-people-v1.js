@@ -36,11 +36,28 @@ function roster(db){const M=new Map(),F=[['name','name'],['en','name_en'],['grp'
   (db.emp||[]).concat(db.empdet||[]).forEach(r=>{if(!r||!T(r.emp_no))return;const id=T(r.emp_no),o=M.get(id)||{id};F.forEach(([a,b])=>{if(T(r[b]))o[a]=T(r[b])});M.set(id,o)});
   /* 2026-12-02 Paul：IE 一位早就離職還算在職——員工清冊（emp）寫離職，但較舊的明細（empdet）寫在職把它蓋掉；離職以清冊為準 */
   (db.emp||[]).forEach(r=>{const o=M.get(T(r.emp_no));if(!o)return;if(/離職|离职|resign|terminat|inactive/i.test(T(r.status))){o.status=T(r.status);if(T(r.leave_date))o.exit=T(r.leave_date)}});
+  (db.joinleave||[]).forEach(r=>{
+    const id=T(r.emp_no);if(!id)return;
+    const o=M.get(id)||{id};if(!o.name)o.name=T(r.name);if(!o.join)o.join=T(r.join_date);
+    const leave=T(r.leave_date);if(leave&&leave>=T(o.join)&&leave>T(o.exit))o.exit=leave;
+    if(!o.status&&!o.exit)o.status='unknown';
+    M.set(id,o);
+  });
   const jc={};(db.jobcode||[]).forEach(j=>jc[j.code]=j.desc);(db.emp||[]).forEach(r=>{const o=M.get(T(r.emp_no));if(o&&!o.pos&&r.title_code)o.pos=jc[r.title_code]||r.title_code;if(o&&!o.dept&&r.dept_code)o.dept=r.dept_code});
   [...(db.basepay||[]),...(db.contact||[])].forEach(r=>{const o=M.get(T(r.emp_no));if(!o)return;if(!o.dept&&r.dept&&!/^\d{3}$/.test(r.dept))o.dept=T(r.dept);if(!o.pos&&r.title)o.pos=T(r.title)});
   ['emp','empdet'].forEach(k=>Object.entries((db.edits||{})[k]||{}).forEach(([id,p])=>{const o=M.get(T(id));if(!o||!p||typeof p!=='object')return;if(p.del&&k==='emp'){M.delete(T(id));return}const f=p.f||p.fields||p;F.forEach(([a,b])=>{if(Object.prototype.hasOwnProperty.call(f,b))o[a]=T(f[b])})}));
   return [...M.values()].sort((a,b)=>a.id.localeCompare(b.id,undefined,{numeric:true}))}
-const activeOn=(p,d)=>!(p.join&&p.join.slice(0,10)>d)&&!(p.exit&&p.exit.slice(0,10)<=d)&&!/^(resigned|terminated|inactive|離職|离职)$/i.test(p.status||'')&&!(/留職停薪|產假|MATERNITY|LSP/i.test(p.status||'')&&d>=new Date(Date.now()-30*864e5).toISOString().slice(0,10));/* 離職看離職日；產假／留停（目前狀態）不列在最近的名單 */
+const inactive=p=>/resign|terminat|inactive|^left$|^quit$|離職|离职/i.test(p.status||'');
+const formerOn=(p,d)=>p.exit?T(p.exit).slice(0,10)<=d:inactive(p);
+function employedDuring(p,from,to){
+  const join=T(p.join).slice(0,10),exit=T(p.exit).slice(0,10);
+  if(from>to||join&&join>to)return false;
+  if(exit)return exit>from&&(!join||exit>join);
+  return !inactive(p)&&p.status!=='unknown';
+}
+function activeOn(p,d){
+  return employedDuring(p,d,d)&&!(/留職停薪|產假|MATERNITY|LSP/i.test(p.status||'')&&d>=new Date(Date.now()-30*864e5).toISOString().slice(0,10));
+}
 let HR=null;
 async function loadHR(){if(HR)return HR;const db=await hrGet('db_v1');if(!db||!Array.isArray(db.emp)||!db.emp.length){HR={none:true,people:[],files:[]};return HR}
   const files=(db.hrfiles||[]).filter(f=>f.rep==='att').map(f=>{let r=f.range;try{if(typeof r==='string')r=JSON.parse(r)}catch(_){r=null}return Object.assign({},f,{r})}).filter(f=>f.r&&f.r[0]);
@@ -170,7 +187,7 @@ async function effPerson(p,from,to,opts={}){
   /* 12/03 Paul：大組長管 3 組只算到 1 組 → 負責不只一組（或組長以上有指定負責組）就用那幾組的合計效率（人數加權） */const lines0=(!selectedDuty||opts.referenceDuty)&&A.lines&&A.lines.length&&(!(p.d==='sew'&&p.line&&!qcJob&&A.job!=='mechanic')||A.lines.length>1||(p.role&&p.role!=='member'))?A.lines:null;
   const stop=new Set(mv.filter(m=>m.type==='stop').map(m=>m.date));
   const days=[...new Set([...H.fac.keys(),...H.cut.keys()])].sort();
-  const rows=days.map(d=>{let eff=null,src='',ln='',rate=null;const dl=H.who&&H.who.get(pid(p.id)+'|'+d);const ml=linesFor(p.id,d),duty=qcDutyFor(p.id,d,!!opts.referenceDuty);const isQ=!!duty||qcJob||p.d==='qc';/* 品管每天可能換組：當天報告有寫他就用當天那幾組，沒有才用今年的負責組 */const lines=duty?(duty.lines||[]):isQ&&dl&&dl.size?[...dl]:ml&&ml.length?ml:dl&&dl.size?[...dl]:lines0;
+  const rows=days.filter(d=>employedDuring(p,d,d)||(!p.exit&&(!p.join||d>=p.join.slice(0,10))&&att?.has(d))).map(d=>{let eff=null,src='',ln='',rate=null;const dl=H.who&&H.who.get(pid(p.id)+'|'+d);const ml=linesFor(p.id,d),duty=qcDutyFor(p.id,d,!!opts.referenceDuty);const isQ=!!duty||qcJob||p.d==='qc';/* 品管每天可能換組：當天報告有寫他就用當天那幾組，沒有才用今年的負責組 */const lines=duty?(duty.lines||[]):isQ&&dl&&dl.size?[...dl]:ml&&ml.length?ml:dl&&dl.size?[...dl]:lines0;
     if(duty&&duty.qcScope==='cut_inline'){const c=H.cut.get(d);eff=c?c.eff:null;src='qc_cut_reference';ln='Cutting QC'}else if(duty&&duty.qcScope!=='endline'){src='qc_scope_no_eff';ln=qcScopeName(duty)}else if(cutJob){const c=H.cut.get(d);eff=c?c.eff:null;src='cut'}
     else if(lines){let a=0,b=0;lines.forEach(l=>{const x=H.sew.get(l)&&H.sew.get(l).get(d);if(x&&x.eff!=null){const w=x.workers||1;a+=x.eff*w;b+=w}});eff=b?a/b:null;ln=lines.join(',');src=duty?'qc_formal':isQ&&dl&&dl.size?'report':ml&&ml.length?'mechsheet':dl&&dl.size?'report':'lines';
       if(isQ){let i=0,r=0;lines.forEach(l=>{const x=H.qc.get(l)&&H.qc.get(l).get(d);if(x){i+=x.ins;r+=x.rej}});rate=i?r/i:null}}
@@ -208,5 +225,5 @@ let SKP=null;function skills(){return SKP||(SKP=(async()=>{const G=gas();if(!G)r
 /* 2026-12-02 Paul：部門主管（例：車間主任管裁剪／車縫／機修／品管；倉庫主管管倉庫＋包裝成品倉；廠協理＝全廠）——人名不寫進程式，存在雲端 head 列，可隨時換人 */
 function heads(){return ROWS.filter(r=>r.kind==='head'&&!r.deleted).sort((a,b)=>String(a.order||9).localeCompare(String(b.order||9))||String(a.from||'').localeCompare(String(b.from||'')))}
 function headsFor(dept){return heads().filter(h=>(h.depts||[]).indexOf('*')>=0||(h.depts||[]).indexOf(dept)>=0)}
-g.VRTPeople={version:'2.1.5',qcDutyFor,qcScopeName,qc3Range,qcThree,heads,headsFor,mechLines,linesFor,parseMechSheet,parseTechDaily,containers,effPerson,effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
+g.VRTPeople={version:'2.1.6',qcDutyFor,qcScopeName,qc3Range,qcThree,heads,headsFor,mechLines,linesFor,parseMechSheet,parseTechDaily,containers,effPerson,effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,employedDuring,formerOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
 })(window);
