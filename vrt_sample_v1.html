@@ -5,7 +5,7 @@
 <script src="vrt-theme-v1.js?v=4.61.0"></script>
 <script src="vrt-smart-sync-v3.js?v=4.19.0"></script>
 <script src="vrt-item-photos-v1.js?v=4.63.0"></script>
-<script src="vrt-sample-v1.js?v=1.0.0"></script>
+<script src="vrt-sample-v1.js?v=1.0.1"></script>
 <style>
 :root{--bg:#f4f6fb;--card:#fff;--ink:#0f172a;--mut:#64748b;--line:#e2e8f0;--acc:#a21caf;--red:#dc2626;--grn:#059669;--amb:#d97706}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;font-size:14px}
@@ -99,7 +99,7 @@ function importView(){$('view').innerHTML=`<div class="box"><b>📥 ${T('Excel �
   const dl=(aoa,fn)=>{const ws=XLSX.utils.aoa_to_sheet(aoa);ws['!cols']=HD.map(()=>({wch:14}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Samples');XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['種類 Type','說明']].concat(S.KINDS.map(k=>[k[2],k[3]])).concat([[],['狀況 Status']]).concat(S.STATUS.map(s=>[s[1],s[2]]))),'選項 Options');XLSX.writeFile(wb,fn)};
   $('tpl').onclick=()=>dl([HD,[today(),'打樣（初樣）','(客戶)','(款號)','NAVY','M','2','(樣品師)','完成','','','','','','','3','','',''],[today(),'馬克排版','(客戶)','(款號)','','S-XL','','(排版員)','完成','(布號)','5.82 m','150 cm','86.5','S1 M2 L2 XL1','40','','','','']],'VRT_Sample_Template.xlsx');
   $('exp').onclick=()=>dl([HD].concat(rows().map(toRow)),'VRT_Sample_'+today()+'.xlsx');
-  $('imf').onchange=async e=>{const f=e.target.files[0];if(!f)return;let recs=[],bad=0;try{const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});for(const sn of wb.SheetNames){if(/選項|OPTION/i.test(sn))continue;const a=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:false,defval:''});
+  $('imf').onchange=async e=>{const f=e.target.files[0];if(!f)return;let recs=[],bad=0;try{const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});if(window.VRTSampleWorkflow){let native=false;try{native=VRTSampleWorkflow.workbook(wb,f.name,XLSX).length>0}catch(_){}if(native)throw Error(T('原始報表請使用「智慧匯入」，避免合併歷史紀錄','Use Smart import for original reports to preserve historical records'));}for(const sn of wb.SheetNames){if(/選項|OPTION/i.test(sn))continue;const a=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:false,defval:''});
       const hi=a.slice(0,15).findIndex(r=>r.filter(c=>HMAP.some(([,re])=>re.test(String(c).trim()))).length>=3);if(hi<0)continue;
       const map=a[hi].map(h=>{const m=HMAP.find(([,re])=>re.test(String(h).trim()));return m?m[0]:null});
       a.slice(hi+1).forEach(r=>{const o={};map.forEach((k,i)=>{if(k&&String(r[i]).trim()!==''&&o[k]==null)o[k]=String(r[i]).trim()});if(!o.style&&!o.remarks&&!o.mkLen)return;
@@ -119,7 +119,7 @@ function detail(r){if(!r)return;const ov=document.createElement('div');ov.classN
   const name=[r.date,kindN(r.kind),r.style,r.color].filter(Boolean).join(' · ');
   try{VRTPhotos.mount(ov.querySelector('#dph'),{domain:'sample',key:r.id,name,tip:T('馬克：拍整張排版圖（看得到尺碼與長度）或放排版軟體匯出的圖／PDF；打樣：拍正面、背面、細節。','Marker: the whole layout (sizes and length visible) or the exported image/PDF; sample: front, back, details.')})}catch(e){ov.querySelector('#dph').innerHTML='<p class="note">'+T('照片元件沒載入','Photo module not loaded')+'</p>'}
   ov.querySelector('#dpdf').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{msg(T('PDF 轉圖中…','Converting PDF…'));const files=await pdfToImages(f);await VRTPhotos.add(files,{domain:'sample',key:r.id,name,caption:f.name});msg(T('已加入 ','Added ')+files.length+T(' 頁',' pages'))}catch(x){msg(T('PDF 讀不到：','PDF failed: ')+(x.message||x),false)}};
-  ov.querySelector('#dedit').onclick=()=>{close();form(r)};ov.querySelector('#dcopy').onclick=()=>{close();const n=Object.assign({},r,{date:today()});delete n.id;form(n)}}
+  ov.querySelector('#dedit').onclick=()=>{close();form(r)};ov.querySelector('#dcopy').onclick=()=>{close();const n=Object.assign({},r,{date:today()});delete n.id;delete n.importKey;delete n.sourceFile;delete n.sourceSheet;delete n.sourceRow;delete n.sourceColumn;form(n)}}
 async function pdfToImages(file){if(!window.pdfjsLib){await new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';s.onload=res;s.onerror=()=>rej(new Error('pdf.js'));document.head.appendChild(s)})}
   pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';const doc=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise,out=[];
   for(let p=1;p<=Math.min(doc.numPages,8);p++){const pg=await doc.getPage(p),v=pg.getViewport({scale:1}),vp=pg.getViewport({scale:Math.min(2,1600/Math.max(v.width,v.height))});const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.82));out.push(new File([b],file.name.replace(/\.pdf$/i,'')+'_p'+p+'.jpg',{type:'image/jpeg'}))}return out}
@@ -138,7 +138,7 @@ function form(r){r=r||{date:today(),kind:FK||'proto',status:'done'};VIEW='form';
    <p class="note">${T('存好之後打開這一筆就可以加排版圖／照片。','After saving, open the record to add the layout image / photos.')}</p></div>`;
   scrollTo(0,0);$('cancel').onclick=()=>{VIEW='day';render()};
   const collect=()=>{const o=Object.assign({},r);document.querySelectorAll('[data-f]').forEach(x=>o[x.dataset.f]=x.type==='number'?(x.value===''?'':+x.value):x.value.trim());return o};
-  $('save').onclick=async()=>{const o=collect();if(!o.date){msg(T('請填日期','Fill the date'),false);return}if(!o.style&&!o.remarks){msg(T('請填款號（或備註）','Fill the style (or remarks)'),false);return}const all=S.upsert(o,S.all());const id=o.id||all[all.length-1].id;if(await push(all,T('已儲存 ✅ ','Saved ✅ ')+id)){const x=S.all().find(z=>z.id===id);if(x)detail(x)}};
+  $('save').onclick=async()=>{const o=collect();if(!o.date&&!o.id){msg(T('請填日期','Fill the date'),false);return}if(o.workflow==='support'){o.completedQty=o.status==='done'?o.qty:null;}if(o.workflow==='sample'&&o.receivedDate)o.date=o.receivedDate;if(!o.style&&!o.remarks){msg(T('請填款號（或備註）','Fill the style (or remarks)'),false);return}const all=S.upsert(o,S.all());const id=o.id||all[all.length-1].id;if(await push(all,T('已儲存 ✅ ','Saved ✅ ')+id)){const x=S.all().find(z=>z.id===id);if(x)detail(x)}};
   if($('del'))$('del').onclick=async()=>{if(!confirm(T('刪除這一筆？（標記為已刪除，不會真的消失）','Delete this record? (marked deleted)')))return;await push(S.upsert(Object.assign(collect(),{deleted:true}),S.all()),T('已刪除','Deleted'))}}
 async function push(all,ok){msg(T('上傳雲端中…','Uploading…'));$('view').style.opacity=.5;try{await S.save(all,t=>msg(t));msg(ok);if(VIEW==='form')VIEW='day';render();return true}catch(e){msg(T('上傳失敗：','Upload failed: ')+(e.message||e),false);return false}finally{$('view').style.opacity=1}}
 function render(){kpis();document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===VIEW));if(VIEW==='style')styleView();else if(VIEW==='import')importView();else if(VIEW==='day')dayView();else if(VIEW==='staff'){$('view').innerHTML='<div id="smStaff"></div>';const go=()=>VRTDeptStaff.render($('smStaff'),'sample');if(window.VRTDeptStaff)go();else{const sc=document.createElement('script');sc.src='vrt-dept-staff-v1.js?v=1.2';sc.onload=go;document.head.appendChild(sc)}}}
@@ -151,4 +151,4 @@ $('add').onclick=()=>form();
 S.on(()=>{if(VIEW!=='form')render()});if(window.VRTPhotos&&VRTPhotos.on)VRTPhotos.on(()=>{if(VIEW!=='form')render()});render();
 S.load().then(()=>{if(VIEW!=='form')render();if(!S.cloudOk())msg(T('⚠️ 這次沒讀到雲端（顯示本機快取）；上傳會先暫停，請確認網路後重新整理。','⚠️ Cloud not reached (showing local cache); uploads are paused until it is.'),false)});
 window.addEventListener('hashchange',()=>{const m=location.hash.match(/q=([^&]+)/);if(m){Q=decodeURIComponent(m[1]);VIEW='day';render()}});
-</script></body></html>
+</script><script src="vrt-sample-workflow-v2.js?v=20261207.1"></script></body></html>

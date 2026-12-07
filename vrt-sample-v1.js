@@ -48,8 +48,8 @@ const pad=n=>String(n).padStart(2,'0');const ymd=d=>{d=d||new Date();return d.ge
 function newId(date){return 'SP-'+String(date||ymd()).replace(/-/g,'').slice(0,8)+'-'+Math.random().toString(36).slice(2,6).toUpperCase()}
 /* 同一天＋同種類＋同款號＋同顏色＋同尺寸＝同一筆（Excel 重匯不會重複） */
 const sameKey=r=>[r.date,r.kind,nk(r.style),nk(r.color),nk(r.size)].join('|');
-function upsert(rec,rows){rows=(rows||ROWS).slice();const now=new Date().toISOString();rec=Object.assign({},rec,{updatedAt:now});if(!rec.kind)rec.kind='proto';if(!rec.status)rec.status='done';if(!rec.date)rec.date=ymd();
-  let i=rec.id?rows.findIndex(r=>r.id===rec.id):-1;if(i<0&&!rec.id){const k=sameKey(rec);i=rows.findIndex(r=>!r.deleted&&sameKey(r)===k)}
+function upsert(rec,rows){rows=(rows||ROWS).slice();const now=new Date().toISOString();rec=Object.assign({},rec,{updatedAt:now});if(!rec.kind)rec.kind='proto';if(!rec.status)rec.status='done';if(!rec.date&&!rec.id)rec.date=ymd();
+  let i=rec.id?rows.findIndex(r=>r.id===rec.id):-1;if(i<0&&!rec.id&&!rec.workflow){const k=sameKey(rec);i=rows.findIndex(r=>!r.deleted&&!r.importKey&&sameKey(r)===k)}
   if(i>=0){rec.id=rows[i].id;rows[i]=Object.assign({},rows[i],rec)}else{if(!rec.id)rec.id=newId(rec.date);rows.push(Object.assign({createdAt:now},rec))}return rows}
 /* 查：某一款的記錄（款號前綴也算：W154-SP 對到 W154-SP-GN） */
 function find(key,title){const out=new Map();[key,title].forEach(v=>{const k=nk(v);if(k.length<3)return;(IX.get(k)||[]).forEach(r=>out.set(r.id,r));
