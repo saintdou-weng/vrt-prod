@@ -607,7 +607,7 @@
   const STYLE_ZH=[
     '你在幫 VRT 成衣廠的廠協理寫每天發到生產群組的報告。讀的人是組長、生管、QC、倉庫和台北的主管，要一眼看懂今天發生什麼、為什麼、誰要做什麼。',
     '只寫繁體中文，不要英文句子（客戶名、款號、PO、Line 照原樣）。',
-    '先講發生了什麼和原因，再給數字。判斷直接說，依據放在旁邊。',
+    '先給有證據的管理判斷，再給關鍵數字、原因、安排與下一步；依據放在旁邊。',
     '不要用「不是A，而是B」「與其說」「真正的問題是」「值得注意的是」「說白了」「先說結論」這類翻案或套話；不要三項以上的整齊排比；不要用破折號；不要黑話（賦能、抓手、閉環、底層邏輯）。',
     '句子先交出主幹：誰、做了什麼、多少，再補原因。長短句交錯，平常的地方用平常的句子結束，不要每段都用一句口號收尾。',
     '月份之間比較要用每個生產日來比（假日會讓月總量自然變少）；件數和標準工時分開看（短工時的款件數多、工時少）；退修率是檢驗紀錄，不能直接從產量扣。',
@@ -622,9 +622,10 @@
   ].join('\n');
   /* 參考：Paul 自己寫的報告片段（只學語氣，不抄數字） */
   const STYLE_SAMPLES='範例一（月結）：10月有亡人節假期，生產日由9月25天降至21天，月完成標準工時少了是合理的；但每日完成標準工時由645增至661小時，效率由29.6%升至30.8%，按工作日看反而小幅改善。\n範例二（線別）：10/31第6、8組新車縫數為0，兩組其實在做既有成品拆包、換標和熱轉印，應記入補標工序，不能算成車縫閒置。\n範例三（排單）：前半月合理，11個組都有物料齊全的單；後半月靠11/13那櫃布，到廠當天驗布、11/14裁、11/16上線比較實際。\n範例四（行動）：HRA核實車縫缺員，第5組26、第6組23、第7組27人，先補到28–29人。';
+  function managementRules_(){return g.VRTReportStyle&&g.VRTReportStyle.MANAGEMENT?g.VRTReportStyle.MANAGEMENT.rules.join('\n'):'以Paul向台北匯報的口吻，先給有證據的判斷，再數字、原因、作法、負責人及期限。已確認、試算、待確認分開；缺資料不猜；正文簡潔、明細另附。';}
   function aiPromptZh(f,opts){opts=opts||{};const base=renderStory(f);const W=f.period==='week',PL=f.kind==='plan';const nameZh=PL?'排單週報':W?'生產週報':'生產日報';
     const sc=(f.scenarios||[]).slice(0,4).map(x=>'• '+x.id+'：'+x.zh).join('\n');
-    const system='你是 VRT 成衣廠的生產助理。'+STYLE_ZH+'\n\n'+STYLE_SAMPLES+'\n\n只輸出報告本文。';
+    const system='你是 VRT 成衣廠的生產助理。'+STYLE_ZH+'\n\n'+STYLE_SAMPLES+'\n\n'+managementRules_()+'\n\n只輸出報告本文。';
     const user='【今天的情境（程式判斷，依重要度排序）】\n'+(sc||'• 平穩')+'\n\n【事實 JSON（唯一的數字來源）】\n'+JSON.stringify(slim(f))+'\n\n【程式版'+nameZh+'（版面與數字照用）】\n'+base.text+'\n\n【要求】\n1. 第一行照用標題「'+base.text.split('\n')[0]+'」。\n2. 標題下寫一段 2–4 句的開頭，用情境的角度講今天（或這週）是怎樣的一天，像廠協理在群組裡跟大家說話。\n3. 接著保留程式版的各段標題與「・」數字行（可以刪掉不重要的行，但不能改數字、不能加新數字）。\n4. 「要處理」最多 4 點，寫明誰做什麼。\n5. 最後一行照用「資料：…」那一行。\n6. 全文約 '+(W||PL?'500':'300')+' 個中文字以內。';
     return {system,user,maxTokens:opts.maxTokens||(W||PL?2200:1400)}}
 
@@ -648,10 +649,10 @@
     const scrub=String(out||'').replace(/\d{4}-\d{2}-\d{2}/g,' ').replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g,' ').replace(/[1-9]️⃣/g,' ');const bad=[];
     for(const m of scrub.matchAll(/\d[\d,]*(?:\.\d+)?/g)){const raw=m[0].replace(/,/g,'');if(/^0+$/.test(raw)||raw==='1'||raw==='2'||raw==='3')continue;const n=Number(raw);if(have.has(raw)||have.has(String(n))||have.has(n.toLocaleString('en-US')))continue;bad.push(m[0])}
     return {ok:bad.length===0,bad:[...new Set(bad)]}}
-  const STYLE_GUIDE='寫法照工廠既有的管理報告（VRT 生產產能週報／10 月排單更新）：先講事實再下管理判定（「本週不是…，而是…」「更大的問題在月末」「真正需要控制的是」），再給數據；段落式敘述而不是制式條列；明確區分概念（排單負荷≠效率、件數≠標準工時、退修不再從產量扣除、排單是暴露量不是核實餘量）；指出線別的雙重風險（低效＋高退修）與「高產但高退修」；該說「不能據此斷定」就說，資料沒有的不猜；每個異常寫明線別／PO／日期與建議負責人。\nFollow the factory\'s management-report style (VRT weekly capacity report / October loading update): verdict and conclusion first, then the numbers; every point one Chinese line + one English line; keep concepts apart (loading ≠ efficiency, piece count ≠ standard minutes, rejects are not deducted from output twice); call out dual-risk lines (weak efficiency + high reject) and high-output/high-reject lines; say when the data does not support a claim and never guess missing data; name the line / PO and the owner for every issue.';
+  const STYLE_GUIDE='寫法照工廠既有的管理報告（VRT 生產週月報）：先給有證據的管理判定（「本週不是…，而是…」「更大的問題在月末」「真正需要控制的是」），再給數據；段落式敘述而不是制式條列；明確區分概念（排單負荷≠效率、件數≠標準工時、退修不再從產量扣除、排單是暴露量不是核實餘量）；指出線別的雙重風險（低效＋高退修）與「高產但高退修」；該說「不能據此斷定」就說，資料沒有的不猜；每個異常寫明線別／PO／日期與建議負責人。\nFollow the factory\'s management-report style (VRT weekly capacity report / October loading update): verdict and conclusion first, then the numbers; every point one Chinese line + one English line; keep concepts apart (loading ≠ efficiency, piece count ≠ standard minutes, rejects are not deducted from output twice); call out dual-risk lines (weak efficiency + high reject) and high-output/high-reject lines; say when the data does not support a claim and never guess missing data; name the line / PO and the owner for every issue.';
   function aiPrompt(f,opts){opts=opts||{};if(opts.lang==='zh'&&f.scenarios)return aiPromptZh(f,opts);const base=renderV13(f,{lang:opts.lang});const W=f.period==='week',PL=f.kind==='plan',ZH=opts.lang==='zh';const nameZh=PL?'排單週報':W?'效率週報':'日報';
-    const system='你是 VRT 成衣廠的生產助理。你只能改寫文字，絕對不能自己計算、推算、四捨五入或補充任何數字；所有數字必須逐字沿用「事實 JSON」與「規則版」中已出現的數字（含百分比、件數、天數、線別、PO）。不得新增事實 JSON 沒有的結論。只輸出報告本文，不要加說明。\nYou are the production assistant of VRT garment factory. You only rephrase; you must never compute, derive, round or add any number — copy every number verbatim from the facts JSON / rule-based report. No claims beyond the facts. Output the report body only.\n'+STYLE_GUIDE;
-    const user='【事實 JSON Facts】\n'+JSON.stringify(slim(f))+'\n\n【規則版'+nameZh+' Rule-based report（格式與數字都要沿用 keep layout and numbers）】\n'+base.text+'\n\n【要求 Requirements】\n1. 保持段落：管理判定一行、1️⃣ '+(W?'管理摘要':'今日重點')+' 3 點、2️⃣ 關鍵數字（逐行照抄 copy the table lines verbatim）、3️⃣ 異常與建議 最多 3 點（每點寫明線別或 PO、建議找誰 who）。'+(ZH?'只寫中文，不要英文。':'每點中文一行＋English 一行。')+'\n2. 中文總字數約 '+(W?'450':'250')+' 字以內 (about '+(W?'450':'250')+' Chinese characters max)。\n3. 語氣照工廠既有報告：先講事實再講判定，用「不是…而是…」「不能據此斷定」「真正要控制的是」這類句子說明因果與限制；'+(PL?'排單負荷≠效率、排單是暴露量不是核實餘量、空檔與換款要點名組別與日期；不提機修。':'件數≠標準工時、退修不再從產量扣除、雙重風險線要點名；')+'避免制式條列腔，但數字一個都不能改 — numbers must stay identical.';
+    const system='你是 VRT 成衣廠的生產助理。你只能改寫文字，絕對不能自己計算、推算、四捨五入或補充任何數字；所有數字必須逐字沿用「事實 JSON」與「規則版」中已出現的數字（含百分比、件數、天數、線別、PO）。不得新增事實 JSON 沒有的結論。只輸出報告本文，不要加說明。\nYou are the production assistant of VRT garment factory. You only rephrase; you must never compute, derive, round or add any number — copy every number verbatim from the facts JSON / rule-based report. No claims beyond the facts. Output the report body only.\n'+STYLE_GUIDE+'\n'+managementRules_();
+    const user='【事實 JSON Facts】\n'+JSON.stringify(slim(f))+'\n\n【規則版'+nameZh+' Rule-based report（格式與數字都要沿用 keep layout and numbers）】\n'+base.text+'\n\n【要求 Requirements】\n1. 保持段落：管理判定一行、1️⃣ '+(W?'管理摘要':'今日重點')+' 3 點、2️⃣ 關鍵數字（逐行照抄 copy the table lines verbatim）、3️⃣ 異常與建議 最多 3 點（每點寫明線別或 PO、建議找誰 who）。'+(ZH?'只寫中文，不要英文。':'每點中文一行＋English 一行。')+'\n2. 中文總字數約 '+(W?'450':'250')+' 字以內 (about '+(W?'450':'250')+' Chinese characters max)。\n3. 語氣照工廠既有報告：判斷、數字、原因與作法自然連貫，直接交代限制、負責人與下一步；'+(PL?'排單負荷≠效率、排單是暴露量不是核實餘量、空檔與換款要點名組別與日期；不提機修。':'件數≠標準工時、退修不再從產量扣除、雙重風險線要點名；')+'避免制式條列腔，但數字一個都不能改 — numbers must stay identical.';
     return {system,user,maxTokens:opts.maxTokens||(W?2000:1200)}}
   function slim(f){const c=JSON.parse(JSON.stringify(f));delete c.generatedAt;delete c.basis;if(c.sewing)c.sewing.byLine=(c.sewing.byLine||[]).slice(0,12);if(c.lines)c.lines=c.lines.slice(0,12);return c}
 
