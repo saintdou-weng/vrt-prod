@@ -41,13 +41,15 @@ table.mx{border-collapse:collapse;width:100%;background:#fff;font-size:13px}tabl
 /* 11/29 Paul：上方太佔空間 → 標題列變一行、KPI 變一排小格（可橫滑），在生產平台裡面時不重複顯示「◀ 生產平台」 */
 header{padding:5px 10px;gap:6px;flex-wrap:nowrap}header h1{font-size:15px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}header h1 small{display:none}header .btn{padding:6px 10px}
 body.framed header>a{display:none}
+/* 12/08：單獨開本頁時右上角有「VRT ERP ↗／PROD」小標（position:fixed），標題列往下讓開，不蓋到語言與新增按鈕；在入口頁分頁裡沒有小標就不留白 */
+body:has(>.vrt-badge) header{padding-top:24px}
 .kpis{display:flex;gap:6px;overflow-x:auto;margin-bottom:6px;grid-template-columns:none}.kpi{flex:1 0 auto;min-width:92px;padding:6px 9px;border-radius:10px}.kpi b{display:inline;font-size:17px;margin-right:4px}.kpi small{font-size:11.5px}
 main{padding:8px 10px}.tabs{margin:4px 0 8px}.tabs button{padding:6px 11px}
-@media(max-width:520px){.kpis{grid-template-columns:none}.kpi b{font-size:16px}#scan span,#add span{display:none}}
+@media(max-width:520px){.kpis{grid-template-columns:none}.kpi b{font-size:16px}#scan span,#add span,#tool-smart-photo span{display:none}header>a{white-space:nowrap}}
 </style></head><body>
 <header><a href="vrt_hub_v1.html">◀ 生產平台</a><h1>🧰 <span id="ttl">生產器具與工具</span> <small style="font-weight:400;color:#64748b;font-size:12px">Production Equipment &amp; Tools</small></h1>
 <span id="lng" style="display:flex;border:1px solid #e2e8f0;border-radius:99px;overflow:hidden"><button data-l="zh" class="btn g" style="border:0;border-radius:0;padding:6px 10px">中</button><button data-l="en" class="btn g" style="border:0;border-radius:0;padding:6px 10px">EN</button><button data-l="km" class="btn g" style="border:0;border-radius:0;padding:6px 10px">ខ្មែរ</button></span>
-<button class="btn g" id="tool-smart-photo">📷 智慧拍照</button><button class="btn g" id="scan">📷 <span>掃 QR</span></button><button class="btn" id="add">＋ <span>新增</span></button></header>
+<button class="btn g" id="tool-smart-photo" title="智慧拍照">📸 <span>智慧拍照</span></button><button class="btn g" id="scan">📷 <span>掃 QR</span></button><button class="btn" id="add">＋ <span>新增</span></button></header>
 <main>
 <div class="kpis" id="kpis"></div>
 <div class="tabs" id="tabs"><button data-v="list" class="on"></button><button data-v="loc"></button><button data-v="count"></button><button data-v="label"></button><button data-v="import"></button></div>
@@ -185,7 +187,7 @@ function render(){kpis();document.querySelectorAll('#tabs button').forEach(b=>b.
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{VIEW=b.dataset.v;msg('');render()});
 function paintL(){document.querySelectorAll('#lng button').forEach(b=>{const on=b.dataset.l===LG;b.style.background=on?'#0e7490':'#fff';b.style.color=on?'#fff':'#0f172a'});
   const tb=[['📋 清單','📋 List','📋 បញ្ជី'],['📍 依位置','📍 By place','📍 តាមទីតាំង'],['✅ 盤點','✅ Count','✅ រាប់'],['🏷️ QR 標籤','🏷️ QR labels','🏷️ ស្លាក QR'],['📥 匯入／匯出','📥 Import / export','📥 នាំចូល']];document.querySelectorAll('#tabs button').forEach((b,i)=>b.textContent=T(...tb[i]));
-  $('ttl').textContent=T('生產器具與工具','Production equipment & tools','ឧបករណ៍ផលិតកម្ម');$('add').lastChild.textContent=T('新增','New','បន្ថែម');$('scan').lastChild.textContent=T('掃 QR','Scan QR','ស្កេន QR')}
+  $('ttl').textContent=T('生產器具與工具','Production equipment & tools','ឧបករណ៍ផលិតកម្ម');$('add').lastChild.textContent=T('新增','New','បន្ថែម');$('scan').lastChild.textContent=T('掃 QR','Scan QR','ស្កេន QR');{const sp=$('tool-smart-photo');if(sp){sp.lastChild.textContent=T('智慧拍照','Smart photo','ថតរូប');sp.title=sp.lastChild.textContent}}}
 document.querySelectorAll('#lng button').forEach(b=>b.onclick=()=>{LG=b.dataset.l;try{localStorage.setItem('vrt_lang',LG)}catch(_){}paintL();render()});paintL();
 $('add').onclick=()=>form();$('scan').onclick=scan;
 V.on(()=>{if(VIEW!=='form')render()});if(window.VRTPhotos&&VRTPhotos.on)VRTPhotos.on(()=>{if(VIEW==='list')render()});render();

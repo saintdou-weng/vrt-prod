@@ -9,7 +9,7 @@
 <style>
 :root{--bg:#f4f6fb;--card:#fff;--ink:#0f172a;--mut:#64748b;--line:#e2e8f0;--acc:#a21caf;--red:#dc2626;--grn:#059669;--amb:#d97706}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;font-size:14px}
-header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);padding:24px 12px 9px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);padding:9px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 header h1{margin:0;font-size:17px;flex:1;min-width:180px}header a{color:#4f46e5;font-weight:700;text-decoration:none}
 main{max-width:1100px;margin:0 auto;padding:12px}
 .kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:10px}.kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;cursor:pointer}.kpi b{display:block;font-size:22px}.kpi small{color:var(--mut)}.kpi.on{border-color:var(--acc);box-shadow:0 0 0 2px #f5d0fe}
@@ -35,6 +35,10 @@ input,select,textarea{font:inherit;border:1px solid #d6dde8;border-radius:9px;pa
 .dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}.dl dt{color:var(--mut)}.dl dd{margin:0;font-weight:600}
 table.st{border-collapse:collapse;width:100%;background:#fff;font-size:13px}table.st th,table.st td{border:1px solid var(--line);padding:6px 8px;text-align:left}table.st th{background:#f8fafc}table.st td.n{text-align:right}
 .tw{overflow-x:auto}
+/* 12/08：只有右上角有 ERP/PROD 小標時才讓開 24px（入口頁分頁裡不留白） */
+body:has(>.vrt-badge) header{padding-top:24px}
+/* 12/08 手機：KPI 5 張大卡佔半個畫面 → 一排小格可橫滑（同器具工具頁）；標題列一行，標題太長用 … */
+@media(max-width:640px){.kpis{display:flex;overflow-x:auto;gap:6px;grid-template-columns:none}.kpi{flex:1 0 auto;min-width:96px;padding:6px 9px;border-radius:10px}.kpi b{display:inline;font-size:17px;margin-right:4px}.kpi small{font-size:11.5px}header{flex-wrap:nowrap;gap:6px}header>a{white-space:nowrap}header>*:not(h1){flex:none}header h1{font-size:15px;min-width:0;flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 </style></head><body>
 <header><a href="vrt_hub_v1.html#style">◀ 生產平台</a><h1>🧪 <span id="ttl">樣品組打樣＋馬克排版</span> <small style="font-weight:400;color:#64748b;font-size:12px">Sample room &amp; marker log</small></h1>
 <span id="lng" style="display:flex;border:1px solid #e2e8f0;border-radius:99px;overflow:hidden"><button data-l="zh" class="btn g" style="border:0;border-radius:0;padding:6px 10px">中</button><button data-l="en" class="btn g" style="border:0;border-radius:0;padding:6px 10px">EN</button></span>
