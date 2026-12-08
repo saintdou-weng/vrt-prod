@@ -395,6 +395,7 @@ select{cursor:pointer}
     <button class="btn btn-g" onclick="navYear(1)" style="padding:6px 10px;font-size:16px">▶</button>
     <span id="ymeta" style="font-size:12px;color:#8b95b8;margin-left:auto"></span>
     <button class="btn btn-g" onclick="exportExcel('yearly')" style="background:#eef4ff;color:#1d4ed8;border-color:#93c5fd;font-size:12px;padding:5px 12px">⬇ Excel</button>
+    <button class="btn btn-g" onclick="sendTG('yearly')" style="background:#e0f2fe;color:#0369a1;border-color:#7dd3fc;font-size:12px;padding:5px 12px">✈ Telegram</button>
   </div>
   <div id="yKpi" class="kpi-strip"></div>
   <div class="card"><div class="ct" data-zh="月別彙整" data-en="Monthly Summary" data-km="សង្ខេបប្រចាំខែ">月別彙整</div>
@@ -649,6 +650,9 @@ const CUT_I18N = {
        yearlyTab:'ប្រចាំឆ្នាំ', analysisTab:'វិភាគ', capacityTab:'ផលិតភាព', fabricTab:'ក្រណាត់',
        markerTab:'Marker', recordsTab:'កំណត់ត្រា', settingsTab:'ការកំណត់', pvaTab:'ផែនការ vs ជាក់ស្តែង', all:'ទាំងអស់' }
 };
+/* 2026-12-08 狀態標籤跟語言 */
+const CUT_BL={done:['完成','Done','បានបញ្ចប់'],late:['逾期','Late','ហួសកំណត់'],pend:['待裁','Pending','រង់ចាំ'],good:['優','Good','ល្អ'],fair:['普通','Fair','មធ្យម'],poor:['需檢討','Review','ត្រូវពិនិត្យ']};
+function cutBL(k){const a=CUT_BL[k]||[k,k,k];return CUT_LANG==='en'?a[1]:CUT_LANG==='km'?a[2]:a[0];}
 function ts(k){ return (CUT_I18N[CUT_LANG]||CUT_I18N.zh)[k] || CUT_I18N.zh[k] || k; }
 function setCutLang(l, btn){
   CUT_LANG = l; localStorage.setItem('cut_lang', l);
@@ -1160,8 +1164,8 @@ function renderDaily(){
       <td class="editable mono" onclick="editActual('${r.id}',this)">${num(r.actualQty).toLocaleString()}</td>
       <td class="mono" style="color:${bal>0?'#dc2626':'#059669'}">${bal.toLocaleString()}</td>
       <td class="mono">${num(r.layer)||'-'}</td><td class="mono">${num(r.bundle)||'-'}</td><td class="mono">${Math.round(num(r.totalYards))||'-'}</td>
-      <td class="mono">${num(r.markerEff)?num(r.markerEff)+'%':'-'}</td>
-      <td>${done?'<span class="b bok">完成</span>':isLate(r)?'<span class="b bbd">逾期</span>':'<span class="b bwn">待裁</span>'}</td>
+      <td class="mono">${num(r.markerEff)?(Math.round(num(r.markerEff)*10)/10)+'%':'-'}</td>
+      <td>${done?'<span class="b bok">'+cutBL('done')+'</span>':isLate(r)?'<span class="b bbd">'+cutBL('late')+'</span>':'<span class="b bwn">'+cutBL('pend')+'</span>'}</td>
       <td><span onclick="delRecord('${r.id}')" style="cursor:pointer;color:#dc2626">🗑</span></td></tr>`;
   }).join("");
 }
@@ -1445,14 +1449,14 @@ function renderMarker(){
   ]);
   recs.sort((a,b)=>num(b.markerEff)-num(a.markerEff));
   document.getElementById("mkTbody").innerHTML=recs.slice(0,400).map(r=>{
-    const eff=num(r.markerEff); const w=fabWidth(r.fabric);
-    const rate=eff>=85?'<span class="b bok">優</span>':eff>=75?'<span class="b bwn">普通</span>':eff>0?'<span class="b bbd">需檢討</span>':'<span class="b bin">-</span>';
+    const eff=Math.round(num(r.markerEff)*10)/10; const w=fabWidth(r.fabric);
+    const rate=eff>=85?'<span class="b bok">'+cutBL('good')+'</span>':eff>=75?'<span class="b bwn">'+cutBL('fair')+'</span>':eff>0?'<span class="b bbd">'+cutBL('poor')+'</span>':'<span class="b bin">-</span>';
     return `<tr>
       <td class="mono">${r.style||''}</td><td class="mono">${r.po||''}</td><td>${r.size||''}</td>
       <td style="font-size:11px">${r.markerSize||'-'}</td>
-      <td class="mono">${num(r.markerLen)?num(r.markerLen):'-'}</td>
+      <td class="mono">${num(r.markerLen)?Math.round(num(r.markerLen)*100)/100:'-'}</td>
       <td class="mono">${w?w+'"':(r.fabric||'-')}</td>
-      <td class="mono">${num(r.ydPerPc)?num(r.ydPerPc):'-'}</td>
+      <td class="mono">${num(r.ydPerPc)?Math.round(num(r.ydPerPc)*10000)/10000:'-'}</td>
       <td class="mono" style="font-weight:600;color:${eff>=85?'#059669':eff>=75?'#d97706':'#dc2626'}">${eff?eff+'%':'-'}</td>
       <td>${rate}</td></tr>`;
   }).join("");
@@ -1571,35 +1575,100 @@ function exportCSV(){
 // ══════════════════════ TELEGRAM ══════════════════════
 function escapeHtml(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function tgConf(){ return { token:(localStorage.getItem('cut_tg_token')||'').trim(), group:(localStorage.getItem('cut_tg_group')||'').trim() }; }
-function buildCuttingSummary(scope,key){
-  let recs, title;
-  if(scope==='daily'){ recs=DB.filter(r=>normalizeDate(r.date)===key); title=`📅 裁剪日報 ${key}`; }
-  else if(scope==='weekly'){ recs=DB.filter(r=>getWeekKey(r.date)===key); const ds=getWeekDates(key); title=`📆 裁剪週報 ${ds[0]||''} ~ ${ds[ds.length-1]||''}`; }
-  else if(scope==='monthly'){ recs=DB.filter(r=>normalizeDate(r.date).slice(0,7)===key); title=`🗓 裁剪月報 ${key}`; }
-  else { recs=DB; title='📊 裁剪總覽'; }
-  const st=computeStats(recs);
-  const lines=[`<b>${escapeHtml(title)}</b>`, `工廠 VRT · Cutting`,'',
-    `✂️ 訂單 Orders: <b>${st.orders}</b>`,
-    `📦 計畫 Plan: <b>${st.totPlan.toLocaleString()}</b> 件`,
-    `✅ 實裁 Actual: <b>${st.totActual.toLocaleString()}</b> 件`,
-    `📈 完成率 Completion: <b>${st.completedPct}%</b>`,
-    `⏳ 待裁 Pending: <b>${st.pending.toLocaleString()}</b> 件`,
-    `🧵 用布 Fabric: <b>${Math.round(st.totFabric).toLocaleString()}</b> yd`,
-    `📐 平均嘜架效率: <b>${st.avgEff||'-'}%</b> · 平均層數 ${st.avgLayer||'-'}`,
+/* 2026-12-08 摘要：日／週／月／年＋摘要語言（中英／中文／English／ខ្មែរ+English），送出前先預覽 */
+const CUT_TG_L={
+ title:{daily:['📅 裁剪日報','Cutting daily','📅 របាយការណ៍កាត់ប្រចាំថ្ងៃ'],weekly:['📆 裁剪週報','Cutting weekly','📆 របាយការណ៍កាត់ប្រចាំសប្ដាហ៍'],monthly:['🗓 裁剪月報','Cutting monthly','🗓 របាយការណ៍កាត់ប្រចាំខែ'],yearly:['📊 裁剪年報','Cutting yearly','📊 របាយការណ៍កាត់ប្រចាំឆ្នាំ'],all:['📊 裁剪總覽','Cutting overview','📊 ទិដ្ឋភាពរួមការកាត់']},
+ orders:['訂單','Orders','ការបញ្ជាទិញ'],plan:['計畫','Plan','ផែនការ'],actual:['實裁','Actual','កាត់ជាក់ស្តែង'],comp:['完成率','Completion','អត្រាបញ្ចប់'],
+ pend:['待裁','Pending','រង់ចាំកាត់'],fab:['用布','Fabric','ក្រណាត់'],eff:['平均嘜架效率','Avg marker eff','ប្រសិទ្ធភាព Marker មធ្យម'],lay:['平均層數','Avg layers','ស្រទាប់មធ្យម'],
+ late:['逾期','Late','ហួសកំណត់'],days:['天','days','ថ្ងៃ'],pcs:['件','pcs','ដុំ'],rows:['筆','rows','ជួរ']
+};
+function cutTgLbl(k,lang){const a=CUT_TG_L[k];if(!a)return k;if(lang==='zh')return a[0];if(lang==='en')return a[1];if(lang==='km')return a[2]+' '+a[1];return a[0]+' '+a[1];}
+function buildCuttingSummary(scope,key,lang){
+  lang=lang||'both';
+  let recs, range='';
+  if(scope==='daily'){ recs=DB.filter(r=>normalizeDate(r.date)===key); range=key; }
+  else if(scope==='weekly'){ recs=DB.filter(r=>getWeekKey(r.date)===key); const ds=getWeekDates(key); range=`${ds[0]||''} ~ ${ds[ds.length-1]||''}`; }
+  else if(scope==='monthly'){ recs=DB.filter(r=>normalizeDate(r.date).slice(0,7)===key); range=key; }
+  else if(scope==='yearly'){ recs=DB.filter(r=>normalizeDate(r.date).slice(0,4)===key); range=key; }
+  else { recs=DB; scope='all'; }
+  const T=CUT_TG_L.title[scope]; const title=(lang==='zh'?T[0]:lang==='en'?T[0].split(' ')[0]+' '+T[1]:lang==='km'?T[2]+' · '+T[1]:T[0]+' '+T[1])+(range?' '+range:'');
+  const st=computeStats(recs); const L=k=>cutTgLbl(k,lang); const pc=L('pcs'); const nf=v=>Math.round(v).toLocaleString();
+  const nDays=new Set(recs.map(r=>normalizeDate(r.date)).filter(Boolean)).size;
+  const lines=[`<b>${escapeHtml(title)}</b>`, `VRT · Cutting${scope!=='daily'&&nDays?` · ${nDays} ${L('days')}`:''}`,'',
+    `✂️ ${L('orders')}: <b>${st.orders}</b>`,
+    `📦 ${L('plan')}: <b>${nf(st.totPlan)}</b> ${pc}`,
+    `✅ ${L('actual')}: <b>${nf(st.totActual)}</b> ${pc}`,
+    `📈 ${L('comp')}: <b>${st.completedPct}%</b>`,
+    `⏳ ${L('pend')}: <b>${nf(st.pending)}</b> ${pc}`,
+    `🧵 ${L('fab')}: <b>${nf(st.totFabric)}</b> yd`,
+    `📐 ${L('eff')}: <b>${st.avgEff||'-'}%</b> · ${L('lay')} ${st.avgLayer||'-'}`,
   ];
-  if(st.late) lines.push(`⛔ 逾期 Late: <b>${st.late}</b> 筆`);
+  if(st.late) lines.push(`⛔ ${L('late')}: <b>${st.late}</b> ${L('rows')}`);
   return lines.join('\n');
 }
+function cutTgKeys(scope){
+  if(scope==='daily') return uniqDates().map(k=>[k,k]);
+  if(scope==='weekly') return uniqWeeks().map(k=>{const d=getWeekDates(k);return [k,(d[0]||k)+' ~ '+(d[d.length-1]||'')]});
+  if(scope==='monthly') return uniqMonths().map(k=>[k,k]);
+  if(scope==='yearly') return uniqYears().map(k=>[k,k]);
+  return [['all','—']];
+}
+function cutTgSelKey(scope){const id={daily:'dsel',weekly:'wsel',monthly:'msel',yearly:'ysel'}[scope];const el=id&&document.getElementById(id);return el&&el.value||'';}
+function cutTgPreview(scope){
+  let box=document.getElementById('cutTgBox');
+  if(!box){box=document.createElement('div');box.id='cutTgBox';box.style.cssText='position:fixed;inset:0;z-index:99990;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:12px';
+    box.innerHTML=`<div style="background:#fff;color:#1e2640;border-radius:14px;max-width:460px;width:100%;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,.25)">
+      <div style="padding:12px 14px;border-bottom:1px solid #e5e9f2;font-weight:700;display:flex;align-items:center;gap:8px">✈ <span>Telegram 摘要預覽 Preview</span><span style="margin-left:auto;cursor:pointer;font-size:18px" onclick="cutTgClose()">✕</span></div>
+      <div style="padding:10px 14px;display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+        <div id="cutTgPer" style="display:flex;gap:4px"></div>
+        <select id="cutTgKey" style="min-width:0;max-width:100%"></select>
+        <select id="cutTgLang"><option value="both">中英</option><option value="zh">中文</option><option value="en">English</option><option value="km">ខ្មែរ+English</option></select>
+      </div>
+      <pre id="cutTgTxt" style="margin:0 14px;padding:10px;background:#f4f8ff;border:1px solid #dde6f5;border-radius:10px;white-space:pre-wrap;font:13px/1.6 system-ui,sans-serif;overflow:auto;flex:1"></pre>
+      <div style="padding:10px 14px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+        <button class="btn btn-g" onclick="cutTgCopy()">📋 複製 Copy</button>
+        <button class="btn btn-g" onclick="cutTgClose()">取消 Cancel</button>
+        <button class="btn" style="background:#0369a1;color:#fff;border-color:#0369a1" onclick="cutTgSendNow()">✈ 送出 Send</button>
+      </div></div>`;
+    box.addEventListener('click',e=>{if(e.target===box)cutTgClose()});
+    document.body.appendChild(box);
+    document.getElementById('cutTgLang').onchange=()=>{try{localStorage.setItem('cut_tg_lang',document.getElementById('cutTgLang').value)}catch(e){}cutTgRender()};
+    document.getElementById('cutTgKey').onchange=cutTgRender;
+  }
+  box.style.display='flex';
+  let lg='both';try{lg=localStorage.getItem('cut_tg_lang')||(CUT_LANG==='en'?'en':CUT_LANG==='km'?'km':'both')}catch(e){}
+  document.getElementById('cutTgLang').value=lg;
+  cutTgSetPer(scope);
+}
+function cutTgSetPer(scope){
+  window._cutTgScope=scope;
+  const P=[['daily','日 D'],['weekly','週 W'],['monthly','月 M'],['yearly','年 Y']];
+  document.getElementById('cutTgPer').innerHTML=P.map(([k,l])=>`<button class="btn btn-g" style="padding:4px 9px;font-size:12px;${k===scope?'background:#0369a1;color:#fff;border-color:#0369a1':''}" onclick="cutTgSetPer('${k}')">${l}</button>`).join('');
+  const keys=cutTgKeys(scope); const sel=document.getElementById('cutTgKey');
+  sel.innerHTML=keys.map(([k,l])=>`<option value="${escapeHtml(k)}">${escapeHtml(l)}</option>`).join('');
+  const want=cutTgSelKey(scope); if(want&&keys.some(x=>x[0]===want))sel.value=want; else if(keys.length)sel.value=keys[keys.length-1][0];
+  cutTgRender();
+}
+function cutTgText(){const sc=window._cutTgScope||'daily';const k=document.getElementById('cutTgKey').value;if(!k)return '';return buildCuttingSummary(sc,k,document.getElementById('cutTgLang').value);}
+function cutTgRender(){const t=cutTgText();const el=document.getElementById('cutTgTxt');
+  el.innerHTML=t?t.replace(/<(?!\/?b>)/g,'&lt;'):'（這個期間沒有資料 No data）';}
+function cutTgClose(){const b=document.getElementById('cutTgBox');if(b)b.style.display='none';}
+function cutTgCopy(){const t=cutTgText().replace(/<\/?b>/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');try{navigator.clipboard.writeText(t).then(()=>alert('✓ 已複製 Copied'),()=>alert(t))}catch(e){alert(t)}}
+async function cutTgSendNow(){const t=cutTgText();if(!t)return;cutTgClose();await tgPost(t);}
 async function sendTG(type){
-  const {token,group}=tgConf();
-  if(!token||!group){ alert("請先在『設定 → Telegram』填入 Bot Token 與 Chat/Group ID"); goTab('settings',document.querySelector('.tab:last-child')); return; }
+  if(type==='daily'||type==='weekly'||type==='monthly'||type==='yearly'||type==='all'){
+    if(!DB.length){ alert('還沒有裁剪資料 No data'); return; }
+    cutTgPreview(type==='all'?'monthly':type); return;
+  }
   let text;
   if(type==='test') text=`<b>✅ VRT 裁剪系統測試</b>\n連線正常 · ${new Date().toLocaleString()}`;
-  else if(type==='daily') text=buildCuttingSummary('daily',document.getElementById("dsel").value||getMaxDate(DB));
-  else if(type==='weekly') text=buildCuttingSummary('weekly',document.getElementById("wsel").value||uniqWeeks().pop());
-  else if(type==='monthly') text=buildCuttingSummary('monthly',document.getElementById("msel").value||uniqMonths().pop());
   else if(type==='pva'){ if(!_pvaLast) await renderPVA(); text=pvaTgText(); }
-  else text=buildCuttingSummary('all');
+  else return;
+  await tgPost(text);
+}
+async function tgPost(text){
+  const {token,group}=tgConf();
+  if(!token||!group){ alert("請先在『設定 → Telegram』填入 Bot Token 與 Chat/Group ID"); goTab('settings',document.querySelector('.tab:last-child')); return; }
   try{
     const r=await fetch(`https://api.telegram.org/bot${token}/sendMessage`,{
       method:'POST', headers:{'Content-Type':'application/json'},
