@@ -70,6 +70,8 @@ const staN=s=>{const x=V.STA[s]||V.STA.ok;return LG==='zh'?x[1]:LG==='km'?x[3]:x
 const today=()=>new Date().toISOString().slice(0,10);const days=d=>d?Math.round((new Date(today())-new Date(String(d).slice(0,10)))/864e5):null;
 const nm=r=>(LG!=='zh'&&(r['name_'+LG]||r.name_en))||r.name||r.sub||catN(r.cat);/* 11/29：中英柬切換時名稱也跟著換 */
 let VIEW='list',KF='all',FC='',FS='',FA='',Q='';
+/* 12/09：?cat=qc（類別）、?site=A、?area=qc 可直接開成篩選好的清單（QC 頁連過來用） */
+try{const u=new URLSearchParams(location.search),c=u.get('cat'),si=u.get('site'),a=u.get('area');if(c&&V.CAT[c])FC=c;if(si&&V.SITES.some(x=>x[0]===si))FS=si;if(a&&V.AREAS.some(x=>x[0]===a))FA=a}catch(_){}
 function msg(t,ok){$('msg').innerHTML=t?`<span style="color:${ok===false?'var(--red)':'var(--grn)'}">${t}</span>`:''}
 function rows(){return V.rows().slice().sort((a,b)=>V.CATS.findIndex(c=>c[0]===a.cat)-V.CATS.findIndex(c=>c[0]===b.cat)||String(a.code).localeCompare(String(b.code)))}
 const calDue=r=>r.calib&&days(r.calib)>=-30;const noCount=r=>{const d=days(r.checked);return d===null||d>90};
