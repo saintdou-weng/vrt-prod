@@ -645,7 +645,8 @@ async function machineNeed(){await loadJs('vrt-machine-register-v1.js?v=1.0.0');
   const ln=v=>{const m=String(v||'').toUpperCase().match(/(?:LINE|^L)\s*0*(\d{1,2})\b/)||String(v||'').match(/^\s*0*(\d{1,2})\s*$/);return m?m[1]:''};
   const ms=mrows.filter(r=>r&&r.assetNo&&r.type).map(r=>{const f=regFam(r.type);return {r,fam:f.family,sewing:f.sewing!==false,L:ln(r.line||r.location),bad:String(r.condition||'')==='damaged'}});
   const opsBy=groupBy(ops.filter(r=>r&&r.style),r=>styleK(r.style));
-  const latestOps=st=>{const vs=[...groupBy(opsBy.get(styleK(st))||[],r=>r.detailId||r.sourceFile||'—')].sort((a,b)=>String(b[0]).localeCompare(String(a[0])));return vs.length?vs[0][1]:[]};
+  const opsKeys=[...opsBy.keys()].sort((a,b)=>b.length-a.length);const opsKey=st=>{const k=styleK(st);if(opsBy.has(k))return k;return opsKeys.find(x=>x.length>=3&&k.startsWith(x)&&/^[A-Z ]{1,6}$/.test(k.slice(x.length)))||k};/* 排單常寫款號＋顏色（RES1200NV），IE 工序是款號（RES1200）→ 去掉顏色字尾再對 */
+  const latestOps=st=>{const vs=[...groupBy(opsBy.get(opsKey(st))||[],r=>r.detailId||r.sourceFile||'—')].sort((a,b)=>String(b[0]).localeCompare(String(a[0])));return vs.length?vs[0][1]:[]};
   /* 每條線：現在做的款（排單涵蓋今天，否則近 14 天最後車縫的款）、下一款（30 天內開始的排單） */
   const L=new Map();const getL=k=>{let o=L.get(k);if(!o){o={L:k,now:null,next:null,workers:[]};L.set(k,o)}return o};
   sw.filter(r=>r&&r.styleNo&&r.date>=ago&&ln(r.lineNo||r.line)).forEach(r=>{const o=getL(ln(r.lineNo||r.line));if(+r.workers>0)o.workers.push([r.date,+r.workers]);if(!o.sew||r.date>o.sew.date)o.sew={style:r.styleNo,date:r.date}});
