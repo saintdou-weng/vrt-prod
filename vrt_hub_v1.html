@@ -10,7 +10,7 @@
 <script src="vrt-theme-v1.js?v=20261209.3"></script>
 <script src="vrt-item-photos-v1.js?v=20261210.rekey1"></script>
 <script src="vrt-style-photo-audit-v1.js?v=20261206.styleaudit2"></script>
-<script src="vrt-photo-coverage-v1.js?v=20261209.pc2"></script>
+<script src="vrt-photo-coverage-v1.js?v=20261210.pc3"></script>
 <script src="vrt-ie-source-audit-v1.js?v=20261206.ieaudit2"></script>
 <script src="vrt-accessory-photo-audit-v1.js?v=20261209.accaudit3"></script>
 <script src="vrt-accessory-basic-cards-v1.js?v=20261206.accbasic1"></script>
@@ -198,7 +198,7 @@ html,body{overflow-x:clip!important}
 const V='20261204.2';
 /* ── 8 個入口（Paul 11/11 核可）── 每個分頁就是原本那一頁 */
 const HUBS=[
- {id:'overview',ic:'📊',name:'總覽＋報告',tabs:[['prod','生產總覽','production_v4.html'],['weekly','週報產生器','vrt_production_weekly_report_generator_v3.html'],['cust','客戶統計','vrt_customer_statistics_control_center_v1.html'],['yearlyorder','月年接單量','vrt_yearly_order_source.html'],['reportref','報告參考','vrt_report_reference.html'],['erp','ERP 對照','vrt_erp_link_v1.html']]},
+ {id:'overview',ic:'📊',name:'總覽＋報告',drill:'overview',drillAfter:1,tabs:[['prod','生產總覽','production_v4.html'],['weekly','週報產生器','vrt_production_weekly_report_generator_v3.html'],['cust','客戶統計','vrt_customer_statistics_control_center_v1.html'],['yearlyorder','月年接單量','vrt_yearly_order_source.html'],['reportref','報告參考','vrt_report_reference.html'],['erp','ERP 對照','vrt_erp_link_v1.html']]},
  {id:'orders',ic:'📋',name:'訂單與交期',drill:'orders',tabs:[['orders','訂單','orders_v3.html'],['po','PO 交期控制','VRT_PO_Delivery_Control_Center.html']]},
  {id:'plan',ic:'📅',name:'排單',drill:'plan',tabs:[['cap','排單／產能','production_plan_capacity_v1.html'],['cutplan','裁剪計劃','cutting_plan_v2.html']]},
  {id:'output',ic:'🧵',name:'生產實績',drill:'output',tabs:[['cut','裁剪','cutting_v3.html'],['sew','車縫','sewing_v5.html'],['cutpack','裁剪用布＋裝箱','vrt_cut_pack_v1.html'],['qc','QC 品檢','vrt_final_qc_v1.html'],['abn','🚨 異常報告','vrt_anomaly_v1.html'],['people','👥 人員','vrt_people_v1.html']]},
@@ -238,6 +238,10 @@ $('#ieSourceAuditBtn').insertAdjacentHTML('afterend','<button class="btn" id="ac
 $('#accessoryPhotoAuditBtn').onclick=()=>{if(window.VRTAccessoryAudit)VRTAccessoryAudit.open(accGroups);};
 $('#photoLibBtn').insertAdjacentHTML('afterend','<button class="btn" id="photoCovBtn" title="哪些有照片、哪些沒有、各有多少；可匯出、發 Telegram">📷 照片覆蓋</button>');
 $('#photoCovBtn').onclick=()=>{if(window.VRTPhotoCoverage)VRTPhotoCoverage.open(REF);};
+setTimeout(()=>{try{const ids=['stylePhotoAuditBtn','ieSourceAuditBtn','accessoryPhotoAuditBtn','fabricPhotoAuditBtn','accessoryBasicBtn','partPhotoAuditBtn'].map(i=>document.getElementById(i)).filter(Boolean);if(!ids.length)return;
+ const d=document.createElement('details');d.className='tooldd';d.innerHTML='<summary class="btn">🔧 照片核對工具 ▾</summary><div class="tooldd-m"></div>';ids[0].before(d);const m=d.querySelector('.tooldd-m');ids.forEach(b=>m.appendChild(b));
+ const st=document.createElement('style');st.textContent='.tooldd{position:relative;display:inline-block}.tooldd summary{list-style:none;cursor:pointer}.tooldd summary::-webkit-details-marker{display:none}.tooldd-m{position:absolute;z-index:50;top:100%;left:0;display:flex;flex-direction:column;gap:4px;padding:6px;border-radius:10px;background:var(--card,#1e293b);box-shadow:0 8px 24px rgba(0,0,0,.35);min-width:180px}';document.head.appendChild(st);
+ document.addEventListener('click',e=>{if(!d.contains(e.target))d.open=false})}catch(_){}},0);
 $('#photoCovBtn').insertAdjacentHTML('afterend','<button class="btn" id="machineNeedBtn" title="每條線要幾台機、清冊有幾台、缺的從哪裡借">⚙️ 機台夠不夠</button>');
 $('#machineNeedBtn').onclick=()=>machineNeedUI();
 {const mnGo=()=>{if(location.hash==='#machineneed'&&!document.querySelector('.mn-w'))setTimeout(machineNeedUI,800)};window.addEventListener('hashchange',mnGo);setTimeout(mnGo,1500);}
@@ -272,13 +276,13 @@ window.addEventListener('storage',e=>{if(e.key==='vrt_theme'&&e.newValue)documen
 /* ── 路由：#hub/tab ── */
 let cur={hub:null,tab:null};
 function parse(){const h=decodeURIComponent(location.hash.slice(1)).split('/');const hub=HUBS.find(x=>x.id===h[0])||HUBS[0];let tab=h[1];
-  const ids=(hub.drill?['drill']:[]).concat(hub.tabs.map(t=>t[0]));if(tab==='smv')tab='ie';if(tab==='cost')tab='bom';if(!ids.includes(tab))tab=ids[0];return {hub,tab,q:h[2]||''}}
+  const ids=hub.drillAfter?[hub.tabs[0][0],'drill',...hub.tabs.slice(1).map(t=>t[0])]:(hub.drill?['drill']:[]).concat(hub.tabs.map(t=>t[0]));if(tab==='smv')tab='ie';if(tab==='cost')tab='bom';if(!ids.includes(tab))tab=ids[0];return {hub,tab,q:h[2]||''}}
 function render(){
   const {hub,tab,q}=parse();
   document.title=hub.name+' · VRT 生產平台';$('#hubTitle').textContent=hub.ic+' '+hub.name;
   $('#hubSub').textContent=hub.tabs.length+' 個原本的頁面合在這裡'+(hub.drill?(hub.id==='plan'?' ＋ 📊 整頁甘特圖':' ＋ 📊 一覽'):'');
   $('#hubPick').innerHTML=HUBS.map((h,i)=>`<a href="#${h.id}" class="${h===hub?'on':''}">${i+1} ${h.ic} ${E(h.name)}</a>`).join('');
-  const tabs=(hub.drill?[['drill',hub.id==='plan'?'📊 甘特圖（整頁）':hub.id==='style'?'📐 款式清單':'📊 一覽',null]]:[]).concat(hub.tabs);
+  const dT=['drill',hub.id==='plan'?'📊 甘特圖（整頁）':hub.id==='style'?'📐 款式清單':hub.id==='overview'?'📷 照片＋SMV 狀況':'📊 一覽',null];const tabs=hub.drillAfter?[hub.tabs[0],dT,...hub.tabs.slice(1)]:(hub.drill?[dT]:[]).concat(hub.tabs);
   $('#tabs').innerHTML=tabs.map(t=>`<button data-t="${t[0]}" class="${t[0]===tab?'on':''}">${E(t[1])}</button>`).join('');
   $('#tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{location.hash=hub.id+'/'+b.dataset.t});
   const st=$('#stage');
@@ -463,7 +467,11 @@ const link=(kind,key,label)=>`<a href="javascript:void 0" data-open="${E(kind)}|
 
 /* ══ 一覽：卡片清單（搜尋、排序、往下滑載入更多；點卡片開詳細面板）══ */
 const DRILL={
- mount(p,kind,q0){const spec=SPECS[kind];if(spec.custom)return spec.custom(p);
+ mount(p,kind,q0){const spec=SPECS[kind];
+  /* v4.72（Paul 12/10）布料／零件／QC／款式的一覽頁最上面直接看照片：有幾個、沒幾個、縮圖、沒照片的名字（像 PSJHR 員工照片） */
+  const PK={fabric:['fabric','accessory'],parts:['parts','machine','needle'],output:['defect'],style:['style']}[kind];
+  if(PK&&window.VRTPhotoCoverage&&VRTPhotoCoverage.mountPanel)setTimeout(()=>{const d=document.createElement('div');d.className='pp-host';d.style.cssText='padding:10px 12px 0';p.prepend(d);VRTPhotoCoverage.mountPanel(d,REF,PK,{max:8});if(kind==='style'&&VRTPhotoCoverage.mountSmv){const sm=document.createElement('div');sm.style.cssText='padding:10px 12px 0';p.prepend(sm);VRTPhotoCoverage.mountSmv(sm,REF)}},50);
+  if(spec.custom)return spec.custom(p);
   p.innerHTML=`<div class="wrap"><div class="seg" id="dSeg"></div><div id="dTop"></div><div class="cards" id="dCards"></div><div class="more" id="dMore"></div></div>`;
   const segs=spec.segments;let si=0,list=[],shown=0,q=(q0||'').toUpperCase(),sortI=0;const seg=p.querySelector('#dSeg'),cards=p.querySelector('#dCards'),more=p.querySelector('#dMore'),top=p.querySelector('#dTop');
   const drawSeg=()=>{const s=segs[si];seg.innerHTML=segs.map((x,i)=>`<button data-i="${i}" class="${i===si?'on':''}">${E(x.label)}</button>`).join('')+`<input placeholder="🔍 搜尋（線別、款號、客戶、PO、料號…）" value="${E(q)}">`+(s.sorts?`<select>${s.sorts.map((x,i)=>`<option value="${i}" ${i===sortI?'selected':''}>排序：${E(x[0])}</option>`).join('')}</select>`:'');
@@ -1223,6 +1231,8 @@ function styleListUI(p){
   $m.textContent='⏳ 讀取款式資料（IE、BOM、車縫、排單）…第一次比較久';
   styleMaster().then(async l=>{all=l;draw();let ch=false;for(const g of l){const o=stylePhotos(g.key).obd;if(o&&!SKC.get(o)){await SKC.ask(o);ch=true}}if(ch&&st.noPh){const y=p.scrollTop;draw();p.scrollTop=y}}).catch(e=>{$m.innerHTML='⚠️ '+E(e.message||e)})}
 SPECS.style.custom=styleListUI;
+/* v4.72 總覽：照片＋SMV 狀況一頁看完（每類 4 格＋縮圖＋沒照片名字；SMV／OBD 缺哪些款） */
+SPECS.overview={custom:p=>{p.innerHTML='<div class="wrap" style="padding:12px"><div id="ovSmv"></div><div id="ovPh"></div></div>';if(window.VRTPhotoCoverage){VRTPhotoCoverage.mountSmv(p.querySelector('#ovSmv'),REF);VRTPhotoCoverage.mountPanel(p.querySelector('#ovPh'),REF,['style','fabric','accessory','parts','machine','defect','needle'],{max:12})}}};
 
 window.VRTHubOpen=(k,key,sib)=>SHEET.openRef(k,key,sib);
 /* v4.43（Paul 11/20）子頁面打開料號頁／瑕疵卡時，上面的入口標頭先收起來，關掉再出來 */

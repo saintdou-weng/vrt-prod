@@ -114,5 +114,61 @@ function open(REF){
  q('[data-tg]').onclick=async()=>{if(!c)return;const b=q('[data-tg]');b.disabled=true;b.textContent='傳送中…';try{await sendTg(summaryText(c,per));b.textContent='✅ 已發送'}catch(e){b.textContent='❌ '+String(e.message||e).slice(0,40)}finally{setTimeout(()=>{b.disabled=false;b.textContent='✈️ 發 Telegram 摘要'},6000)}};
  (cache&&Date.now()-cache.at<5*60e3&&!cache.data.some(x=>x.err)?Promise.resolve(cache):collect(REF,(()=>{let n=0;return d=>{n++;q('[data-st]').textContent='已讀 '+n+'/'+DOMS.length+'（剛完成 '+d.icon+' '+d.zh+'）…款式清單最慢，約 1–2 分鐘'}})())).then(r=>{c=r;draw()}).catch(e=>{q('[data-st]').textContent='❌ '+(e.message||e)});
 }
-g.VRTPhotoCoverage={version:'1.0',open,collect,summaryText,stats,DOMS};
+/* v1.1（Paul 12/10「要直覺化視覺化，像 PSJHR 員工照片」）頁面內直接顯示，不用再按按鈕：
+   每類 4 格（有照片 幾/幾、沒照片、照片總數、本月新增）＋有照片的直接看縮圖（點開卡片）＋沒照片的列名字（點開可補照片）。 */
+const PCSS=`.pp{border:1px solid rgba(148,163,184,.35);border-radius:14px;padding:12px;margin:0 0 12px;background:var(--card,rgba(255,255,255,.04))}
+.pp h3{margin:0 0 8px;font-size:16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.pp h3 small{font-weight:400;opacity:.7;font-size:12px}
+.pp-k{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.pp-k div{border-radius:12px;padding:8px 10px;background:rgba(148,163,184,.12)}
+.pp-k b{display:block;font-size:24px;line-height:1.15}.pp-k span{font-size:12px;opacity:.8}.pp-k .r b{color:#C62828}.pp-k .g b{color:#2E7D32}
+.pp-l{font-size:12px;opacity:.8;margin:10px 0 6px}.pp-th{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+.pp-th button{border:1px solid rgba(148,163,184,.35);border-radius:10px;padding:4px;background:transparent;color:inherit;cursor:pointer;text-align:center;font-size:11px;line-height:1.25}
+.pp-th img{width:100%;height:76px;object-fit:cover;border-radius:8px;display:block;margin-bottom:3px;background:#fff}
+.pp-ch{display:flex;gap:6px;flex-wrap:wrap;max-height:150px;overflow:auto}.pp-ch button{border:1px solid rgba(148,163,184,.4);border-radius:999px;padding:4px 10px;background:transparent;color:inherit;cursor:pointer;font-size:12px}
+.pp-more{border:0;background:transparent;color:#1565C0;cursor:pointer;font-weight:700;padding:6px 0}
+.pp-bar{height:8px;border-radius:6px;background:rgba(148,163,184,.25);overflow:hidden;margin:8px 0 0}.pp-bar i{display:block;height:100%}
+@media(max-width:640px){.pp-k{grid-template-columns:repeat(2,minmax(0,1fr))}.pp-th{grid-template-columns:repeat(3,minmax(0,1fr))}}`;
+const css2=()=>{if(!document.getElementById('ppCss')){const s=document.createElement('style');s.id='ppCss';s.textContent=PCSS;document.head.appendChild(s)}};
+async function collectSome(REF,kinds){const sub=DOMS.filter(d=>kinds.includes(d.kind));const keep=DOMS.slice(),old=cache;DOMS.length=0;DOMS.push(...sub);try{return await collect(REF)}finally{DOMS.length=0;DOMS.push(...keep);cache=old}}
+const openCard=(k,key)=>{if(g.VRTHubOpen)g.VRTHubOpen(k,key)};
+function panelHTML(x,max){const s=stats(x,'month'),p=pct(s.has,s.total),d=x.d;
+ if(x.err)return '<div class="pp"><h3>'+d.icon+' '+E(d.zh)+'照片</h3><p>⚠️ 這次沒讀到：'+E(x.err)+'</p></div>';
+ const has=x.items.filter(i=>i.n>0).sort((a,b)=>String(b.last).localeCompare(String(a.last))),miss=x.items.filter(i=>!i.n);
+ const th=i=>'<button data-o="'+E(d.kind)+'|'+E(i.key)+'" title="'+E(i.title)+'">'+(i.thumb?'<img loading="lazy" src="'+E(i.thumb)+'" alt="">':'')+'<b>'+E(String(i.key).slice(0,22))+'</b><br>'+(d.kind==='style'?(i.real?'📸 '+i.real:'✏️ 線稿 '+i.sk):i.n+' 張')+'</button>';
+ const ch=i=>'<button data-o="'+E(d.kind)+'|'+E(i.key)+'" title="'+E(i.title)+'">'+E(String(i.key===i.title?i.key:(i.key+' '+i.title)).slice(0,40))+'</button>';
+ return '<div class="pp" data-pk="'+E(d.kind)+'"><h3>'+d.icon+' '+E(d.zh)+'照片 <small>'+E(d.en)+' photos</small></h3>'
+  +'<div class="pp-k"><div class="'+(p>=80?'g':'')+'"><b>'+s.has+' / '+s.total+'</b><span>有照片 '+p+'%</span></div><div class="'+(s.none?'r':'g')+'"><b>'+s.none+'</b><span>沒照片</span></div>'
+  +(d.kind==='style'?'<div><b>📸 '+s.real+' · ✏️ '+s.skOnly+'</b><span>實拍 · 只有線稿</span></div>':'<div><b>'+s.photos+'</b><span>照片總數</span></div>')+'<div><b>'+s.added+'</b><span>本月新增照片</span></div></div>'
+  +'<div class="pp-bar"><i style="width:'+p+'%;background:'+(p>=80?'#2E7D32':p>=40?'#F9A825':'#C62828')+'"></i></div>'
+  +(has.length?'<p class="pp-l">有照片的（點開看）：最新 '+Math.min(max,has.length)+' / '+has.length+'</p><div class="pp-th">'+has.slice(0,max).map(th).join('')+'</div>':'')
+  +(miss.length?'<p class="pp-l">沒照片的（點開可補照片）：'+miss.length+'</p><div class="pp-ch">'+miss.slice(0,300).map(ch).join('')+(miss.length>300?'<span class="pp-l">…還有 '+(miss.length-300)+'</span>':'')+'</div>':'<p class="pp-l">✅ 全部都有照片</p>')
+  +((x.orphan||[]).length?'<p class="pp-l" style="color:#C62828">⚠️ 有照片但對不上料號：'+x.orphan.length+'（照片還在，等對號）</p>':'')
+  +'<button class="pp-more" data-all="'+E(d.kind)+'">看全部清單、匯出、發 Telegram ▸</button></div>';}
+async function mountPanel(el,REF,kinds,opt){css2();opt=opt||{};el.innerHTML='<div class="pp"><p>📷 讀取'+kinds.map(k=>(DOMS.find(d=>d.kind===k)||{}).zh).join('、')+'照片…</p></div>';
+ try{const c=cache&&Date.now()-cache.at<5*60e3&&kinds.every(k=>cache.data.some(x=>x.d.kind===k&&!x.err))&&cache.data.length===DOMS.length?{at:cache.at,data:cache.data.filter(x=>kinds.includes(x.d.kind))}:await collectSome(REF,kinds);
+  const ord=kinds.map(k=>c.data.find(x=>x.d.kind===k)).filter(Boolean);el.innerHTML=ord.map(x=>panelHTML(x,opt.max||12)).join('');
+  el.onclick=e=>{const o=e.target.closest('[data-o]');if(o){const i=o.dataset.o.indexOf('|');openCard(o.dataset.o.slice(0,i),o.dataset.o.slice(i+1));return}const a=e.target.closest('[data-all]');if(a)open(REF)};
+ }catch(e){el.innerHTML='<div class="pp">⚠️ '+E(e.message||e)+'</div>'}}
+/* SMV／OBD：近期款（近 60 天有車縫或還在排單）有沒有 OBD 工序、IE 核可 SMV；缺的直接列出 */
+async function mountSmv(el,REF){css2();el.innerHTML='<div class="pp"><p>📐 讀取款式、IE、OBD…</p></div>';
+ try{const all=await REF.style();const t=new Date();const ymd2=d=>{const z=new Date(d.getTime()-d.getTimezoneOffset()*6e4);return z.toISOString().slice(0,10)};const today=ymd2(t),d60=ymd2(new Date(t.getTime()-60*864e5));
+  const keys=all.map(x=>x.key).sort((a,b)=>b.length-a.length);const byK=new Map(all.map(x=>[x.key,x]));
+  const base=gk=>keys.find(k=>k!==gk&&k.length>=3&&gk.startsWith(k)&&/^[A-Z ]{1,6}$/.test(gk.slice(k.length)));
+  const st=x=>{let ops=(x.opsVers||[]).length?x.opsVers[0][1].length:0,ap=(x.ie||[]).some(r=>/approved|已簽核/i.test(r.approval||'')),ie=(x.ie||[]).length,via='';
+   if(!ops||!ap){const b=base(x.key),y=b&&byK.get(b);if(y){const o2=(y.opsVers||[]).length?y.opsVers[0][1].length:0,a2=(y.ie||[]).some(r=>/approved|已簽核/i.test(r.approval||''));if(!ops&&o2){ops=o2;via=b}if(!ap&&a2){ap=true;via=b}if(!ie)ie=(y.ie||[]).length}}
+   return {ops,ap,ie,via}};
+  const act=all.filter(x=>(x.lastSew&&x.lastSew>=d60)||(x.plan||[]).some(p=>String(p.endDate||p.finishDate||p.startDate||'')>=today)).map(x=>Object.assign({x},st(x)));
+  const nOps=act.filter(a=>a.ops).length,nAp=act.filter(a=>a.ap).length,noOps=act.filter(a=>!a.ops),noAp=act.filter(a=>!a.ap);
+  const run=a=>(a.x.plan||[]).some(p=>String(p.startDate||'')<=today&&String(p.endDate||p.finishDate||'9')>=today)||(a.x.lastSew&&a.x.lastSew>=ymd2(new Date(t.getTime()-7*864e5)));
+  const ch=a=>'<button data-o="style|'+E(a.x.key)+'" title="'+E(a.x.cust||'')+'">'+(run(a)?'🔴 ':'')+E(a.x.key)+(a.x.cust?' <small>'+E(String(a.x.cust).slice(0,10))+'</small>':'')+'</button>';
+  const sort=l=>l.slice().sort((a,b)=>(run(b)-run(a))||String(a.x.key).localeCompare(String(b.x.key)));
+  const allOps=all.filter(x=>(x.opsVers||[]).length).length,allAp=all.filter(x=>(x.ie||[]).some(r=>/approved|已簽核/i.test(r.approval||''))).length;
+  el.innerHTML='<div class="pp"><h3>📐 SMV／OBD 完成狀況 <small>近 60 天有車縫或還在排單的款</small></h3>'
+   +'<div class="pp-k"><div><b>'+act.length+'</b><span>近期款</span></div><div class="'+(nOps===act.length?'g':'')+'"><b>'+nOps+' / '+act.length+'</b><span>有 OBD 工序</span></div><div class="'+(nAp===act.length?'g':'')+'"><b>'+nAp+' / '+act.length+'</b><span>IE 已核可 SMV</span></div><div class="'+(noOps.length?'r':'g')+'"><b>'+noOps.length+'</b><span>缺 OBD 工序</span></div></div>'
+   +'<div class="pp-bar"><i style="width:'+pct(nOps,act.length)+'%;background:'+(pct(nOps,act.length)>=80?'#2E7D32':pct(nOps,act.length)>=40?'#F9A825':'#C62828')+'"></i></div>'
+   +(noOps.length?'<p class="pp-l">缺 OBD 工序的款（🔴＝現在正在做）：'+noOps.length+'</p><div class="pp-ch">'+sort(noOps).map(ch).join('')+'</div>':'<p class="pp-l">✅ 近期款都有 OBD 工序</p>')
+   +(noAp.length?'<p class="pp-l">還沒有 IE 核可 SMV 的款：'+noAp.length+'</p><div class="pp-ch">'+sort(noAp).map(ch).join('')+'</div>':'')
+   +'<p class="pp-l">全部 '+all.length+' 款（含舊款、顏色款）：有 OBD 工序 '+allOps+'、IE 核可 '+allAp+'、有 BOM '+all.filter(x=>(x.items||[]).length).length+'。顏色款（例：RES1200BK）沿用本款（RES1200）的工序／SMV。</p></div>';
+  el.onclick=e=>{const o=e.target.closest('[data-o]');if(o){const i=o.dataset.o.indexOf('|');openCard(o.dataset.o.slice(0,i),o.dataset.o.slice(i+1))}};
+ }catch(e){el.innerHTML='<div class="pp">⚠️ '+E(e.message||e)+'</div>'}}
+g.VRTPhotoCoverage={version:'1.1',open,collect,summaryText,stats,DOMS,mountPanel,mountSmv};
 })(window);
