@@ -12,9 +12,12 @@
    Pure helpers (route / sniff / msg / eml / zip) are exported for the tests (Node: require this file, pass XLSX). */
 (function(g){'use strict';
   if(g.VRTSmartImport&&g.VRTSmartImport.version)return;
-  const VERSION='1.3.0';
+  const VERSION='1.3.1';
   /* ── modules: page + file types each page's own importer takes; msgWhole = the page reads .msg/.eml itself (keeps the mail name / date) ── */
   const MODULES={
+    fabricarrival:{zh:'🚢 布料到廠行程／周報來源',en:'Fabric delivery detail / report source',page:'vrt_fabric_arrival_source.html',ext:'xlsx xls xlsb xlsm'},
+    yearlyorder:{zh:'📅 客戶年度／月接單量',en:'Customer yearly/monthly order volume',page:'vrt_yearly_order_source.html',ext:'xlsx xls xlsb xlsm'},
+    reportref:{zh:'📘 生產周／雙周／月報參考',en:'Production report reference',page:'vrt_report_reference.html',ext:'docx pdf md txt'},
     sample:{zh:'🧪 樣品組／支援車縫',en:'🧪 Sample room / production support',page:'vrt_sample_v1.html',ext:'xlsx xls xlsm xlsb csv msg eml json',msgWhole:false},
     sewing:{zh:'🧵 車縫',en:'🧵 Sewing',page:'sewing_v5.html',ext:'xlsx xls csv eml msg',msgWhole:true},
     cutting:{zh:'✂️ 裁剪',en:'✂️ Cutting',page:'cutting_v3.html',ext:'xlsx xls csv eml msg json',msgWhole:true},
@@ -39,6 +42,9 @@
   };
   /* ── file-name routes (same order and patterns as the GAS inbox INBOX_ROUTES, v4.9; cutting is checked BEFORE the generic 'daily output') ── */
   const ROUTES=[
+    {re:/customer\s*(?:yearly|annual|monthly)\s*order\s*volume|customer\s*order\s*volume|客戶.*(?:年|月).*接單量|客戶.*(?:年|月).*訂單量/i,module:'yearlyorder'},
+    {re:/fabric\s*delivery\s*detail|fabric\s*arrival\s*(?:schedule|detail)|布料.*(?:到廠|到達|到貨).*(?:行程|明細|排程)/i,module:'fabricarrival'},
+    {re:/產能效率.*排單.*(?:雙週|雙周|週報|周報|月報)|生產.*(?:雙週報|雙周報|週報|周報|月報)|capacity.*efficiency.*loading|production.*(?:fortnightly|weekly|monthly).*report/i,module:'reportref'},
     {re:/sample\s*(?:loading\s*plan|room|development)|production\s*input\s*to\s*sample\s*line|樣品組|樣品打樣|樣品支援車縫/i,module:'sample'},
     {re:/fabric\s*(?:in\s*(?:and|&|\/)\s*out|movement)|布料進出庫|布倉進出庫/i,module:'fabricstock'},
     {re:/(?:fabric|accessor(?:y|ies)|acessor(?:y|ies)|accessary|acessory|style|part|needle|machine|defect|布料|輔料|款式|零件|機台).*(?:photo|picture|\bpic\b|照片|圖片)|(?:photo|picture|\bpic\b|照片|圖片).*(?:fabric|accessor(?:y|ies)|acessor(?:y|ies)|acessory|style|part|needle|machine|defect|布料|輔料|款式|零件|機台)/i,module:'photos'},
@@ -78,6 +84,8 @@
     orders:[['OPEN ORDER',4],['CANCEL DATE',3],['ORDER QTY',1],['PO#',1]],
     monthship:[['MONTHLY SHIPPING',5]],
     shipping:[['SHIPPING SCHEDULE',4],['ETD',2],['VESSEL',2],['CONTAINER',1]],
+    yearlyorder:[['CUSTOMER ORDER VOLUME',12],['CUSTOMER YEARLY ORDER VOLUME',12]],
+    fabricarrival:[['FABRIC DELIVERY DETAIL',12],['FABRIC ITEM',2],['OVER / SHORT',2]],
     custstats:[['CUSTOMER STATISTICS',5],['COMPLETION',2],['CHAPTER',1]],
     fabricstock:[['FABRIC DETAILS',4],['ITEM CODE',2],['WAREHOUSE',2],['ROLL',1]],
     fabricdelivery:[['GREIGE',5]],
@@ -183,6 +191,7 @@
       chip('📷 '+esc(L('到入口頁核對照片（入口頁有全部的零件、款式、機台清單可以對）…','opening the hub to match the photos…')));setTimeout(()=>{(g.top||g).location.href=MODULES.photos.page+VQ+'#smartimport'},700)}}catch(e){msg('❌ '+e.message)}};document.body.appendChild(b)}
   function fullItems(){try{if(g.VRTPhotoItems&&g.VRTPhotoItems.full)return true;return !!(g.parent&&g.parent!==g&&g.parent.VRTPhotoItems&&g.parent.VRTPhotoItems.full)}catch(_){return false}}
   async function classify(name,u8,ctx){ctx=ctx||{};const e=extOf(name),named=routeName(name);
+    if(['yearlyorder','fabricarrival','reportref'].includes(named)&&accepts(named,name))return {module:named,reason:L('專用報表類型','Dedicated report type')};
     if(/^(jpe?g|png|webp|heic|heif|gif|bmp)$/.test(e))return {module:'photos',reason:L('圖片檔：先核對物品編號及類別','Image file: match item code and category')};
     if(named==='sample'&&accepts('sample',name))return {module:'sample',reason:L('樣品原始報表檔名','Sample report name')};
     if(e==='json'&&u8){try{const v=JSON.parse(new TextDecoder().decode(u8));if(v.format==='VRT sample source staging v1')return {module:'sample',reason:L('樣品歷史資料包','Sample history package')}}catch(_){}}
@@ -194,9 +203,9 @@
     if(e==='pdf'&&PHOTO_NAME.test(normName(name)))return {module:'photos',reason:L('PDF 照片對照表（檔名）','photo chart PDF (file name)')};
     /* v4.39 照片檔名就是編號（TCF0001.jpg、OL-0212.jpg、6095KC.png）→ 放到那個編號的標準照 */
     if(/^(jpe?g|png|webp|heic|heif)$/.test(e)){const stem=normName(name).replace(/\s*\(\d+\)$/,'').replace(/[_ ](\d{1,2})$/,'').replace(/\s+/g,'');if(stem&&!/^(img|dsc|dscn|pxl|mvimg|screenshot|photo|image|whatsapp|vid|telegram|signal|line|wechat|mmexport|\d{8})/i.test(stem)&&!/\d{6,}/.test(stem)&&/^(?:[A-Z]{1,6}-?\d{2,}[A-Z0-9\-.]*|(?=[A-Z0-9\-.]*[A-Z])\d[A-Z0-9\-.]{2,24})$/i.test(stem))return {module:'photos',reason:L('照片檔名＝編號 ','photo named by code ')+stem}}const lk=learned()[learnKey(name)];if(lk&&MODULES[lk]&&accepts(lk,name)&&(!named||named===lk))return {module:lk,reason:L('記住的選擇（相容類型）','remembered (compatible type)')};
-    let m=routeName(name);if(m)return {module:m,reason:L('檔名','file name')};
+    let m=routeName(name);if(m&&accepts(m,name))return {module:m,reason:L('檔名','file name')};
     if(ctx.subject){m=routeName(ctx.subject+'.'+e);if(m&&accepts(m,name)&&m!=='sample')return {module:m,reason:L('信件主旨','mail subject')}}
-    if(/^(xlsx|xlsm|xls|xlsb|csv)$/.test(e)&&u8){try{const X=await needX();const s=sniffWorkbook(X,u8);if(s.module)return {module:s.module,reason:L('表頭','sheet headers')};if(s.close)return {module:'',reason:L('表頭像 ','headers look like ')+s.close.map(mz).join(' / '),guess:s.close}}catch(_){}}
+    if(/^(xlsx|xlsm|xls|xlsb|csv)$/.test(e)&&u8){try{const X=await needX();const s=sniffWorkbook(X,u8);if(s.module&&accepts(s.module,name))return {module:s.module,reason:L('表頭','sheet headers')};if(s.close)return {module:'',reason:L('表頭像 ','headers look like ')+s.close.map(mz).join(' / '),guess:s.close}}catch(_){}}
     if(ctx.module&&accepts(ctx.module,name))return {module:ctx.module,reason:L('群組收件分類','inbox route')};
     return {module:'',reason:/^(jpe?g|png|heic|heif|webp)$/.test(e)?L('照片：請選模組','photo: pick the module'):L('判斷不出來：請選模組','not recognised: pick the module')}}
   function addRow(r){r.id='r'+(++seq);r.include=r.include!==false;rows.push(r);return r}
@@ -309,8 +318,8 @@
   const toFile=r=>new File([r.u8||r.data],r.name,{type:r.type||'',lastModified:r.lastModified||Date.now()});
   async function record(r,m,status){const at=new Date().toISOString();const base={module:m,at,status,name:r.name,page:pageFile()};
     await idb.put('ledger',Object.assign({hash:r.hash},base));for(const k of (r.kids||[]))await idb.put('ledger',Object.assign({hash:k.hash||k},base,{name:k.name||r.name,parent:r.name}));
-    if(r.inboxId&&gasUrl()&&m!=='sample'&&m!=='photos'){try{await gas({action:'inboxDone',id:r.inboxId,status:'done',by:who(),note:'智慧匯入 smart import → '+m})}catch(_){}}}
-  async function upload(list){if(!uploadOn()||!gasUrl())return;for(const r of list){if(r.module==='sample'||r.inboxId||!r.u8||r.u8.length>15*1048576)continue;try{await gas({action:'inboxUpload',fileName:r.name,mime:r.type||'',module:r.module,contentHash:r.hash,alsoHashes:(r.kids||[]).map(k=>k.hash),base64:b64(r.u8),status:r.module==='photos'?'pending':'done',by:who(),note:'智慧匯入 smart import'+(r.from&&r.from.parent?' · '+r.from.parent:'')})}catch(_){}}}
+    if(r.inboxId&&gasUrl()&&!['sample','photos','yearlyorder','fabricarrival','reportref'].includes(m)){try{await gas({action:'inboxDone',id:r.inboxId,status:'done',by:who(),note:'智慧匯入 smart import → '+m})}catch(_){}}}
+  async function upload(list){if(!uploadOn()||!gasUrl())return;for(const r of list){if(['sample','yearlyorder','fabricarrival','reportref'].includes(r.module)||r.inboxId||!r.u8||r.u8.length>15*1048576)continue;try{await gas({action:'inboxUpload',fileName:r.name,mime:r.type||'',module:r.module,contentHash:r.hash,alsoHashes:(r.kids||[]).map(k=>k.hash),base64:b64(r.u8),status:r.module==='photos'?'pending':'done',by:who(),note:'智慧匯入 smart import'+(r.from&&r.from.parent?' · '+r.from.parent:'')})}catch(_){}}}
   const b64=u8=>{let s='';for(let i=0;i<u8.length;i+=32768)s+=String.fromCharCode.apply(null,u8.subarray(i,i+32768));return btoa(s)};
   /* page's own importer. feedAll(files) when the page takes several at once; otherwise one file at a time — pages whose importer
      appends / saves (multi) get them back to back, pages with ONE preview at a time get the next file when the page says so (next())
@@ -372,7 +381,7 @@
      still allows the folder, and hand the new files straight to their modules (no page change; each module imports when it is opened).
      A name / size / date cache skips files already fingerprinted, so a scan only reads new files. */
   const FS_OK=typeof g.showDirectoryPicker==='function';
-  const SCAN_EXT={xlsx:1,xls:1,xlsm:1,xlsb:1,csv:1,msg:1,eml:1,pdf:1,zip:1},SCAN_SKIP=/^(_to_delete|node_modules|\.git|\$recycle\.bin|appdata|archive.*|00_reports.*|06_ai.*|versions.*|.*舊版.*|.*重複.*|pst匯入暫存)$/i,
+  const SCAN_EXT={docx:1,md:1,txt:1,xlsx:1,xls:1,xlsm:1,xlsb:1,csv:1,msg:1,eml:1,pdf:1,zip:1},SCAN_SKIP=/^(_to_delete|node_modules|\.git|\$recycle\.bin|appdata|archive.*|00_reports.*|06_ai.*|versions.*|.*舊版.*|.*重複.*|pst匯入暫存)$/i,
     // working copies / analyses made FROM a report (not the report itself): never picked by a scan
     SCAN_NAME_SKIP=/ac_hra|hra_pay|payroll|nssf|nursing|canteen|attendance|crosscheck|costing\s*sheet|reviewed|provisional|2columns|fixedhdr|unicodehdr|fmt2026|_clean\b|_fixed\b|backup|稽核|分析|對照|整理/i;
   // v1.1.1 (PROD v4.20.2): Chrome refuses Downloads / Desktop / Documents themselves ("contains system files") — only their sub-folders.
