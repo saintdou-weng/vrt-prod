@@ -102,3 +102,10 @@ Paul 11/26 22:36：「生產平台持續優化各項功能，有缺的改掉，�
 - 員工卡效率歷史（推算）已上線 v1.7（vrt_people_v1.html）。
 - 2026-11-29 補：smv_manager（kind ie，資料＝正式 SMV 快照）、FG 成品倉（新 kind fginv）也接上共用 ✈️；vrt-telegram v4.21（中文模式第二道清英文）。胚布／布料進倉是「需求規劃快照」，沒有日週月年意義，維持原 Telegram。GAS 機器人要重建才會有 fginv（build_gas.py 會自動帶入新版 vrt-tg-summary）。
 - 2026-11-29 照片匯入 v1.8：Excel 群組圖每張都讀、EMF 圖抽出內嵌點陣圖（款式辨識表 VRT_Garment_Style_One_Style_One_Unique_Photo_Identification.xlsx：之前 118 張 → 144 張、140 款）。照片加階段標籤（圖稿／實物／樣品／改款，白底線稿自動判成圖稿）；新的實物照自動當封面，圖稿留在「以前的標準照」。待 Chrome：重新匯入該檔補上 26 張（同張不重複）。檔在工作區 /home/claude/work/style/。
+
+## 2026-12-09 Paul 要求（照片覆蓋／款式卡片／機台夠不夠／樣品件數）— 已做
+- 📷 照片覆蓋：hub 按鈕＋`vrt_hub_v1.html#photocov`（vrt-photo-coverage-v1.js）。款式（實拍／只有線稿）、布、輔料、QC 瑕疵、機台、零件、機針；日週月年＝本期新增；匯出 CSV；✈️ Telegram 摘要附「📷 照片覆蓋 Dashboard」按鈕（vrt-telegram-v1.js sendText 第 3 參數 extraBtns）。Telegram 還沒實際發過。
+- 零件 107 個照片鍵是舊格式（「N/A / 4 / 0 / 4 · 名稱」），對不上 444 個正式料號 → 待處理：對照後改 itemKey（只改索引，不刪照片）。
+- 款式清單（hub #style）：每款顯示 工序幾道／BOM 幾項／實拍或線稿／車縫／排單／裁剪；可篩有沒有工序、BOM、照片；顏色款（RES1200BK）沿用本款（RES1200）資料並標示。SMV、BOM 頁右下角有「📐 款式卡片」連結。
+- ⚙️ 機台夠不夠：hub 按鈕＋`#machineneed`。每條線現在款＋30 天內下一款 × IE 最新工序 × 該線人數 → 每種機台要幾台 vs 清冊可用。清冊目前沒有線別（A SHOP／B SHOP／空白），只能算全廠；燙斗、3 線拷克清冊幾乎沒登記。
+- 樣品頁：上方固定一條「客戶打樣／開發樣／幫車縫（另計）」筆數＋件數（跟著日週月年）；匯入預覽與完成訊息顯示件數；匯入頁有「歷次匯入（依來源檔）」。
