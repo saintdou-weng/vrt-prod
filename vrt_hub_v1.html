@@ -10,6 +10,7 @@
 <script src="vrt-theme-v1.js?v=20261209.3"></script>
 <script src="vrt-item-photos-v1.js?v=20261206.accbasic2"></script>
 <script src="vrt-style-photo-audit-v1.js?v=20261206.styleaudit2"></script>
+<script src="vrt-photo-coverage-v1.js?v=20261209.pc1"></script>
 <script src="vrt-ie-source-audit-v1.js?v=20261206.ieaudit2"></script>
 <script src="vrt-accessory-photo-audit-v1.js?v=20261209.accaudit3"></script>
 <script src="vrt-accessory-basic-cards-v1.js?v=20261206.accbasic1"></script>
@@ -235,6 +236,9 @@ $('#stylePhotoAuditBtn').insertAdjacentHTML('afterend','<button class="btn" id="
 $('#ieSourceAuditBtn').onclick=()=>{if(window.VRTIESourceAudit)VRTIESourceAudit.open({gas:GAS,reset:()=>{delete memoB.stylemaster;delete memoB.custstyle;}});};
 $('#ieSourceAuditBtn').insertAdjacentHTML('afterend','<button class="btn" id="accessoryPhotoAuditBtn">輔料照片核對</button>');
 $('#accessoryPhotoAuditBtn').onclick=()=>{if(window.VRTAccessoryAudit)VRTAccessoryAudit.open(accGroups);};
+$('#photoLibBtn').insertAdjacentHTML('afterend','<button class="btn" id="photoCovBtn" title="哪些有照片、哪些沒有、各有多少；可匯出、發 Telegram">📷 照片覆蓋</button>');
+$('#photoCovBtn').onclick=()=>{if(window.VRTPhotoCoverage)VRTPhotoCoverage.open(REF);};
+{const pcGo=()=>{if(location.hash==='#photocov'&&window.VRTPhotoCoverage&&!document.querySelector('.pc-wrap'))setTimeout(()=>VRTPhotoCoverage.open(REF),800)};window.addEventListener('hashchange',pcGo);setTimeout(pcGo,1500);}
 $('#accessoryPhotoAuditBtn').insertAdjacentHTML('afterend','<button class="btn" id="accessoryBasicBtn">補輔料基本卡</button>');
 $('#accessoryBasicBtn').onclick=()=>window.VRTAccessoryBasic?.open(async()=>{delete memoB.acc;return accGroups()},()=>{delete memoB.acc;});
 $('#accessoryBasicBtn').insertAdjacentHTML('afterend','<button class="btn" id="partPhotoAuditBtn">匯出零件照片核對</button>');
