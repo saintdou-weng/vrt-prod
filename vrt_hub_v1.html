@@ -1129,12 +1129,12 @@ function styleDetail(g){const ie=g.ie,it=g.items,cs=g.bom&&g.bom.costingSummary|
 REF.style=()=>styleMaster();
 /* 款式清單畫面 */
 function styleListUI(p){
-  const st={q:'',mode:'all',anc:ymdToday(),cust:'',sort:0,noPh:false};try{Object.assign(st,JSON.parse(localStorage.getItem('vrt_style_list')||'{}'),{anc:ymdToday()})}catch(_){}
+  const st={q:'',mode:'all',anc:ymdToday(),cust:'',sort:0,noPh:false,has:''};try{Object.assign(st,JSON.parse(localStorage.getItem('vrt_style_list')||'{}'),{anc:ymdToday()})}catch(_){}
   const save=()=>{try{localStorage.setItem('vrt_style_list',JSON.stringify({mode:st.mode,cust:st.cust,sort:st.sort}))}catch(_){}};
   const SORTS=[['最近有動的','last'],['款號','title'],['SMV 高→低','smv'],['車縫件數多','pcs'],['成本高→低','cost']];
   p.innerHTML=`<div class="wrap sty"><div class="sty-f"><input class="sty-q" placeholder="🔍 款號／客戶／品名／PO"><select class="sty-s"></select></div>
-   <div class="sty-f sty-per"></div><div class="sty-cu"></div><div class="sty-n note"></div><div class="sty-list"></div><div class="more sty-more"></div></div>`;
-  const $q=p.querySelector('.sty-q'),$s=p.querySelector('.sty-s'),$per=p.querySelector('.sty-per'),$cu=p.querySelector('.sty-cu'),$n=p.querySelector('.sty-n'),$l=p.querySelector('.sty-list'),$m=p.querySelector('.sty-more');
+   <div class="sty-f sty-per"></div><div class="sty-cu"></div><div class="sty-cu sty-has"></div><div class="sty-n note"></div><div class="sty-list"></div><div class="more sty-more"></div></div>`;
+  const $q=p.querySelector('.sty-q'),$s=p.querySelector('.sty-s'),$per=p.querySelector('.sty-per'),$cu=p.querySelector('.sty-cu'),$n=p.querySelector('.sty-n'),$has=p.querySelector('.sty-has'),$l=p.querySelector('.sty-list'),$m=p.querySelector('.sty-more');
   $s.innerHTML=SORTS.map((x,i)=>`<option value="${i}" ${i===st.sort?'selected':''}>排序：${x[0]}</option>`).join('');
   let all=[],shown=0,cur=[];
   const range=()=>{const a=st.anc;if(st.mode==='d')return [a,a];if(st.mode==='w'){const s=monday(a);return [s,addD(s,6)]}if(st.mode==='m'){const s=a.slice(0,7)+'-01';const e=addD(addD(s,32).slice(0,7)+'-01',-1);return [s,e]}if(st.mode==='y')return [a.slice(0,4)+'-01-01',a.slice(0,4)+'-12-31'];return null};
@@ -1146,17 +1146,23 @@ function styleListUI(p){
     /* 同一個客戶不同寫法（ALSCO／ALSCOL、MAGNUS／MAGNUS TEXTILE）併成一顆 */const ks=[...C.keys()].sort((a,b)=>a.length-b.length);ks.forEach(k=>{const p0=ks.find(x=>x!==k&&x.length>=4&&k.length>x.length&&k.startsWith(x)&&C.has(x));if(p0){const a=C.get(p0),b=C.get(k);a.n+=b.n;C.delete(k);CMAP[k]=p0}});
     const cs=[...C].sort((a,b)=>b[1].n-a[1].n);$cu.innerHTML=`<button data-c="" class="${!st.cust?'on':''}">全部客戶 <i>${base.length}</i></button>`+cs.map(([k,o])=>`<button data-c="${E(k)}" class="${st.cust===k?'on':''}">${E(o.lb.length>14?o.lb.slice(0,13)+'…':o.lb)} <i>${o.n}</i></button>`).join('')};
   const phS=g=>window.VRTPhotos?VRTPhotos.summary('style',g.key):null;
+  /* v4.70（Paul 12/09）每款顯示有幾道工序、BOM 幾項、照片是實拍還是線稿，並可依這些篩選 */
+  const info=g=>{const v=(g.opsVers||[])[0];const ops=v?v[1].length:(+((g.ie||[])[0]||{}).operationCount||0);const r=window.VRTPhotos&&VRTPhotos.rows?VRTPhotos.rows('style',g.key):[];const real=r.filter(x=>x.stage!=='sketch').length,sk=r.length-real;return {ops,opsReal:!!v,bom:(g.items||[]).length,sew:(g.sew||[]).length,plan:(g.plan||[]).length,cut:(g.cut||[]).length,ph:r.length,real,sk}};
+  const HAS=[['','全部'],['ops','🧵 有工序'],['noops','沒工序'],['bom','📋 有 BOM'],['nobom','沒 BOM'],['real','📸 有實拍'],['sk','✏️ 只有線稿'],['noph','⬜ 沒照片']];
+  const hasF=(k,g)=>{const i=info(g);return k==='ops'?i.ops>0:k==='noops'?!i.ops:k==='bom'?i.bom>0:k==='nobom'?!i.bom:k==='real'?i.real>0:k==='sk'?!i.real&&i.sk>0:k==='noph'?!i.ph:true};
+  const drawHas=base=>{$has.innerHTML=HAS.map(([k,l])=>`<button data-h="${k}" class="${st.has===k?'on':''}">${l} <i>${k?base.filter(g=>hasF(k,g)).length:base.length}</i></button>`).join('')};
   const filt=()=>{const q=st.q.toUpperCase();let a=all.filter(g=>inPer(g)&&(!st.cust||ckOf(g)===st.cust)&&(!q||(g.title+' '+g.search).toUpperCase().includes(q)));
-    if(st.noPh)a=a.filter(g=>needReal(g.key));const k=SORTS[st.sort][1];
+    drawHas(a);if(st.has)a=a.filter(g=>hasF(st.has,g));if(st.noPh)a=a.filter(g=>needReal(g.key));const k=SORTS[st.sort][1];
     a=a.slice().sort(k==='title'?(x,y)=>x.title.localeCompare(y.title,'en',{numeric:true}):k==='smv'?(x,y)=>(y.smv||0)-(x.smv||0):k==='pcs'?(x,y)=>y.pcs-x.pcs:k==='cost'?(x,y)=>(y.unit||0)-(x.unit||0):(x,y)=>String(y.last).localeCompare(String(x.last)));return a};
   const row=(g,i)=>{const s=phS(g);const r=window.VRTPhotos&&VRTPhotos.rows?VRTPhotos.rows('style',g.key).filter(x=>x.slot==='ref'):[];const sk=r.find(x=>/sketch|款式圖|OBD/i.test(x.caption))||r[0];
     const sub2=[g.lastSew?'車縫 '+g.lastSew.slice(5):'',g.pcs6?F(g.pcs6)+' 件':'',g.unit?'成本 $'+F(g.unit,2):'',g.planNow&&(g.planNow.endDate||g.planNow.startDate||'')>=ymdToday()?'📅 '+String(g.planNow.startDate||'').slice(5)+' '+(g.planNow.line||'').replace(/^Line\s*/i,'L'):''].filter(Boolean).join(' · ');
-    return `<div class="sty-it" data-i="${i}"><div class="sty-th ${sk?'':'none'}" style="${sk?`background-image:url('${sk.thumb}')`:''}">${sk?'':'📐'}</div><div class="sty-tx"><b>${E(g.title)}${g.cust?` <em>${E(g.cust)}</em>`:''}</b><span>${E(g.name||'—')}</span><span class="s2">${E(sub2)}</span></div><div class="sty-v"><b>${g.smv?F(g.smv,2):'—'}</b><small>SMV</small></div></div>`};
+    return `<div class="sty-it" data-i="${i}"><div class="sty-th ${sk?'':'none'}" style="${sk?`background-image:url('${sk.thumb}')`:''}">${sk?'':'📐'}</div><div class="sty-tx"><b>${E(g.title)}${g.cust?` <em>${E(g.cust)}</em>`:''}</b><span>${E(g.name||'—')}</span><span class="s2">${E(sub2)}</span><span class="s2">${(()=>{const i=info(g);const c=(on,t)=>`<em style="font-style:normal;margin-right:6px;${on?'':'opacity:.45'}">${t}</em>`;return c(i.ops,'🧵 工序 '+(i.ops||0)+' 道')+c(i.bom,'📋 BOM '+(i.bom||0)+' 項')+c(i.ph,i.real?'📸 實拍 '+i.real+(i.sk?' ✏️ '+i.sk:''):i.sk?'✏️ 線稿 '+i.sk:'⬜ 沒照片')+c(i.sew,'🏭 車縫 '+i.sew+' 筆')+c(i.plan,'📅 排單 '+i.plan)+c(i.cut,'✂️ 裁剪 '+i.cut)})()}</span></div><div class="sty-v"><b>${g.smv?F(g.smv,2):'—'}</b><small>SMV</small></div></div>`};
   const more=()=>{const nx=cur.slice(shown,shown+30);if(nx.length){$l.insertAdjacentHTML('beforeend',nx.map((g,k)=>row(g,shown+k)).join(''));shown+=nx.length}$m.textContent=cur.length?(shown<cur.length?'往下滑載入更多…':'共 '+cur.length+' 款，到底了'):'沒有符合的款式（換個期間或客戶看看）'};
   const draw=()=>{drawPer();drawCu();cur=filt();$n.textContent=`${cur.length} 款`+(st.mode!=='all'?`（${label()} 有車縫、排單或 IE 測時）`:'')+' · 點一列看款式圖、SMV、BOM、成本、生產';$l.innerHTML='';shown=0;more()};
   let tm;$q.oninput=()=>{clearTimeout(tm);tm=setTimeout(()=>{st.q=$q.value.trim();draw()},200)};$s.onchange=()=>{st.sort=+$s.value;save();draw()};
   $per.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.m){st.mode=b.dataset.m;st.anc=ymdToday();save()}else if(b.dataset.sh)shift(+b.dataset.sh);else if(b.dataset.ph)st.noPh=!st.noPh;draw()};
   $cu.onclick=e=>{const b=e.target.closest('button');if(!b)return;st.cust=b.dataset.c;save();draw()};
+  $has.onclick=e=>{const b=e.target.closest('button');if(!b)return;e.stopPropagation();st.has=b.dataset.h;draw()};
   $l.onclick=e=>{const it=e.target.closest('.sty-it');if(it)SHEET.open(cur,+it.dataset.i)};
   new IntersectionObserver(es=>{if(es.some(x=>x.isIntersecting))more()},{root:p,rootMargin:'400px'}).observe($m);
   try{window.VRTPhotos&&VRTPhotos.on&&VRTPhotos.on(()=>{clearTimeout(p.__pt);p.__pt=setTimeout(()=>{if(p.isConnected&&all.length){const y=p.scrollTop;draw();p.scrollTop=y}},600)})}catch(_){}
