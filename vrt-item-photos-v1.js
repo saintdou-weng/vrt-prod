@@ -6,7 +6,7 @@
 (function(g){
 'use strict';
 if(g.VRTPhotos&&g.VRTPhotos.version)return;
-const VERSION='1.5.2',TOOL='item_photos',DBN='VRT_ItemPhotos';
+const VERSION='1.6.0',TOOL='item_photos',DBN='VRT_ItemPhotos';
 const DOMAINS=[
  ['fabric','🧶','布料','Fabric'],['accessory','🧷','輔料','Accessories'],['parts','🔩','零件','Spare parts'],['needle','🪡','針','Needles'],['defect','🔍','瑕疵','Defects'],
  ['customer','👥','客戶','Customers'],['style','📐','款式／BOM','Styles / BOM'],['ship','🚢','成品／出貨','FG / Shipping'],
@@ -162,6 +162,45 @@ async function styleAuditWrite(rev,additions,repairs,domain='style'){
   for(const r of next.rows)if(!IDX.get(r.id)?._pend)IDX.set(r.id,r);
   emit();
   return {rows:next.rows,added:additions.length,corrected:repairs.length,m:next.m};
+ }catch(err){throw new Error('已提交雲端，但尚未驗證讀回：'+(err.message||err.name));}
+}
+/* v1.6.0（Paul 12/10「把舊零件照片對到正式料號，只改登記，不刪照片」）
+   只改既有照片索引的 itemKey（舊鍵 → 正式料號），照片原圖、id、hash 都不動；不新增、不刪除、不退役。
+   每筆要：舊索引存在且未退役、itemKey 跟提出時一樣、原圖桶存在、目標料號沒有同一張圖。一律寫前比 revision、寫後逐筆讀回。 */
+async function photoRekey(rev,moves,domain='parts'){
+ if(domain!=='parts')throw new Error('目前只開放零件照片改登記');
+ if(!Array.isArray(moves)||!moves.length)throw new Error('沒有要改的照片');
+ if(moves.length>200)throw new Error('一次最多 200 筆');
+ const key='idx_'+domain;
+ if(pushing||[...IDX.values()].some(r=>r.domain===domain&&r._pend))throw new Error('有其他零件照等待同步；先保留資料，不並行寫入');
+ const {m,rows}=await styleAuditRead(domain);
+ if(m.revision!==rev)throw new Error('照片索引已變動，請重新比對');
+ const map=new Map(rows.map(r=>[r.id,r])),ids=new Set();
+ for(const x of moves){
+  const old=map.get(x.id),to=normKey(x.to);
+  if(!old||old.retired||old.itemKey!==x.from||old.hash!==x.hash)throw new Error('待改照片已變動：'+String(x.from).slice(0,40));
+  if(!to||to===old.itemKey)throw new Error('目標料號不正確：'+String(x.to).slice(0,40));
+  if(!m.hashes['img_'+String(old.hash).slice(0,24)])throw new Error('原圖未見，不改：'+String(x.from).slice(0,40));
+  if([...map.values()].some(r=>!r.retired&&r.id!==old.id&&r.itemKey===to&&r.hash===old.hash))throw new Error('目標料號已有同一張圖：'+to.slice(0,40));
+  if(ids.has(old.id))throw new Error('同一張照片重複提出');
+  ids.add(old.id);map.set(old.id,{...old,itemKey:to,itemName:String(x.name||old.itemName||to).slice(0,200),rekeyedFrom:old.itemKey,rekeyedAt:isoLocal()});
+ }
+ const rr=sortRows([...map.values()]);
+ if(rr.length!==rows.length)throw new Error('筆數不一致，未寫入');
+ const hashes={...m.hashes},counts={...m.counts},contentHashes={};
+ hashes[key]=await bucketHash(rr);counts[key]=rr.length;contentHashes[key]=await hashText(JSON.stringify(rr));
+ const uploadId=Date.now().toString(36)+'_rekey_'+Math.random().toString(36).slice(2,9);
+ await jpost({action:'smartBucket',tool:TOOL,uploadId,bucket:key,hash:hashes[key],contentHash:contentHashes[key],count:counts[key],records:rr});
+ await jpost({action:'smartCommit',tool:TOOL,uploadId,baseRevision:m.revision,contentHashes,allowShrink:false,hashes,counts,deleted:[],changedBuckets:[key],recordCount:Object.values(counts).reduce((a,v)=>a+Number(v),0),meta:m.meta,summary:{photos:Object.keys(hashes).filter(k=>/^img_/.test(k)).length}});
+ try{
+  const next=await styleAuditRead(domain);
+  if(next.m.hashes[key]!==hashes[key]||next.rows.length!==counts[key])throw new Error('索引版本不同');
+  const by=new Map(next.rows.map(r=>[r.id,r]));
+  if([...map.values()].some(r=>stable(r)!==stable(by.get(r.id))))throw new Error('索引逐筆讀回不一致');
+  for(const r of next.rows)if(!IDX.get(r.id)?._pend)IDX.set(r.id,r);
+  try{await idbPutMany('idx',next.rows)}catch(_){}
+  emit();
+  return {moved:ids.size,m:next.m};
  }catch(err){throw new Error('已提交雲端，但尚未驗證讀回：'+(err.message||err.name));}
 }
 let pulling=null;
@@ -341,5 +380,5 @@ function seed(url){return seeding[url]||(seeding[url]=(async()=>{await ready;if(
 /* v1.2 每一頁打開就比對一次雲端照片索引（只抓有變的類別，縮圖在索引裡），還沒上傳完的照片也會接著上傳 */
 ready.then(()=>setTimeout(()=>{if(gasUrl())pull().catch(()=>{})},1200));
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reloadIdx()});
-g.VRTPhotos={retire:id=>update(id,{retired:true,cover:false}),rows:(d,k)=>itemRows(d,k).map(r=>({id:r.id,thumb:r.thumb,caption:r.caption||'',slot:r.slot,month:r.month,at:r.at,cover:!!r.cover,stage:r.stage||''})).sort((a,b)=>String(b.at).localeCompare(String(a.at))),version:VERSION,pending:()=>[...IDX.values()].filter(r=>r._pend).length,DOMAINS,ready,mount,library,viewer,summary,add,pull,push,seed,normKey,exportZip,styleAuditRead,styleAuditWrite,prepareStylePhoto:prepare,readAuditPhoto:async(m,hash)=>(await verifiedPhotoBucket(m,'img_'+String(hash).slice(0,24))).find(x=>x.hash===hash&&x.data)?.data||'',styleAuditIndexId:(key,hash,month,domain='style')=>'ix_'+hash.slice(0,16)+'_'+fnv(domain+'|'+key+'|ref|'+month),styleIdentities:()=>[...IDX.values()].filter(x=>x.domain==='style'&&!x.retired&&x.verifiedStyleIdentity).map(x=>x.verifiedStyleIdentity),status:()=>st,on:f=>{listeners.add(f);return()=>listeners.delete(f)}};
+g.VRTPhotos={retire:id=>update(id,{retired:true,cover:false}),rows:(d,k)=>itemRows(d,k).map(r=>({id:r.id,thumb:r.thumb,caption:r.caption||'',slot:r.slot,month:r.month,at:r.at,cover:!!r.cover,stage:r.stage||''})).sort((a,b)=>String(b.at).localeCompare(String(a.at))),version:VERSION,pending:()=>[...IDX.values()].filter(r=>r._pend).length,DOMAINS,ready,mount,library,viewer,summary,add,pull,push,seed,normKey,exportZip,styleAuditRead,styleAuditWrite,photoRekey,prepareStylePhoto:prepare,readAuditPhoto:async(m,hash)=>(await verifiedPhotoBucket(m,'img_'+String(hash).slice(0,24))).find(x=>x.hash===hash&&x.data)?.data||'',styleAuditIndexId:(key,hash,month,domain='style')=>'ix_'+hash.slice(0,16)+'_'+fnv(domain+'|'+key+'|ref|'+month),styleIdentities:()=>[...IDX.values()].filter(x=>x.domain==='style'&&!x.retired&&x.verifiedStyleIdentity).map(x=>x.verifiedStyleIdentity),status:()=>st,on:f=>{listeners.add(f);return()=>listeners.delete(f)}};
 })(window);
