@@ -298,7 +298,7 @@
       await check();rows.forEach(x=>{if(x.inboxId&&x.status==='new')x.status='inbox'})}finally{busy=false}paint();loadInbox(true)}
   /* ── import: this page now, the others through the handoff store ── */
   async function go(gopt){gopt=gopt||{};const P=plan();if(!P.sel.length||busy)return;busy=true;els.go.disabled=true;const here=pageModule();const batch='b'+Date.now().toString(36);const result={here:null,away:{},at:new Date().toISOString()};
-    try{for(const m of Object.keys(P.by)){const list=P.by[m];
+    try{for(const m of Object.keys(P.by)){const list=P.by[m];if(sourceModules.has(m)){await sourceSave(m,list);(result.sources||(result.sources={}))[m]=list.length;continue;}
         if(m==='photos'){let items=!!(g.VRTPhotoItems&&g.VRTPhotoItems.full);try{items=items||!!(g.parent&&g.parent!==g&&g.parent.VRTPhotoItems&&g.parent.VRTPhotoItems.full)}catch(_){}
           /* Excel 照片表：表頭有類別、編號，在這一頁就能匯入；只有「檔名＝編號」的照片而這一頁沒有物品清單 → 交給入口頁（有全部的料號、款號、機台清單可以對） */
           /* v4.40：要有完整清單才對得準（零件、款式、機台用名稱對）→ 入口頁或入口頁裡的子頁面就地匯入；QC 頁（瑕疵清單）也可以；其他頁交給入口頁 */
@@ -346,7 +346,9 @@
     chip('✓ '+esc(mz(m))+' · '+n+esc(L(' 檔已交給本頁 — 請在頁面上確認匯入',' file(s) handed over — confirm on the page')),(g.VRTTelegram&&g.VRTTelegram.open?'<button type="button" class="b g" data-act="tg">✈️ '+esc(L('發摘要','Send summary'))+'</button>':'')+(H.approve?'<button type="button" class="b p" data-act="ap" data-m="'+m+'">✅ '+esc(H.approveLabel||L('核可','Approve'))+'</button>':'')+
       Object.keys(by).filter(k=>k!==m).map(k=>'<button type="button" class="b" data-act="nav" data-href="'+esc(MODULES[k].page+VQ+'#smartimport')+'">→ '+esc(mz(k))+' '+by[k].length+'</button>').join(''))}
   /* ── handoff: files waiting for another page ── */
-  async function pending(){try{const a=await idb.all('handoff');return Array.isArray(a)?a:[]}catch(_){return []}}
+  const sourceModules=new Set(['yearlyorder','fabricarrival','reportref']);
+  async function pending(){try{const a=await idb.all('handoff');if(!Array.isArray(a))return [];for(const h of a){const m=routeName(h.name);if(sourceModules.has(m)&&accepts(m,h.name)&&h.module!==m){h.module=m;await idb.put('handoff',h);const l=await idb.get('ledger',h.hash);if(l&&l.status==='queued')await idb.put('ledger',{...l,module:m});}}return a;}catch(_){return []}}
+  async function sourceSave(m,list){if(!g.VRTReportSources)await loadJs('vrt-report-source-archive-v1.js?v=20261209');if(m!=='reportref'||list.some(r=>/\.docx$/i.test(r.name)))await needX();for(const r of list){await g.VRTReportSources.save(m,toFile(r));await record(r,m,'done');}}
   function paintPending(){return paintPending0().catch(e=>{try{console.warn('[smart import]',e&&e.message||e)}catch(_){}})}
   async function paintPending0(){const all=await pending();const by={};all.forEach(h=>(by[h.module]=by[h.module]||[]).push(h));const here=pageModule();const mods=Object.keys(by);
     if(els.n){els.n.textContent=all.length;els.n.classList.toggle('on',all.length>0)}if(!els.pend)return;
@@ -354,6 +356,7 @@
   async function dropHandoff(m){const all=await pending();for(const h of all.filter(x=>x.module===m)){await idb.del('handoff',h.id);try{const l=await idb.get('ledger',h.hash);if(l&&l.status==='queued')await idb.put('ledger',Object.assign(l,{status:'dropped'}))}catch(_){}}await paintPending()}
   async function pageReady(){const t0=Date.now();while(!reg()&&Date.now()-t0<8000)await new Promise(r=>setTimeout(r,200));try{if(g.VRT_LOCAL_READY)await Promise.race([g.VRT_LOCAL_READY,new Promise(r=>setTimeout(r,15000))])}catch(_){}await new Promise(r=>setTimeout(r,500));return !!reg()}
   async function receive(manual){const here=pageModule();if(!here)return;const mine=(await pending()).filter(h=>h.module===here).sort((a,b)=>String(a.id).localeCompare(String(b.id)));if(!mine.length)return;
+    if(sourceModules.has(here)){try{await sourceSave(here,mine);for(const h of mine)await idb.del('handoff',h.id);await paintPending();chip('✓ '+esc(mz(here))+' · '+mine.length+' '+esc(L('原件已保存並回讀，重新整理可查看','originals saved and read back; refresh to view')));return}catch(e){chip('❌ '+esc(e.message));return}}
     close();chip('⏳ '+esc(mz(here))+'：'+esc(L('從智慧匯入帶來 ','from smart import: '))+mine.length+esc(L(' 檔，交給本頁…',' file(s), handing over…')));
     if(!await pageReady()){chip('❌ '+esc(L('本頁匯入器沒有準備好，請重新整理再按「⇧ 智慧匯入」','the page importer is not ready — reload and open ⇧ Smart import')));return}
     try{const fin=await feedHere(mine.map(h=>new File([h.data],h.name,{type:h.type||'',lastModified:h.lastModified||Date.now()})));
@@ -363,7 +366,7 @@
   function paintResult(){const R=lastResult;if(!R||!els.res)return;const here=pageModule();const H=R.here?HOOKS[R.here.module]||{}:{};
     els.res.innerHTML='<div class="res"><b>✓ '+esc(L('完成','Done'))+'</b>'+(R.here?'<div class="row">'+esc(mz(R.here.module))+' · '+R.here.n+L(' 檔已交給本頁（請在頁面上確認匯入）',' file(s) handed to this page (confirm on the page)')+
       (g.VRTTelegram&&g.VRTTelegram.open?' <button class="b g" type="button" data-act="tg">✈️ '+esc(L('發摘要','Send summary'))+'</button>':'')+(H.approve?' <button class="b p" type="button" data-act="ap" data-m="'+R.here.module+'">✅ '+esc(H.approveLabel||L('核可','Approve'))+'</button>':'')+'</div>':'')+
-      Object.keys(R.away).map(m=>'<div class="row">'+esc(mz(m))+' · '+R.away[m]+L(' 檔等著匯入',' file(s) waiting')+' <button class="b p" type="button" data-act="nav" data-href="'+esc(MODULES[m].page+VQ+'#smartimport')+'">→ '+esc(L('前往匯入','Go and import'))+'</button></div>').join('')+'</div>'}
+      Object.keys(R.sources||{}).map(m=>'<div class="row">'+esc(mz(m))+' · '+R.sources[m]+L(' 檔已本機保存回讀',' file(s) saved locally and read back')+' <button class="b p" type="button" data-act="nav" data-href="'+esc(MODULES[m].page+VQ)+'">'+esc(L('查看資料','View sources'))+'</button></div>').join('')+Object.keys(R.away).map(m=>'<div class="row">'+esc(mz(m))+' · '+R.away[m]+L(' 檔等著匯入',' file(s) waiting')+' <button class="b p" type="button" data-act="nav" data-href="'+esc(MODULES[m].page+VQ+'#smartimport')+'">→ '+esc(L('前往匯入','Go and import'))+'</button></div>').join('')+'</div>'}
   function summary(){try{close();g.VRTTelegram.open()}catch(e){msg('❌ '+e.message)}}
   async function approve(m){const H=HOOKS[m];if(!H||!H.approve)return;try{close();await H.approve()}catch(e){msg('❌ '+e.message)}}
   /* ── API ── */
