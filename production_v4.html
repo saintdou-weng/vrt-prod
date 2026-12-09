@@ -12,7 +12,7 @@
 <script src="vrt-visual-overview-core.js?v=20261203.1"></script>
 <script src="vrt-visual-overview-v1.js?v=20261204.2" defer></script>
 <script src="vrt-production-motion-plus.js?v=20261204.2" defer></script>
-<script src="vrt-visual-enhance-v2.js?v=20261204.2" defer></script>
+<script src="vrt-visual-enhance-v2.js?v=20261209.1" defer></script>
 <style>
 :root{
   --bg:#f0f2f7;--s1:#fff;--s2:#f7f8fc;--s3:#eef1f8;--bd:#e2e6f0;--bd2:#d0d5e8;
@@ -178,7 +178,7 @@ body{background:var(--bg);color:var(--t1);font-family:var(--ui);min-height:100vh
 <script src="vrt-auto-sync-v3.js?v=4.19.0"></script>
 <!-- VRT SMART SYNC 3.2 persistent incremental baseline -->
 <script src="vrt-data-core-v39.js?v=4.19.0"></script>
-<script src="vrt-theme-v1.js?v=4.61.0"></script>
+<script src="vrt-theme-v1.js?v=20261209.3"></script>
 </head>
 <body>
 
@@ -1542,6 +1542,6 @@ window.addEventListener('DOMContentLoaded',()=>loadAll());
 window.addEventListener('load',function(){setTimeout(function(){try{if(window.VRTProdAutoSync)VRTProdAutoSync.install({key:'production_overview',lockKey:'production_overview',pull:async function(){return await (window.vcAutoPullOverview&&window.vcAutoPullOverview());},push:async function(){return await (Promise.resolve(true));},canSync:function(){return !!VRTPlatform.getGasUrl();},startDelay:5000});}catch(e){console.warn('[VRT Auto production_overview]',e)}},0)},{once:true});
 </script>
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
-<script src="vrt-smart-import-v1.js?v=4.64.0"></script>
+<script src="vrt-smart-import-v1.js?v=20261209.3"></script>
 </body>
 </html>
