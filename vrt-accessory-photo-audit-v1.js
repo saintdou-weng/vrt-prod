@@ -22,13 +22,13 @@ function open(loadCards){
  function summarize(){
   const s={};for(const r of result.rows)s[r.status]=(s[r.status]||0)+1;
   result.summary=s;
-  q('[data-results]').innerHTML='<p>'+E('照片來源：176 料號／177 個不同圖，來源重複 83；另查 1,001 筆無來源照片料號。')+'</p><p>'+Object.entries(s).map(([a,b])=>E(a)+': '+b).join(' · ')+'</p><div style="max-height:55vh;overflow:auto"><table style="width:100%;min-width:830px"><thead><tr><th>料號</th><th>描述</th><th>來源</th><th>判定</th><th>備註</th></tr></thead><tbody>'+result.rows.filter(x=>x.primary!=null||x.status==='無圖且未見輔料卡').slice(0,300).map(r=>'<tr data-code="'+E(r.code)+'">'+[r.code,r.desc,r.source,r.status,r.note].map(x=>'<td style="padding:5px">'+E(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+  q('[data-results]').innerHTML='<p>'+E('照片來源：'+result.nCodes+' 料號／'+result.nImgs+' 張圖；另查 '+result.nBare.toLocaleString()+' 筆無來源照片料號。')+'</p><p>'+Object.entries(s).map(([a,b])=>E(a)+': '+b).join(' · ')+'</p><div style="max-height:55vh;overflow:auto"><table style="width:100%;min-width:830px"><thead><tr><th>料號</th><th>描述</th><th>來源</th><th>判定</th><th>備註</th></tr></thead><tbody>'+result.rows.filter(x=>x.primary!=null||x.status==='無圖且未見輔料卡').slice(0,300).map(r=>'<tr data-code="'+E(r.code)+'">'+[r.code,r.desc,r.source,r.status,r.note].map(x=>'<td style="padding:5px">'+E(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
   q('[data-write]').hidden=!result.add.length&&!result.repair.length;q('[data-csv]').hidden=false;q('[data-samples]').hidden=!result.samples.length;
  }
  async function prepare(f){
    if(f.size>16000000)throw new Error('照片包超出上限');
    const z=await Z.unzip(await f.arrayBuffer()),data=JSON.parse(await z.text('audit.json')),bare=JSON.parse(await z.text('no_image.json'));
-   if(data.version!==1||!Array.isArray(data.rows)||data.rows.length!==176||!Array.isArray(bare)||bare.length!==1001)throw new Error('來源清單不符');
+   if(data.version!==1||!Array.isArray(data.rows)||!data.rows.length||data.rows.length>400||!Array.isArray(bare)||bare.length>3000)throw new Error('來源清單不符');
    const cloud=await P.styleAuditRead('accessory'),cards=await loadCards(),by=new Map();
    for(const x of cards){const k=N(x.key||x.title);if(!by.has(k))by.set(k,[]);by.get(k).push(x);}
    if(!by.size)throw new Error('正式輔料卡暫時讀不到，不寫入');
@@ -79,7 +79,7 @@ function open(loadCards){
      const live=index.get(k)||[],refs=live.filter(r=>r.slot==='ref'),full=refs.filter(r=>cloud.m.hashes['img_'+String(r.hash||'').slice(0,24)]);
      rows.push({code:k,desc:a.name,source:'Excel 無內嵌圖',status:full.length?'原表無圖，雲端已有':by.has(k)?'原表與雲端皆缺標準照':'無圖且未見輔料卡',note:full.length?'既有 '+full.length+' 張，不因原表空白而處理':''});
    }
-   return {rows,add,repair,samples,rev:cloud.m.revision};
+   return {rows,add,repair,samples,rev:cloud.m.revision,nCodes:data.rows.length,nImgs:data.rows.reduce((t,a)=>t+a.images.length,0),nBare:bare.length};
  }
  q('input').onchange=async e=>{
   if(busy||!e.target.files[0])return;busy=true;
