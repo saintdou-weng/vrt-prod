@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="zh-TW"><head>
 <script src="vrt-effects-v1.js?v=20261203.1"></script>
-<script src="vrt-visual-enhance-v2.js?v=20261204.2" defer></script>
+<script src="vrt-visual-enhance-v2.js?v=20261209.1" defer></script>
 <script src="vrt-deploy-config.js?v=4.19.0"></script>
 <script src="vrt-platform-v40.js?v=4.60.6"></script><meta charset="UTF-8"><script src="vrt-dialog-v1.js?v=4.19.0"></script><script src="vrt-i18n-v1.js?v=4.19.0"></script><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>VRT Customer Statistics v3.2</title><script src="vendor/xlsx.full.min.js"></script><style>
@@ -89,10 +89,10 @@ select,input{border:1px solid #d0d5e8;border-radius:7px;padding:7px 10px;backgro
 </script>
 <script src="vrt-smart-sync-v3.js?v=4.19.0"></script>
 <script src="vrt-auto-sync-v3.js?v=4.19.0"></script>
-<script src="vrt-theme-v1.js?v=4.61.0"></script>
+<script src="vrt-theme-v1.js?v=20261209.3"></script>
 </head><body>
 <div class="header"><div class="logo">📊</div><div><div class="htitle">VRT Customer Statistics Control Center</div><div class="hsub">客戶訂單 · 完成 · 未作 · WIP · FG · Fabric · v3.1 · <span id="cloudStatus">☁ Local only</span> · v4.14</div></div><div class="grow"></div><div class="hstats"><div class="hstat"><b id="hOrder">0</b><span>總訂單 pcs</span></div><div class="hstat"><b id="hBal">0</b><span>未完成 pcs</span></div></div><button class="hbtn" onclick="cloudPush()">☁↑</button><button class="hbtn" onclick="cloudPull()">☁↓</button><button class="hbtn" onclick="goTab('import')">匯入</button></div>
-<div class="tabs"><div class="tab on" data-tab="dashboard" onclick="goTab('dashboard')">📊 儀錶板</div><div class="tab" data-tab="trend" onclick="goTab('trend')">📆 月年趨勢</div><div class="tab" data-tab="customer" onclick="goTab('customer')">👤 客戶分析</div><div class="tab" data-tab="product" onclick="goTab('product')">🏷 產品分析</div><div class="tab" data-tab="detail" onclick="goTab('detail')">📋 PO / 款式</div><div class="tab" data-tab="import" onclick="goTab('import')">📥 匯入</div></div>
+<div class="tabs"><div class="tab on" data-tab="dashboard" onclick="goTab('dashboard')">📊 儀錶板</div><div class="tab" data-tab="trend" onclick="goTab('trend')">📆 月年趨勢</div><div class="tab" data-tab="customer" onclick="goTab('customer')">👤 客戶分析</div><div class="tab" data-tab="product" onclick="goTab('product')">🏷 產品分析</div><div class="tab" data-tab="detail" onclick="goTab('detail')">📋 PO / 款式</div><a class="tab" href="vrt_yearly_order_source.html">📅 月年接單量</a><div class="tab" data-tab="import" onclick="goTab('import')">📥 匯入</div></div>
 <div class="wrap"><div id="dashboard" class="pane on"></div><div id="trend" class="pane"></div><div id="customer" class="pane"></div><div id="product" class="pane"></div><div id="detail" class="pane"></div><div id="import" class="pane"></div></div>
 <input id="fileInput" type="file" accept=".xlsx,.xls" hidden><button class="cloud" onclick="cloudPull()">☁</button><div class="toast" id="toast"></div>
 <div class="modal" id="modal" onclick="if(event.target===this)closeModal()"><div class="modalbox"><div class="mtitle"><span id="modalTitle"></span><span class="x" onclick="closeModal()">×</span></div><div id="modalBody"></div></div></div>
@@ -179,5 +179,5 @@ try{VRTTelegram.init({kind:"custstats",tool:"custstats",getData:()=>DATA})}catch
 </script>
 <script src="vrt-inbox-v1.js?v=4.19.0"></script><script>/* v4.16 (修改指令 C) ☁ 待匯入 */try{VRTInbox.init({module:"custstats",label:"📊 客戶統計",feed:f=>importFile(f),autoDone:true})}catch(e){console.warn("VRTInbox init",e)}</script>
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
-<script src="vrt-smart-import-v1.js?v=4.64.0"></script>
+<script src="vrt-smart-import-v1.js?v=20261209.3"></script>
 </body></html>
