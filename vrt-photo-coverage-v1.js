@@ -26,10 +26,10 @@ async function collect(REF,onStep){
  const P=g.VRTPhotos;if(!P)throw new Error('照片模組未載入');
  try{await P.ready}catch(_){}
  try{await P.pull()}catch(_){}
- const out=[];
- for(const d of DOMS){
-  onStep&&onStep(d);
-  let cards=[];try{cards=REF[d.kind]?await REF[d.kind]():[]}catch(e){console.warn('[photocov]',d.kind,e)}
+ const allIdx=await new Promise(res=>{try{const r=indexedDB.open('VRT_ItemPhotos');r.onsuccess=()=>{try{const db=r.result,t=db.transaction('idx').objectStore('idx').getAll();t.onsuccess=()=>{res(t.result||[]);db.close()};t.onerror=()=>res([])}catch(_){res([])}};r.onerror=()=>res([])}catch(_){res([])}});
+ const TO=150000,out=await Promise.all(DOMS.map(async d=>{
+  let cards=[],err='';
+  try{cards=REF[d.kind]?await Promise.race([REF[d.kind](),new Promise((_,no)=>setTimeout(()=>no(new Error('讀取逾時')),TO))]):[]}catch(e){err=String(e.message||e);console.warn('[photocov]',d.kind,e)}
   const seen=new Set(),items=[];
   for(const c of cards){
    const dom=(c.photo&&c.photo.domain)||d.dom,key=(c.photo&&c.photo.key)||c.key;if(!key)continue;
@@ -37,25 +37,26 @@ async function collect(REF,onStep){
    const rows=P.rows(dom,key)||[];
    const real=rows.filter(r=>r.stage!=='sketch'),sk=rows.filter(r=>r.stage==='sketch');
    const last=rows.reduce((m,r)=>String(r.at||'')>m?String(r.at||''):m,'');
-   items.push({kind:d.kind,key,title:String(c.alt||c.title||key).replace(/^[^A-Za-z0-9㐀-鿿]+/,''),n:rows.length,real:real.length,sk:sk.length,thumb:(rows.find(r=>r.cover)||real[0]||rows[0]||{}).thumb||'',last,ats:rows.map(r=>String(r.at||''))});
+   items.push({kind:d.kind,key,title:String(c.alt||c.title||key).replace(/^[^A-Za-z0-9\u3400-\u9fff]+/,''),n:rows.length,real:real.length,sk:sk.length,thumb:(rows.find(r=>r.cover)||real[0]||rows[0]||{}).thumb||'',last,ats:rows.map(r=>String(r.at||''))});
   }
-  out.push({d,items});
- }
+  const orphan=[];if(!err){const om=new Map();for(const r of allIdx){if(!r||r.retired||r.kind!=='idx'||r.domain!==d.dom)continue;if(seen.has(d.dom+'|'+r.itemKey))continue;if(!om.has(r.itemKey))om.set(r.itemKey,{key:r.itemKey,title:r.itemName||r.itemKey,n:0,thumb:r.thumb||'',last:''});const o=om.get(r.itemKey);o.n++;if(String(r.at||'')>o.last)o.last=String(r.at||'')}orphan.push(...om.values())}
+  const x={d,items,err,orphan};onStep&&onStep(d,x);return x;
+ }));
  cache={at:new Date(),data:out};return cache;
 }
 function stats(x,p){
  const it=x.items,has=it.filter(i=>i.n>0),from=periodStart(p);
  return {total:it.length,has:has.length,none:it.length-has.length,real:it.filter(i=>i.real>0).length,skOnly:it.filter(i=>i.real===0&&i.sk>0).length,
-  photos:it.reduce((s,i)=>s+i.n,0),added:it.reduce((s,i)=>s+i.ats.filter(a=>a.slice(0,10)>=from).length,0),newItems:it.filter(i=>i.n>0&&i.ats.every(a=>a.slice(0,10)>=from)).length};
+  photos:it.reduce((s,i)=>s+i.n,0),orphan:(x.orphan||[]).length,added:it.reduce((s,i)=>s+i.ats.filter(a=>a.slice(0,10)>=from).length,0),newItems:it.filter(i=>i.n>0&&i.ats.every(a=>a.slice(0,10)>=from)).length};
 }
 function summaryText(c,p){
  const pl=(PER.find(x=>x[0]===p)||PER[2])[1],from=periodStart(p);
  const L=['📷 <b>PROD 照片覆蓋 Photo coverage</b>','🗓 '+ymd(c.at)+'（本'+pl+'新增從 '+from+' 起）',''];
  let T=0,H=0;
- for(const x of c.data){const s=stats(x,p);T+=s.total;H+=s.has;
+ for(const x of c.data){if(x.err){L.push(x.d.icon+' <b>'+x.d.zh+'</b> ⚠️ 這次沒讀到（'+x.err+'）');continue}const s=stats(x,p);T+=s.total;H+=s.has;
   const bar='🟩'.repeat(Math.round(pct(s.has,s.total)/10))+'⬜'.repeat(10-Math.round(pct(s.has,s.total)/10));
   L.push(x.d.icon+' <b>'+x.d.zh+'</b> '+s.has+'/'+s.total+' 有照片（'+pct(s.has,s.total)+'%）· 缺 '+s.none);
-  L.push('   '+bar+(x.d.kind==='style'?'\n   📸 實拍 '+s.real+' · ✏️ 只有線稿 '+s.skOnly+' · ⬜ 沒圖 '+s.none:'')+(s.added?'\n   ➕ 本'+pl+'新增 '+s.added+' 張':''));
+  L.push('   '+bar+(x.d.kind==='style'?'\n   📸 實拍 '+s.real+' · ✏️ 只有線稿 '+s.skOnly+' · ⬜ 沒圖 '+s.none:'')+(s.added?'\n   ➕ 本'+pl+'新增 '+s.added+' 張':'')+(s.orphan?'\n   ⚠️ 有照片但對不上料號 '+s.orphan:''));
  }
  L.push('','📊 合計 '+H+'/'+T+' 有照片（'+pct(H,T)+'%）','👉 按下方「📷 照片覆蓋」看清單、匯出缺照片名單');
  return L.join('\n');
@@ -69,7 +70,7 @@ async function sendTg(text){
 }
 function csv(c){
  const t=[['類別','料號／款號','名稱','有照片','照片張數','實拍','線稿','最近照片']];
- for(const x of c.data)for(const i of x.items)t.push([x.d.zh,i.key,i.title,i.n?'有':'沒有',i.n,i.real,i.sk,i.last.slice(0,10)]);
+ for(const x of c.data){for(const i of x.items)t.push([x.d.zh,i.key,i.title,i.n?'有':'沒有',i.n,i.real,i.sk,i.last.slice(0,10)]);for(const o of (x.orphan||[]))t.push([x.d.zh,o.key,o.title,'照片對不上料號',o.n,'','',o.last.slice(0,10)])}
  const u=URL.createObjectURL(new Blob(['﻿'+t.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
  const a=document.createElement('a');a.href=u;a.download='VRT_PROD_照片覆蓋_'+ymd(c.at)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),3000);
 }
@@ -97,13 +98,13 @@ function open(REF){
  function draw(){
   if(!c)return;const pl=(PER.find(x=>x[0]===per)||[])[1];
   q('[data-st]').textContent='資料時間 '+c.at.toLocaleString()+' · 本'+pl+'從 '+periodStart(per)+' 起算 · 點卡片看清單';
-  q('[data-grid]').innerHTML=c.data.map(x=>{const s=stats(x,per),p=pct(s.has,s.total);
-   return '<div class="pc-card'+(x.d.kind===sel?' sel':'')+'" data-k="'+x.d.kind+'"><div>'+x.d.icon+' <b>'+E(x.d.zh)+'</b> <span class="pc-sm">'+E(x.d.en)+'</span></div><div class="pc-big">'+s.has+' <span class="pc-sm">/ '+s.total+' '+x.d.unit+'</span></div><div class="pc-bar"><i style="width:'+p+'%;background:'+(p>=80?'#2E7D32':p>=40?'#F9A825':'#C62828')+'"></i></div><div class="pc-sm">有照片 '+p+'% · 缺 <b>'+s.none+'</b>'+(x.d.kind==='style'?'<br>📸 實拍 '+s.real+' · ✏️ 只有線稿 '+s.skOnly:'')+'<br>照片 '+s.photos+' 張 · 本'+pl+'新增 '+s.added+'</div></div>'}).join('');
+  q('[data-grid]').innerHTML=c.data.map(x=>{if(x.err)return '<div class="pc-card" data-k="'+x.d.kind+'"><div>'+x.d.icon+' <b>'+E(x.d.zh)+'</b></div><div class="pc-sm">⚠️ 這次沒讀到：'+E(x.err)+'<br>關掉再開會重讀</div></div>';const s=stats(x,per),p=pct(s.has,s.total);
+   return '<div class="pc-card'+(x.d.kind===sel?' sel':'')+'" data-k="'+x.d.kind+'"><div>'+x.d.icon+' <b>'+E(x.d.zh)+'</b> <span class="pc-sm">'+E(x.d.en)+'</span></div><div class="pc-big">'+s.has+' <span class="pc-sm">/ '+s.total+' '+x.d.unit+'</span></div><div class="pc-bar"><i style="width:'+p+'%;background:'+(p>=80?'#2E7D32':p>=40?'#F9A825':'#C62828')+'"></i></div><div class="pc-sm">有照片 '+p+'% · 缺 <b>'+s.none+'</b>'+(x.d.kind==='style'?'<br>📸 實拍 '+s.real+' · ✏️ 只有線稿 '+s.skOnly:'')+'<br>照片 '+s.photos+' 張 · 本'+pl+'新增 '+s.added+(s.orphan?'<br><span style="color:#C62828">⚠️ 有照片但對不上料號 '+s.orphan+'</span>':'')+'</div></div>'}).join('');
   const x=c.data.find(v=>v.d.kind===sel);if(!x){q('[data-list]').innerHTML='';return}
   const F={none:['沒照片',i=>!i.n],has:['有照片',i=>i.n>0],all:['全部',()=>true]};if(sel==='style')Object.assign(F,{real:['📸 實拍',i=>i.real>0],sk:['✏️ 只有線稿',i=>!i.real&&i.sk>0]});
-  const from=periodStart(per);F.added=['本'+pl+'新增',i=>i.ats.some(a=>a.slice(0,10)>=from)];
-  const fn=(F[filt]||F.none)[1],t=qtxt.trim().toUpperCase(),rows=x.items.filter(i=>fn(i)&&(!t||(i.key+' '+i.title).toUpperCase().includes(t)));
-  q('[data-list]').innerHTML='<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">'+x.d.icon+' <b>'+E(x.d.zh)+'</b> '+Object.entries(F).map(([k,[lab,f]])=>'<button class="pc-b'+(k===filt?' on':'')+'" data-f="'+k+'">'+lab+' '+x.items.filter(f).length+'</button>').join('')+'<input data-q placeholder="搜尋料號／名稱" value="'+E(qtxt)+'" style="padding:6px;border:1px solid #cbd5e1;border-radius:8px;min-width:140px"></div>'
+  const from=periodStart(per);F.added=['本'+pl+'新增',i=>i.ats.some(a=>a.slice(0,10)>=from)];if((x.orphan||[]).length)F.orphan=['⚠️ 對不上料號',()=>false];
+  const fn=(F[filt]||F.none)[1],t=qtxt.trim().toUpperCase(),mt=i=>!t||(i.key+' '+i.title).toUpperCase().includes(t),rows=filt==='orphan'?x.orphan.filter(mt):x.items.filter(i=>fn(i)&&mt(i));
+  q('[data-list]').innerHTML='<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">'+x.d.icon+' <b>'+E(x.d.zh)+'</b> '+Object.entries(F).map(([k,[lab,f]])=>'<button class="pc-b'+(k===filt?' on':'')+'" data-f="'+k+'">'+lab+' '+(k==='orphan'?x.orphan.length:x.items.filter(f).length)+'</button>').join('')+'<input data-q placeholder="搜尋料號／名稱" value="'+E(qtxt)+'" style="padding:6px;border:1px solid #cbd5e1;border-radius:8px;min-width:140px"></div>'
    +'<table><thead><tr><th></th><th>料號／款號</th><th>名稱</th><th>照片</th><th>最近</th></tr></thead><tbody>'+rows.slice(0,400).map(i=>'<tr data-open="'+E(x.d.kind)+'|'+E(i.key)+'" style="cursor:pointer"><td>'+(i.thumb?'<img loading="lazy" src="'+E(i.thumb)+'">':'<span class="pc-tag" style="background:#fee2e2;color:#991b1b">沒圖</span>')+'</td><td><b>'+E(i.key)+'</b></td><td>'+E(i.title)+'</td><td>'+(i.n?i.n+' 張'+(x.d.kind==='style'?' <span class="pc-sm">（實拍 '+i.real+'／線稿 '+i.sk+'）</span>':''):'—')+'</td><td class="pc-sm">'+E(i.last.slice(0,10))+'</td></tr>').join('')+'</tbody></table>'+(rows.length>400?'<p class="pc-sm">只列前 400 筆，完整請按「匯出清單」（共 '+rows.length+' 筆）</p>':'');
   const inp=q('[data-q]');inp.oninput=()=>{qtxt=inp.value;const pos=inp.selectionStart;draw();const n=q('[data-q]');n.focus();try{n.setSelectionRange(pos,pos)}catch(_){}};
  }
@@ -111,7 +112,7 @@ function open(REF){
  q('[data-list]').onclick=e=>{const f=e.target.closest('[data-f]');if(f){filt=f.dataset.f;draw();return}const o=e.target.closest('[data-open]');if(o&&g.VRTHubOpen){const [k,key]=o.dataset.open.split('|');g.VRTHubOpen(k,key)}};
  q('[data-csv]').onclick=()=>{if(c)csv(c)};
  q('[data-tg]').onclick=async()=>{if(!c)return;const b=q('[data-tg]');b.disabled=true;b.textContent='傳送中…';try{await sendTg(summaryText(c,per));b.textContent='✅ 已發送'}catch(e){b.textContent='❌ '+String(e.message||e).slice(0,40)}finally{setTimeout(()=>{b.disabled=false;b.textContent='✈️ 發 Telegram 摘要'},6000)}};
- (cache&&Date.now()-cache.at<5*60e3?Promise.resolve(cache):collect(REF,d=>{q('[data-st]').textContent='讀取 '+d.icon+' '+d.zh+'…'})).then(r=>{c=r;draw()}).catch(e=>{q('[data-st]').textContent='❌ '+(e.message||e)});
+ (cache&&Date.now()-cache.at<5*60e3&&!cache.data.some(x=>x.err)?Promise.resolve(cache):collect(REF,(()=>{let n=0;return d=>{n++;q('[data-st]').textContent='已讀 '+n+'/'+DOMS.length+'（剛完成 '+d.icon+' '+d.zh+'）…款式清單最慢，約 1–2 分鐘'}})())).then(r=>{c=r;draw()}).catch(e=>{q('[data-st]').textContent='❌ '+(e.message||e)});
 }
 g.VRTPhotoCoverage={version:'1.0',open,collect,summaryText,stats,DOMS};
 })(window);
