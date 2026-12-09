@@ -33637,8 +33637,24 @@ window.rptCompute = function () {
 };
 
 /* ---------- 畫面 render ---------- */
+
+/* Report figures: actual daily output and three comparable matching rates. No forecast is treated as actual. */
+function vrtRptFigure(c,kind){
+ const canvas=document.createElement('canvas');canvas.width=1240;canvas.height=530;const x=canvas.getContext('2d');if(!x)return null;
+ x.fillStyle='#ffffff';x.fillRect(0,0,1240,530);x.fillStyle='#203864';x.font='bold 28px Arial, Microsoft JhengHei, sans-serif';
+ const tri=kind==='variance',rows=tri?[['Official vs actual',c.scheduleVariance?.metrics?.planActual?.score,'#3069A8'],['AI vs actual',c.scheduleVariance?.metrics?.aiActual?.score,'#248B79'],['AI vs official',c.scheduleVariance?.metrics?.aiPlan?.score,'#DA982A']]:c.wk.dates.map(d=>{const a=c.act.days.find(z=>z.date===d);return [d.slice(5),a?a.qty:null,'#3069A8',a?a.lines:null]});
+ x.fillText(tri?'三方排單相合度 / Schedule alignment (%)':'每日車縫產量 / Daily sewing output (pcs)',35,45);
+ const L=75,T=90,W=1110,H=340,maximum=tri?100:Math.max(1,...rows.map(z=>z[1]??0))*1.20;
+ x.strokeStyle='#D9E3ED';x.lineWidth=1;x.font='18px Arial, sans-serif';for(let j=0;j<=4;j++){const y=T+H-j*H/4;x.beginPath();x.moveTo(L,y);x.lineTo(L+W,y);x.stroke();x.fillStyle='#52657B';x.textAlign='right';x.fillText(String(Math.round(maximum*j/4)),L-10,y+6)}
+ const w=W/Math.max(rows.length,1);rows.forEach((z,i)=>{const mid=L+(i+.5)*w,bw=Math.min(w*.62,180);x.textAlign='center';x.font='bold 19px Arial, sans-serif';if(z[1]!==null&&z[1]!==undefined&&Number.isFinite(z[1])){const hh=Math.max(0,H*z[1]/maximum);x.fillStyle=z[2];x.fillRect(mid-bw/2,T+H-hh,bw,hh);x.fillStyle='#203864';x.fillText((tri?z[1].toFixed(1)+'%':Math.round(z[1]).toLocaleString('en-US')),mid,Math.max(T+15,T+H-hh-12));}else{x.fillStyle='#718096';x.fillText('N/A',mid,T+H-16)}x.fillStyle='#334155';x.font='18px Arial, sans-serif';x.fillText(z[0],mid,T+H+28);if(!tri&&z[3]!=null){x.font='16px Arial, sans-serif';x.fillText(z[3]+' lines',mid,T+H+50)}});
+ if(tri&&Number.isFinite(c.scheduleVariance?.target)){const y=T+H*(1-c.scheduleVariance.target/100);x.strokeStyle='#C84B4B';x.setLineDash([8,6]);x.beginPath();x.moveTo(L,y);x.lineTo(L+W,y);x.stroke();x.setLineDash([])}
+ x.textAlign='left';x.fillStyle='#52657B';x.font='17px Arial, Microsoft JhengHei, sans-serif';x.fillText(tri?'僅比較有實績／建議資料的範圍；AI回放非歷史預測。 N/A = no comparable data.':'數字來自車縫日報；缺日報留白。 Lines = recorded working lines, not shutdown evidence.',35,512);
+ return canvas;
+}
+
 function rptRender() {
   const c = RS.ctx, A = c.act, P = c.planMatched, PW = c.planWeek;if(document.getElementById('rptVariance'))document.getElementById('rptVariance').innerHTML=window.VRTScheduleVariance&&c.scheduleVariance?VRTScheduleVariance.html(c.scheduleVariance):'排單三方差異：需可核對的款式日報。';
+  const figs=document.getElementById('rptFigures');if(figs){figs.replaceChildren();for(const kind of ['daily','variance']){if(kind==='variance'&&!c.scheduleVariance)continue;const cv=vrtRptFigure(c,kind);if(cv){cv.style.width='100%';cv.style.height='auto';cv.setAttribute('role','img');cv.setAttribute('aria-label',kind==='daily'?'每日產量圖':'三方排單相合度圖');figs.appendChild(cv)}}}
   const K = (v, zh, en) => `<div style="background:#eef4fa;border-radius:8px;padding:12px 8px;text-align:center"><div style="font-size:20px;font-weight:800;color:#1f3864">${v}</div><div style="font-size:11px;font-weight:700;margin-top:4px">${zh}</div><div style="font-size:10px;color:#64748b">${en}</div></div>`;
   document.getElementById('rptKpi').innerHTML =
     K(rF(PW.qty), '整週排單（件）', 'Full-week plan') +
@@ -33731,6 +33747,8 @@ window.rptExport = function () {
   });
   if (c.notes) { add(PP(T('補充說明 Additional notes', { bold: true, color: NAVY }), { before: 160 })); c.notes.split('\n').filter(x => x.trim()).forEach(x => add(PP(T(x)))); }
 
+  const addFigure=kind=>{try{const cv=vrtRptFigure(c,kind);if(cv&&docx.ImageRun){const raw=atob(cv.toDataURL('image/png').split(',')[1]);const data=Uint8Array.from(raw,z=>z.charCodeAt(0));add(PP(new docx.ImageRun({data,transformation:{width:600,height:256},type:'png'}),{align:docx.AlignmentType.CENTER,after:100}));}}catch(e){add(PP(T('圖表未能生成 / Figure unavailable: '+String(e.message||e),{size:16,color:GRAY})));}};
+  addFigure('daily');
   add(H('二、計畫 vs 實績（各組）', '2. Plan versus Actual by Line'));
   const lw = [800, 950, 950, 900, 850, 850, 950, 900, 900, 1650];
   const lk = Array.from(new Set(Object.keys(P.lines).concat(Object.keys(A.lines)))).sort((a, b) => (parseInt(a.split(' ')[1]) || 0) - (parseInt(b.split(' ')[1]) || 0));
@@ -33763,7 +33781,7 @@ window.rptExport = function () {
   add(bi('達成率會受該週實績日數影響：未完成週的實績尚未涵蓋整週，達成率會偏低，判讀時請一併看實績日數欄。',
     'Attainment is affected by how many days carry actuals: in an unfinished week the actuals do not yet cover the full period and attainment reads low, so the days column should be read alongside it.'));
 
-  if(c.scheduleVariance&&window.VRTScheduleVariance){add(H('排單三方差異與改善','Schedule Variance and Recovery'));VRTScheduleVariance.summary(c.scheduleVariance).split('\n').forEach(x=>add(PP(T(x,{size:19}),{after:55})));}
+  if(c.scheduleVariance&&window.VRTScheduleVariance){add(H('排單三方差異與改善','Schedule Variance and Recovery'));addFigure('variance');VRTScheduleVariance.summary(c.scheduleVariance).split('\n').forEach(x=>add(PP(T(x,{size:19}),{after:55})));}
   add(H('五、資料檢核', '5. Data Audit'));
   const aw = [5400, 1400, 2900];
   const ars = [hr(aw, ['檢核項目 Check', '類型 Type', '結果 Result'])];
@@ -33825,7 +33843,7 @@ window.renderReport = async function () {
     </div>
     <div id="rptKpi" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:9px"></div>
   </div>
-  <div id="rptVariance"></div>
+  <div class="card"><div class="ct">📊 日產量與三方排單圖表 / Production and alignment</div><div id="rptFigures"></div></div><div id="rptVariance"></div>
   <div class="card"><div class="ct">🧵 計畫 vs 實績（各組）　Plan versus Actual by Line</div><div class="rsc" id="rptLines"></div></div>
   <div class="card"><div class="ct">🏷 客戶別排單　Plan by Customer</div><div class="rsc" id="rptCust"></div></div>
   <div class="card"><div class="ct">📈 近期趨勢　Recent Trend</div><div class="rsc" id="rptTrend"></div></div>
