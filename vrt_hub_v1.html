@@ -656,7 +656,7 @@ function sewerGroupsOld(){return once('sewer',async()=>{const db=await hrIdb();c
 /* v4.56（Paul 11/29）每一位員工都是一張卡（不只車工）：出勤、效率（🧪 模擬）、多能工、停工／支援，
    而且每一段都能再點下去 → 線別 → 款式 → 這條線的人 → 回到員工（循環）；同組同事、組長也能點。資料只讀 PSJHR 與平台雲端，不虛構。 */
 function empGroups(includeId){return once(includeId?'emp:'+includeId:'emp',async()=>{/* v4.61 同時開始讀：日報（車縫、品管）、人員雲端、PSJHR，不再一個等一個 */const PSW=loadTool('sewing',keepMonths(2)).catch(()=>({rows:[]})),PQC=loadTool('qc',keepMonths(2)).catch(()=>({rows:[]}));
-  await loadJs('vrt-people-v1.js?v=2.1.6');const VP=window.VRTPeople;if(!VP)throw new Error('人員模組載入失敗');const PCL=VP.loadCloud().catch(()=>{});
+  await loadJs('vrt-people-v1.js?v=2.1.7');const VP=window.VRTPeople;if(!VP)throw new Error('人員模組載入失敗');const PCL=VP.loadCloud().catch(()=>{});
   const h=await VP.loadHR();if(h.none||!h.people.length){const e=new Error('這台還沒有 PSJHR 員工資料。請先在這台打開一次 PSJHR（會自動下載），再回來這裡。');e.hr=true;throw e}
   await PCL;const map=VP.groupMap(),today=ymdToday();
   const {rows:sw}=await PSW;const days=lastDays(sw,30,r=>r.date),D=new Set(days);
