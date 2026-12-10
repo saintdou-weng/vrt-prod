@@ -88,7 +88,7 @@ html body .vv-heat button[data-level],html body .vx-waffle button[data-vx-status
 html body .vx-waffle button[data-vx-status]{display:block;width:100%;height:13px;border-radius:3px!important;cursor:pointer}
 html body .vv-heat button[data-level="0"]{box-shadow:none!important}
 html body .vv-heat button[data-level]:focus-visible,html body .vx-waffle button:focus-visible{outline:2px solid #1b263c!important;outline-offset:2px}
-html[data-vrt-motion=on] .vx-seen .vv-heat button[data-level]:not([data-level="0"]){animation:vx-cell calc(1.05s * var(--vx-time)) ease-out both;animation-delay:var(--vx-delay,0s)}
+/* 2026-12-10 Paul：熱圖跟「款式狀態 100 格」一樣，一格一格由左到右、由下往上出現，不閃 */html[data-vrt-motion=on] .vx-seen .vv-heat button[data-level]{animation:vx-waffle-rise clamp(.32s,calc(.45s * var(--vx-time)),1.25s) cubic-bezier(.18,.75,.24,1) both;animation-delay:calc(var(--vx-delay,0s) * clamp(1,var(--vx-time),2))}html[data-vrt-motion=on] .vx-seen:not(.vx-inview) .vv-heat button[data-level]{animation-play-state:paused}html body .vv-heat button[data-level]::after{content:none!important;animation:none!important}html[data-vrt-motion=off] .vv-heat button{opacity:1!important;transform:none!important;animation:none!important}html body .vv-heat thead th:first-child,html body .vv-heat tbody th{position:sticky;left:0;z-index:3}
 html[data-vrt-motion=on] .vx-waffle-wrap.vx-seen .vx-waffle button[data-vx-status]{animation:vx-waffle-rise clamp(.32s,calc(.45s * var(--vx-time)),1.25s) cubic-bezier(.18,.75,.24,1) both;animation-delay:calc(var(--vx-delay,0s) * clamp(1,var(--vx-time),2))}
 html[data-vrt-motion=on] .vx-waffle-wrap.vx-seen:not(.vx-inview) .vx-waffle button{animation-play-state:paused}
 @keyframes vx-waffle-rise{0%{opacity:0;transform:translateY(7px) scale(.65)}75%{opacity:1;transform:translateY(-1px) scale(1.025)}100%{opacity:1;transform:none}}
@@ -167,8 +167,14 @@ const heatColors=['#e3e9ee','#9bcdf8','#439cdd','#13a78b','#e7a42f'];
 function dataColors(){
  d.querySelectorAll('.vv-heat button[data-level]').forEach((b,i)=>{
    const color=heatColors[Number(b.dataset.level)]||heatColors[0];
-   if(b.dataset.vxDataColor!==color){b.dataset.vxDataColor=color;b.style.setProperty('--vx-data-color',color);b.style.setProperty('background',color,'important');b.style.setProperty('background-image','none','important');b.style.setProperty('--vx-delay',((i%14)*.075)+'s');}
+   if(b.dataset.vxDataColor!==color){b.dataset.vxDataColor=color;b.style.setProperty('--vx-data-color',color);b.style.setProperty('background',color,'important');b.style.setProperty('background-image','none','important');}
  });
+ /* 由下往上、由左到右的出現順序；線別欄固定在左邊（手機往右滑到最新日也看得到是哪一組），一打開就捲到最新日 */
+ d.querySelectorAll('table.vv-heat').forEach(t=>{const rows=[...t.tBodies[0]?.rows||[]],R=rows.length,C=Math.max(1,...rows.map(r=>r.querySelectorAll('button[data-level]').length));const step=Math.min(.035,2.6/Math.max(1,R*C));
+   rows.forEach((r,ri)=>r.querySelectorAll('button[data-level]').forEach((b,ci)=>b.style.setProperty('--vx-delay',(((R-1-ri)*C+ci)*step).toFixed(3)+'s')));
+   const pan=t.closest('.vv-panel,.vv-dialog,section,.vx-tile')||t.parentElement;let bg='';for(let e=pan;e&&!bg;e=e.parentElement){const c=getComputedStyle(e).backgroundColor;if(c&&c!=='transparent'&&!/rgba\(\s*0,\s*0,\s*0,\s*0\s*\)/.test(c))bg=c}
+   t.querySelectorAll('thead th:first-child,tbody th').forEach(h=>{h.style.background=bg||'var(--vv-bg)';h.style.boxShadow='4px 0 6px -4px rgba(0,0,0,.25)'});
+   const sc=t.closest('.vv-heat-scroll');if(sc&&!sc.dataset.vxEnd){sc.dataset.vxEnd='1';requestAnimationFrame(()=>{sc.scrollLeft=sc.scrollWidth})}});
  d.querySelectorAll('.vv-heat-scroll').forEach(watch);
 }
 function heatLegend(){d.querySelectorAll('[data-vv-panel="heat"],.vv-dialog').forEach(p=>{if(!p.querySelector('.vv-heat')||p.querySelector('.vx-heat-key'))return;const x=d.createElement('div');x.className='vx-heat-key';const labels=[L('無日報','No report'),L('低／零','Low/zero'),L('中','Medium'),L('較高','Higher'),L('高','High')];x.innerHTML=labels.map((v,i)=>'<span><i style="background:'+['#a6b2bf36','#9bcdf8','#439cdd','#13a78b','#e7a42f'][i]+'"></i>'+v+'</span>').join('');p.querySelector('.vv-heat-scroll')?.after(x)})}

@@ -17,7 +17,7 @@
 <script src="vrt-fabric-photo-audit-v1.js?v=20261206.fabaudit2"></script>
 <script src="vrt-photo-import-v1.js?v=20261206.styleaudit1"></script>
 <script src="vrt-effects-v1.js?v=20261203.1"></script>
-<script src="vrt-visual-enhance-v2.js?v=20261209.1" defer></script>
+<script src="vrt-visual-enhance-v2.js?v=20261210.1" defer></script>
 <script src="vrt-ui-fx-v1.js?v=20261203.1"></script>
 <script src="vrt-sample-v1.js?v=1.0.0"></script>
 <style>
@@ -238,10 +238,12 @@ $('#ieSourceAuditBtn').insertAdjacentHTML('afterend','<button class="btn" id="ac
 $('#accessoryPhotoAuditBtn').onclick=()=>{if(window.VRTAccessoryAudit)VRTAccessoryAudit.open(accGroups);};
 $('#photoLibBtn').insertAdjacentHTML('afterend','<button class="btn" id="photoCovBtn" title="哪些有照片、哪些沒有、各有多少；可匯出、發 Telegram">📷 照片覆蓋</button>');
 $('#photoCovBtn').onclick=()=>{if(window.VRTPhotoCoverage)VRTPhotoCoverage.open(REF);};
-setTimeout(()=>{try{const ids=[...document.querySelectorAll('.hdr .tools [data-vrt-effects-switch],.hdr .tools .vx-settings-btn')].concat(['stylePhotoAuditBtn','ieSourceAuditBtn','accessoryPhotoAuditBtn','fabricPhotoAuditBtn','accessoryBasicBtn','partPhotoAuditBtn'].map(i=>document.getElementById(i))).filter(Boolean);if(!ids.length)return;
+setTimeout(()=>{try{const ids=([]).concat(['stylePhotoAuditBtn','ieSourceAuditBtn','accessoryPhotoAuditBtn','fabricPhotoAuditBtn','accessoryBasicBtn','partPhotoAuditBtn'].map(i=>document.getElementById(i))).filter(Boolean);if(!ids.length)return;
  const d=document.createElement('details');d.className='tooldd';d.innerHTML='<summary class="btn">⋯ 更多</summary><div class="tooldd-m"></div>';document.querySelector('.hdr .tools').appendChild(d);const m=d.querySelector('.tooldd-m');ids.forEach(b=>m.appendChild(b));
  const st=document.createElement('style');st.textContent='.tooldd{position:relative;display:inline-block}.tooldd summary{list-style:none;cursor:pointer}.tooldd summary::-webkit-details-marker{display:none}.tooldd-m{position:absolute;z-index:50;top:100%;right:0;display:flex;flex-direction:column;gap:4px;padding:6px;border-radius:10px;background:var(--card,#1e293b);box-shadow:0 8px 24px rgba(0,0,0,.35);min-width:180px}';document.head.appendChild(st);
- document.addEventListener('click',e=>{if(!d.contains(e.target))d.open=false});new MutationObserver(()=>{document.querySelectorAll('.hdr .tools > .vx-settings-btn,.hdr .tools > [data-vrt-effects-switch]').forEach(x=>m.prepend(x))}).observe(document.querySelector('.hdr .tools'),{childList:true})}catch(_){}},0);
+ document.addEventListener('click',e=>{if(!d.contains(e.target))d.open=false});/* v4.74 Paul 12/10：特效按鈕移到左下角，跟調色盤 🎨 放一起 */
+const fxDock=()=>{const vp=document.getElementById('vpBtn');if(!vp)return false;let box=document.getElementById('fxDock');if(!box){box=document.createElement('span');box.id='fxDock';box.style.cssText='display:inline-flex;gap:4px;align-items:center;margin-left:4px;vertical-align:middle';vp.after(box);const st3=document.createElement('style');st3.textContent='#fxDock .btn,#fxDock button{padding:3px 7px!important;font-size:11px!important;min-height:0!important;line-height:1.2;border-radius:999px!important}';document.head.appendChild(st3)}document.querySelectorAll('.hdr [data-vrt-effects-switch],.hdr .vx-settings-btn').forEach(x=>box.appendChild(x));return true};
+fxDock();{let q=0;const mo=new MutationObserver(()=>{if(q)return;q=1;requestAnimationFrame(()=>{q=0;fxDock();const b=document.getElementById('fxDock');if(b&&b.children.length>=2)mo.disconnect()})});mo.observe(document.body,{childList:true,subtree:true});setTimeout(()=>mo.disconnect(),30000)}}catch(_){}},0);
 /* v4.73 Paul 12/10：手機上方兩列太佔位 → 標題＋工具同一列（工具橫向滑）、入口一列、分頁一列 */
 {const st2=document.createElement('style');st2.textContent='@media(max-width:760px){.hdr{flex-wrap:wrap;row-gap:4px}.hdr h1{max-width:34vw;overflow:hidden;text-overflow:ellipsis}.hdr .tools{flex:1 1 0;min-width:0;flex-wrap:nowrap;overflow-x:auto;overflow-y:visible;-webkit-overflow-scrolling:touch;scrollbar-width:none}.hdr .tools::-webkit-scrollbar{display:none}.hdr .tools .btn,.hdr .tools summary.btn{flex:0 0 auto;padding:4px 8px!important;font-size:12px!important;min-height:0!important;line-height:1.3}.tooldd{position:static}.tooldd-m{position:fixed;top:44px;right:8px;left:auto}.hub-pick a{font-size:12px}#tabs button{padding:6px 10px;font-size:13px}}';document.head.appendChild(st2)}
 $('#photoCovBtn').insertAdjacentHTML('afterend','<button class="btn" id="machineNeedBtn" title="每條線要幾台機、清冊有幾台、缺的從哪裡借">⚙️ 機台夠不夠</button>');
