@@ -156,4 +156,4 @@ for(const p of d.querySelectorAll('#vpPanel,#vmPanel'))if(p.querySelector('.psj-
 })();
 
 /* Shared page chart controls and touch interaction; no homepage layout changes. */
-(()=>{if(document.querySelector('script[src*="vrt-liquid-nav.js"]')||window.VRTLiq20261206)return;const x=document.createElement('script');x.src='https://saintdou-weng.github.io/ac-admin/shared/vrt-liquid-nav.js?v=20261206.23';x.defer=true;(document.head||document.documentElement).append(x)})();
+(()=>{if(document.querySelector('script[src*="vrt-liquid-nav.js"]')||window.VRTLiq20261206)return;const x=document.createElement('script');x.src='https://saintdou-weng.github.io/ac-admin/shared/vrt-liquid-nav.js?v=20261210.24';x.defer=true;(document.head||document.documentElement).append(x)})();
