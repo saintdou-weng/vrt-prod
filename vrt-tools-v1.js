@@ -34,20 +34,21 @@ const AREAS=[['sew','車間','Sewing floor','ផ្នែកដេរ'],['fg','�
 const AREA=Object.fromEntries(AREAS.map(a=>[a[0],a]));
 const STATUS=[['ok','良好','Good','ល្អ','#059669'],['repair','待修','Needs repair','ត្រូវជួសជុល','#d97706'],['scrap','報廢','Scrapped','បោះបង់','#64748b'],['lost','遺失','Missing','បាត់','#dc2626']];
 const STA=Object.fromEntries(STATUS.map(s=>[s[0],s]));
-let ROWS=[],LOADED=false,LOADING=null;const LIS=[];
+let ROWS=[],LOADED=false,LOADING=null,SYNC='idle';const LIS=[];/* SYNC：idle／loading（讀雲端中）／ok／fail（雲端讀不到）／local（沒設定雲端） */
+function st(x){SYNC=x;LIS.forEach(f=>{try{f(ROWS)}catch(_){}})}
 function gas(){try{if(g.VRTPlatform&&g.VRTPlatform.getGasUrl){const u=g.VRTPlatform.getGasUrl();if(u)return u}}catch(_){}try{return (g.VRT_DEPLOY_CONFIG&&g.VRT_DEPLOY_CONFIG.gasUrl)||localStorage.getItem('vrt_portal_gas_url')||''}catch(_){return ''}}
 function idb(){return new Promise((res,rej)=>{const q=indexedDB.open(IDB,1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})}
 async function iget(k){const d=await idb();return new Promise(r=>{const t=d.transaction('kv').objectStore('kv').get(k);t.onsuccess=()=>r(t.result);t.onerror=()=>r(null)})}
 async function iset(k,v){const d=await idb();return new Promise(r=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>r(true);t.onerror=()=>r(false)})}
 function set(rows){ROWS=(rows||[]).filter(r=>r&&r.id);LOADED=true;LIS.forEach(f=>{try{f(ROWS)}catch(_){}})}
 async function load(force){if(LOADING&&!force)return LOADING;
-  return LOADING=(async()=>{const c=await iget(CACHE).catch(()=>null);if(c&&c.rows&&!LOADED)set(c.rows);const G=gas();if(!G){if(!LOADED)set([]);return ROWS}
+  return LOADING=(async()=>{SYNC='loading';const c=await iget(CACHE).catch(()=>null);if(c&&c.rows&&!LOADED)set(c.rows);const G=gas();if(!G){SYNC='local';if(!LOADED)set([]);else st('local');return ROWS}
     try{const m=await fetch(G+'?action=smartManifest&tool='+TOOL+'&t='+Date.now(),{redirect:'follow',cache:'no-store'}).then(r=>r.json());const d=m.data||m;const H=d.hashes||{};
       g.VRTTools._cloudOk=true;
-      if(!d.exists&&!Object.keys(H).length){if(!LOADED)set([]);return ROWS}
+      if(!d.exists&&!Object.keys(H).length){SYNC='ok';if(!LOADED)set([]);else st('ok');return ROWS}
       const ch=(c&&c.h)||{},cb=(c&&c.b)||{},b={},h={};
       await Promise.all(Object.keys(H).map(async k=>{if(ch[k]===H[k]&&cb[k]){b[k]=cb[k];h[k]=H[k];return}const j=await fetch(G+'?action=smartBucket&tool='+TOOL+'&bucket='+encodeURIComponent(k)+'&hash='+encodeURIComponent(H[k])+'&t='+Date.now(),{redirect:'follow',cache:'no-store'}).then(r=>r.json());const dd=j.data||j;b[k]=dd.records||dd.rows||[];h[k]=H[k]}));
-      const rows=Object.values(b).flat();await iset(CACHE,{rows,h,b,at:new Date().toISOString()});set(rows)}catch(e){console.warn('[VRTTools] cloud',e);if(!LOADED)set(c&&c.rows||[])}
+      const rows=Object.values(b).flat();await iset(CACHE,{rows,h,b,at:new Date().toISOString()});SYNC='ok';set(rows)}catch(e){console.warn('[VRTTools] cloud',e);SYNC='fail';if(!LOADED)set(c&&c.rows||[]);else st('fail')}
     return ROWS})()}
 function smartSync(){return new Promise((res,rej)=>{if(g.VRTSmartSync)return res(g.VRTSmartSync);const s=document.createElement('script');s.src='vrt-smart-sync-v3.js?v=4.19.0';s.onload=()=>g.VRTSmartSync?res(g.VRTSmartSync):rej(new Error('Smart Sync 沒載入'));s.onerror=()=>rej(new Error('Smart Sync 沒載入'));document.head.appendChild(s)})}
 /* 寫：整份上傳（依類別分桶 p:tools_pallet…，只傳有變的桶）；刪除＝標記 deleted，不真的刪 */
@@ -61,5 +62,5 @@ function upsert(rec,rows){rows=(rows||ROWS).slice();const now=new Date().toISOSt
   if(!rec.code)rec.code=nextCode(rec.cat,rec.site,rows);if(!rec.id)rec.id='T'+rec.code.replace(/[^A-Z0-9]/gi,'')+'_'+Math.random().toString(36).slice(2,6);
   const i=rows.findIndex(r=>r.id===rec.id);if(i>=0)rows[i]=Object.assign({},rows[i],rec);else rows.push(Object.assign({createdAt:now},rec));return rows}
 const byCode=c=>{c=String(c||'').trim().toUpperCase();return ROWS.find(r=>!r.deleted&&String(r.code||'').toUpperCase()===c)};
-g.VRTTools={version:'1.0.0',CATS,CAT,SITES,AREAS,AREA,STATUS,STA,load,save,upsert,nextCode,byCode,rows:()=>ROWS.filter(r=>!r.deleted),all:()=>ROWS,on:f=>LIS.push(f)};
+g.VRTTools={version:'1.0.2',state:()=>SYNC,CATS,CAT,SITES,AREAS,AREA,STATUS,STA,load,save,upsert,nextCode,byCode,rows:()=>ROWS.filter(r=>!r.deleted),all:()=>ROWS,on:f=>LIS.push(f)};
 })(window);
