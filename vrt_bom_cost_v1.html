@@ -28,12 +28,12 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}th,td{border-bottom:1
 .wrn{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;border-radius:8px;padding:4px 8px;font-size:12px;margin-top:6px}
 header{padding:6px 10px}header h1{font-size:15px}
 #more{display:block;margin:8px auto;border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 16px;font:inherit;cursor:pointer}
-</style></head><body>
+</style><style>#list table tr>th:first-child,#list table tr>td:first-child{position:sticky;left:0;background:var(--card,#fff);z-index:2;box-shadow:2px 0 3px #0002}#list table tr>th:first-child{z-index:3}#more[hidden]{display:none!important}</style></head><body>
 <header><h1 id="ttl">📊 BOM 對照成本</h1><div class="seg" id="lng"><button data-l="zh">中</button><button data-l="en">EN</button><button data-l="km">ខ្មែរ</button></div></header>
 <main>
 <div class="bar"><div class="seg" id="per"><button data-p="d">日</button><button data-p="w">週</button><button data-p="m">月</button><button data-p="y">年</button></div>
  <button class="nav" id="prev">◀</button><b id="plab" style="min-width:110px;text-align:center"></b><button class="nav" id="next">▶</button><button class="nav" id="today">今天</button></div>
-<div class="bar"><select id="cust"></select><select id="stat"></select><select id="ohsel"></select><input type="search" id="q" placeholder="🔍 款號／PO／品名"></div>
+<div class="bar"><details style="min-width:140px"><summary id="custLabel">客戶多選 / Customers</summary><select id="cust" multiple size="5" style="width:100%;min-height:110px"></select><button type="button" id="custClear">清除 / Clear</button></details><select id="stat"></select><select id="ohsel"></select><input type="search" id="q" placeholder="🔍 款號／PO／品名"></div>
 <div id="msg" class="note"></div>
 <div class="kpis" id="kpis"></div>
 <div class="bar"><div class="seg" id="view"><button data-v="card">🃏 卡片</button><button data-v="bom">📋 BOM 清單</button><button data-v="cost">💰 成本分類</button></div></div>
@@ -58,10 +58,11 @@ const N=s=>String(s==null?'':s).toUpperCase().replace(/[^A-Z0-9㐀-鿿]+/g,'');
 const custKey=v=>String(v||'').toUpperCase().replace(/\(.*?\)/g,'').replace(/[^A-Z0-9 ]/g,' ').replace(/\b(INC|LTD|PTE|CO|LLC|CORP|SUPPLY|S)\b/g,' ').replace(/\s+/g,' ').trim().split(' ').slice(0,2).join(' ');
 const HUB=(()=>{try{return parent!==window&&parent.VRT_REF&&parent.VRT_REF.style?parent:null}catch(_){return null}})();
 const ymd=d=>{const x=new Date(d);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')};
-let VIEW='card';let PER=(()=>{try{return localStorage.getItem('vrt_bc_per')||'m'}catch(_){return 'm'}})(),REFD=new Date(),CUST='',STAT='',Q='',OHM='base',SHOW=30,OPEN=null;
+let VIEW='card';let PER=(()=>{try{return localStorage.getItem('vrt_bc_per')||'m'}catch(_){return 'm'}})(),REFD=new Date(),CUST=[],STAT='',Q='',OHM='base',SHOW=30,OPEN=null;
 const ST={styles:[],erp:null,acc:null,rates:null,price:null};
 function range(){const d=new Date(REFD);let a,b;if(PER==='d'){a=b=ymd(d)}else if(PER==='w'){const w=(d.getDay()+6)%7;const s=new Date(d);s.setDate(d.getDate()-w);const e=new Date(s);e.setDate(s.getDate()+6);a=ymd(s);b=ymd(e)}
   else if(PER==='m'){a=ymd(new Date(d.getFullYear(),d.getMonth(),1));b=ymd(new Date(d.getFullYear(),d.getMonth()+1,0))}else{a=d.getFullYear()+'-01-01';b=d.getFullYear()+'-12-31'}return [a,b]}
+function latestPeriod(){const today=ymd(new Date());let ds=ST.styles.flatMap(g=>[...(g.sew||[]).map(r=>r.date),...(g.cut||[]).map(r=>r.date),...(g.plan||[]).map(r=>r.startDate||r.month)]).map(v=>String(v||'').slice(0,10)).filter(v=>/^\d{4}-\d{2}(-\d{2})?$/.test(v)).map(v=>v.length===7?v+'-01':v).filter(v=>v<=today).sort();if(ds.length)REFD=new Date(ds[ds.length-1]+'T12:00:00');}
 function step(k){const d=new Date(REFD);if(PER==='d')d.setDate(d.getDate()+k);else if(PER==='w')d.setDate(d.getDate()+7*k);else if(PER==='m')d.setMonth(d.getMonth()+k);else d.setFullYear(d.getFullYear()+k);REFD=d;draw()}
 /* ── PSJERP（同網域、同一台裝置）：採購單價、ACC 工資／製費 ── */
 function idbGet(db,key){return new Promise(res=>{try{const q=indexedDB.open(db);q.onupgradeneeded=()=>{try{q.transaction.abort()}catch(_){}res(null)};q.onsuccess=()=>{try{const t=q.result.transaction('kv').objectStore('kv').get(key);t.onsuccess=()=>{res(t.result||null);q.result.close()};t.onerror=()=>res(null)}catch(e){res(null)}};q.onerror=()=>res(null)}catch(e){res(null)}})}
@@ -163,14 +164,14 @@ function paintStatic(){$('ttl').textContent='📊 '+T('BOM 對照成本','BOM vs
 document.addEventListener('change',e=>{const t=e.target.closest('[data-tm]');if(!t)return;const c=t.dataset.tm,f=t.dataset.f;TERMS[c]=Object.assign({},TERMS[c],{[f]:f==='t'?t.value:+t.value||0});try{localStorage.setItem('vrt_bc_terms',JSON.stringify(TERMS))}catch(_){}draw()});
 document.addEventListener('click',e=>{if(e.target.id!=='tmadd')return;const v=String(($('tmnew')||{}).value||'').trim().toUpperCase();if(!v)return;TERMS[v]={t:'DDP',fr:0.18,duty:10,base:0};try{localStorage.setItem('vrt_bc_terms',JSON.stringify(TERMS))}catch(_){}draw()});
 document.querySelectorAll('#per button').forEach(b=>{b.textContent=pl[b.dataset.p];b.classList.toggle('on',b.dataset.p===PER)});
-  $('today').textContent=T('今天','Today','ថ្ងៃនេះ');$('q').placeholder='🔍 '+T('款號／PO／品名','Style / PO / item','ម៉ូដ / PO');
+  $('today').textContent=T('最新資料','Latest data','ទិន្នន័យថ្មី');$('q').placeholder='🔍 '+T('款號／PO／品名','Style / PO / item','ម៉ូដ / PO');
   $('stat').innerHTML=[['',T('全部 BOM 狀態','All BOM status','ទាំងអស់')],['ok','✅ '+T('有 BOM','Has BOM','មាន BOM')],['dr','📝 '+T('預擬（參考相近款）','Draft (similar style)','ព្រាង')],['no','❌ '+T('沒有 BOM','No BOM','គ្មាន BOM')],['red','🔴 '+T('現在算是虧的','Loss at current cost','ខាត')]].map(x=>`<option value="${x[0]}"${STAT===x[0]?' selected':''}>${x[1]}</option>`).join('');
   const r=ST.rates;$('ohsel').innerHTML=[['base',T('製費 = 人工 × 50%（基準）','Overhead = labour × 50% (base)','ថ្លៃផលិត 50%')],['acc',T('製費 = ACC 實際比例','Overhead = ACC actual ratio','ACC ជាក់ស្ដែង')+(r?'（'+F(r.ratio*100,1)+'%）':'')]].map(x=>`<option value="${x[0]}"${OHM===x[0]?' selected':''}>${x[1]}</option>`).join('')}
 function draw(){paintStatic();const vl={card:'🃏 '+T('卡片','Cards',''),bom:'📋 '+T('BOM 清單','BOM list',''),cost:'💰 '+T('成本分類','Cost categories','')};document.querySelectorAll('#view button').forEach(b=>b.textContent=vl[b.dataset.v]);if(!document.querySelector('#terms details[open]'))$('terms').innerHTML=termsBox();const [a,b]=range();$('plab').textContent=PER==='d'?a:PER==='y'?a.slice(0,4):PER==='m'?a.slice(0,7):a.slice(5)+' ~ '+b.slice(5);
   const custs=new Map();const rows=[];ST.styles.forEach(g=>{const rg=inRange(g,a,b);if(!rg.hit)return;const c=cost(g,rg,a,b);const pcs=rg.sew.reduce((s,r)=>s+(+r.pieces||0),0);const pos=[...new Set(rg.plan.map(r=>r.po).concat(rg.sew.map(r=>r.po)).filter(Boolean))];
     if(g.cust)custs.set(custKey(g.cust),g.cust);rows.push({g,rg,c,pcs,pos})});
-  $('cust').innerHTML=`<option value="">${T('全部客戶','All customers','អតិថិជនទាំងអស់')}</option>`+[...custs].sort((x,y)=>x[1].localeCompare(y[1])).map(([k,v])=>`<option value="${E(k)}"${CUST===k?' selected':''}>${E(v)}</option>`).join('');
-  const q=N(Q);let L=rows.filter(r=>(!CUST||custKey(r.g.cust)===CUST)&&(!STAT||(STAT==='red'?r.c.light==='🔴':r.c.st===STAT))&&(!q||N([r.g.title,r.g.name,r.g.cust,...r.pos].join(' ')).includes(q)));
+  $('cust').innerHTML=`<option value="">${T('全部客戶','All customers','អតិថិជនទាំងអស់')}</option>`+[...custs].sort((x,y)=>x[1].localeCompare(y[1])).map(([k,v])=>`<option value="${E(k)}"${CUST.includes(k)?' selected':''}>${E(v)}</option>`).join('');
+  $('custLabel').textContent=T('客戶','Customers','')+' · '+(CUST.length||T('全部','All',''));const q=N(Q);let L=rows.filter(r=>(!CUST.length||CUST.includes(custKey(r.g.cust)))&&(!STAT||(STAT==='red'?r.c.light==='🔴':r.c.st===STAT))&&(!q||N([r.g.title,r.g.name,r.g.cust,...r.pos].join(' ')).includes(q)));
   L.sort((x,y)=>y.pcs-x.pcs||String(y.g.last).localeCompare(String(x.g.last)));
   /* KPI */const w=(f)=>{let s=0,n=0;L.forEach(r=>{const v=f(r);if(v!=null&&r.pcs>0){s+=v*r.pcs;n+=r.pcs}});return n?s/n:null};
   const cnt=k=>L.filter(r=>r.c.st===k).length;
@@ -181,7 +182,7 @@ function draw(){paintStatic();const vl={card:'🃏 '+T('卡片','Cards',''),bom:
   if(VIEW==='bom'){$('list').innerHTML=bomTable(L);$('more').hidden=true;$('how').innerHTML=howHtml();return}
   if(VIEW==='cost'){$('list').innerHTML=costTable(L);$('more').hidden=true;$('how').innerHTML=howHtml();return}
   $('list').innerHTML=show.length?show.map(cardHtml).join(''):`<div class="box">${HUB?T('這段期間沒有排單或生產紀錄的款。換一個日／週／月／年看看。','No styles with plan or production in this period.','គ្មាន'):''}</div>`;
-  $('more').hidden=L.length<=SHOW;$('more').textContent=T('再顯示 30 款','Show 30 more','បង្ហាញបន្ថែម')+'（'+(L.length-SHOW)+'）';
+  $('more').hidden=L.length<=SHOW;$('more').textContent=T('再顯示 30 款','Show 30 more','បង្ហាញបន្ថែម')+'（'+Math.max(0,L.length-SHOW)+'）';
   $('how').innerHTML=howHtml()}
 function bomTable(L){if(!L.length)return `<div class="box">${T('這段期間沒有款','No styles in period','')}</div>`;
   return `<div class="box" style="overflow:auto"><h3>📋 ${T('BOM 清單（這段期間的款）','BOM list (styles in period)','')}</h3><table><tr><th>${T('款號','Style','')}</th><th>${T('客戶','Customer','')}</th><th>BOM</th><th class="n">${T('主料項','Main','')}</th><th class="n">${T('副料項','Trims','')}</th><th class="n">${T('主料$/件','Main $/pc','')}</th><th class="n">${T('副料$/件','Trims $/pc','')}</th><th class="n">${T('沒單價','No price','')}</th><th>${T('來源','Source','')}</th></tr>`+
@@ -245,12 +246,12 @@ document.addEventListener('click',e=>{const o=e.target.closest('[data-open]');if
   const go=e.target.closest('[data-go]');if(go){if(HUB)HUB.location.hash='#'+go.dataset.go;else location.href='vrt_hub_v1.html#'+go.dataset.go;return}
   const t=e.target.closest('[data-tog]');if(t){if(VIEW!=='card'){VIEW='card';OPEN=t.dataset.tog;Q='';draw();const c0=document.querySelector('.card[data-k="'+CSS.escape(t.dataset.tog)+'"]');if(c0)c0.scrollIntoView({block:'start'});return}OPEN=OPEN===t.dataset.tog?null:t.dataset.tog;draw();const c=document.querySelector('.card[data-k="'+CSS.escape(t.dataset.tog)+'"]');if(c&&OPEN)c.scrollIntoView({block:'nearest'})}});
 document.querySelectorAll('#per button').forEach(b=>b.onclick=()=>{PER=b.dataset.p;try{localStorage.setItem('vrt_bc_per',PER)}catch(_){}draw()});
-$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('today').onclick=()=>{REFD=new Date();draw()};
-$('cust').onchange=e=>{CUST=e.target.value;draw()};$('stat').onchange=e=>{STAT=e.target.value;draw()};$('ohsel').onchange=e=>{OHM=e.target.value;draw()};
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('today').onclick=()=>{latestPeriod();draw()};
+$('cust').onchange=e=>{CUST=[...e.target.selectedOptions].map(o=>o.value).filter(Boolean);SHOW=30;draw()};$('custClear').onclick=()=>{CUST=[];draw()};$('stat').onchange=e=>{STAT=e.target.value;draw()};$('ohsel').onchange=e=>{OHM=e.target.value;draw()};
 let qt;$('q').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{Q=e.target.value;SHOW=30;draw()},250)};$('more').onclick=()=>{SHOW+=30;draw()};
 document.querySelectorAll('#lng button').forEach(b=>b.onclick=()=>{LG=b.dataset.l;try{localStorage.setItem('vrt_lang',LG)}catch(_){}draw()});
 (async()=>{paintStatic();if(!HUB){$('msg').innerHTML=T('這頁要從生產平台開（款式 → BOM 對照成本），才讀得到款式、車縫、排單資料。','Open this page from the production platform (Style → BOM vs cost).','')+` <a href="vrt_hub_v1.html#style/bomcost">→ ${T('打開生產平台','Open platform','')}</a>`;return}
   $('msg').textContent='⏳ '+T('讀取款式、BOM、車縫、排單…','Loading styles, BOM, sewing, plan…','');
-  try{const [l]=await Promise.all([HUB.VRT_REF.style(),loadErp()]);ST.styles=l||[];$('msg').textContent='';draw()}catch(e){$('msg').textContent='⚠ '+(e.message||e)}})();
+  try{const [l]=await Promise.all([HUB.VRT_REF.style(),loadErp()]);ST.styles=l||[];latestPeriod();$('msg').textContent='';draw()}catch(e){$('msg').textContent='⚠ '+(e.message||e)}})();
 window.__BC={ST,cost,draftFor,inRange,range};
 </script></body></html>
