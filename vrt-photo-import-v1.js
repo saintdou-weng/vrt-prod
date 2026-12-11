@@ -252,20 +252,51 @@ const guessHead=t=>{const s=String(t).toUpperCase();/* 順序有意義：瑕疵 
   if(/TRIM|ACCESSOR|輔料|副料/.test(s))return 'accessory';if(/FABRIC|布料|ក្រណាត់/.test(s))return 'fabric';if(/STYLE|款式|款號/.test(s))return 'style';return ''};
 const guessDomain=t=>{const s=String(t).toUpperCase();if(/STITCH|SEAM|PUCKER|TRIM|RAW EDGE|LABEL|STAIN|HOLE|SHADE|瑕疵|跳針|漏針/.test(s))return 'defect';if(/NEEDLE\b|機針|縫紉機針/.test(s)&&!/PLATE|針板/.test(s))return 'needle';if(/HOOK|FEED DOG|PLATE|KNIFE|BLADE|LOOPER|SPRING|旋梭|送布牙|針板|刀/.test(s))return 'parts';if(/FABRIC|TWILL|JERSEY|布/.test(s))return 'fabric';return ''};
 
+const strictMaterial=d=>d==='fabric'||d==='accessory';
+const exactCode=v=>String(v??'').trim().toUpperCase();
+function exactItem(code,items){const c=exactCode(code);if(!c)return null;
+  const hit=items.filter(it=>exactCode(it.key)===c||exactCode(it.code)===c);
+  return hit.length===1?hit[0]:null;
+}
+async function importReviewed(rows,{domain,add,push,pending}){
+  let added=0,duplicate=0,failed=0,held=0,syncError='';
+  const keep=[];
+  for(const r of rows){
+    r.error='';
+    if(!r.on||!r.match&&(strictMaterial(domain)||!r.newName)){
+      held++;keep.push(r);continue;
+    }
+    try{
+      const x=await add(r);
+      const n=Number(x?.added)||0,d=Number(x?.dup)||0;
+      if(n>0)added+=n;if(d>0)duplicate+=d;
+      if(!n&&!d||x?.err?.length)throw Error((x?.err||[]).join('；')||'照片未儲存');
+    }catch(e){failed++;r.error=String(e?.message||e);keep.push(r);}
+  }
+  if(added){try{await push()}catch(e){syncError=String(e?.message||e);}}
+  return {added,duplicate,failed,held,keep,syncError,pending:added?pending():0};
+}
+
 /* ── 畫面 ── */
 function open(opt){opt=opt||{};const P=g.VRTPhotos;if(!P)return;const DOMS=P.DOMAINS;let dom=opt.domain||'defect',rows=[],items=[],slot='ref';
   const el=document.createElement('div');el.className='vp-lib';el.style.zIndex=9997;document.body.appendChild(el);
   el.innerHTML=`<div class="vp-lib-box"><div class="vp-lib-hd"><span style="font-size:20px">📥</span><b>匯入照片對照表 Import photo chart</b><button class="vp-btn ghost" data-a="x">✕</button></div><div class="vp-lib-body"><div class="vp" id="piBody"></div></div></div>`;
   el.addEventListener('click',e=>{if(e.target===el||e.target.closest('[data-a=x]'))el.remove()});const B=el.querySelector('#piBody');let logs=[];const log=m=>{logs.push(m);const l=B.querySelector('#piLog');if(l)l.innerHTML=logs.slice(-6).map(E).join('<br>')};
   const loadItems=async()=>{items=[];try{let up=null;try{up=g.parent&&g.parent!==g?g.parent.VRTPhotoItems:null}catch(_){}const own=g.VRTPhotoItems;const src=opt.items||(own&&own.full?own:null)||(up&&up.full?up:null)||own||up;/* 入口頁裡的子頁面用入口頁的清單 */items=src?await src(dom)||[]:[]}catch(_){items=[]}};
-  function best(r){let b=null,bs=0;items.forEach(it=>{const s=score(r,it);if(s>bs){bs=s;b=it}});return bs>=1.2?b:null}
+  function best(r){if(strictMaterial(dom))return exactItem(r.code,items);let b=null,bs=0;items.forEach(it=>{const s=score(r,it);if(s>bs){bs=s;b=it}});return bs>=1.2?b:null}
+  function reselect(r,reset=false){
+    r.match=best(r.p);r.newName=r.match||strictMaterial(dom)?'':(r.p.code||r.p.name||'');
+    if(strictMaterial(dom)||reset)r.on=Boolean(r.match||r.newName);
+    r.error='';
+  }
+  let importing=false;
   function paint(){const dsel=DOMS.map(d=>`<option value="${d[0]}" ${d[0]===dom?'selected':''}>${d[1]} ${E(d[2])}</option>`).join('');
     B.innerHTML=`<div class="vp-sec"><div class="vp-h"><b>1️⃣ 選檔案</b><span class="vp-n">Excel／PDF／Word／JPG／PNG／ZIP／Outlook 信件，一列＝編號＋照片＋名稱（像瑕疵對照表、零件示意圖）</span></div>
       <div class="vp-h"><label class="vp-btn">📂 選檔案 Choose files<input type="file" multiple accept=".xls,.xlsx,.xlsm,.pdf,.docx,.zip,.msg,.eml,image/*" id="piFile"></label>
        <span>放到：</span><select class="vp-in" id="piDom">${dsel}</select>
        <select class="vp-in" id="piSlot"><option value="ref" ${slot==='ref'?'selected':''}>⭐ 標準照 Standard</option><option value="month" ${slot==='month'?'selected':''}>⚠️ 本月異常 This month</option></select></div>
       <div class="vp-st busy" id="piLog" style="${logs.length?'':'display:none'}">${logs.slice(-6).map(E).join('<br>')}</div></div>
-     ${rows.length?`<div class="vp-sec"><div class="vp-h"><b>2️⃣ 核對：每一列對到哪個${E((DOMS.find(d=>d[0]===dom)||[])[2]||'')}</b><span class="vp-n">${rows.filter(r=>r.on&&(r.match||r.newName)).length}／${rows.length} 列會匯入 · 綠＝自動對到，黃＝新的名稱，紅＝還沒有名稱（不會匯入）</span><span class="vp-sp"></span><button class="vp-btn" id="piGo">✅ 匯入 ${rows.filter(r=>r.on&&(r.match||r.newName)).length} 張</button></div>
+     ${rows.length?`<div class="vp-sec"><div class="vp-h"><b>2️⃣ 核對：每一列對到哪個${E((DOMS.find(d=>d[0]===dom)||[])[2]||'')}</b><span class="vp-n">${rows.filter(r=>r.on&&(r.match||r.newName)).length}／${rows.length} 列會匯入 · 綠＝已配對，未勾選或未配對的列會保留</span><span class="vp-sp"></span><button class="vp-btn" id="piGo">✅ 匯入 ${rows.filter(r=>r.on&&(r.match||r.newName)).length} 張</button></div>
       <datalist id="piList">${items.map(it=>`<option value="${E(it.key)}">${E(it.name&&it.name!==it.key?it.name:'')}</option>`).join('')}</datalist>
       <style>@media (max-width:640px){.pi-t tr{display:grid;grid-template-columns:30px 100px 1fr}.pi-t tr>td:last-child{grid-column:1/-1;padding-left:36px!important}.pi-t tr.pi-h{display:none}}</style><div style="overflow-x:auto"><table class="pi-t" style="border-collapse:collapse;width:100%;font-size:12px"><tr class="pi-h" style="color:var(--vp-mut);font-size:11px;text-align:left"><th></th><th>照片 Photo</th><th>Excel 這一列 Row in file</th><th>放到哪個${E((DOMS.find(d=>d[0]===dom)||[])[2]||'')} → Item</th></tr>${rows.map((r,i)=>{const key=r.match?r.match.key:(r.newName||'');const ps=key&&P.summary?P.summary(dom,key):null;
         return `<tr style="border-top:1px solid var(--vp-line);background:${!r.on?'transparent':r.match?'rgba(16,185,129,.08)':r.newName?'rgba(245,158,11,.10)':'rgba(239,68,68,.10)'}">
@@ -273,38 +304,52 @@ function open(opt){opt=opt||{};const P=g.VRTPhotos;if(!P)return;const DOMS=P.DOM
         <td style="padding:6px;min-width:180px">${r.p.code?`<b style="font-size:13px">${E(r.p.code)}</b> `:''}${r.p.no?`<b>#${E(r.p.no)}</b> `:''}<span>${E(r.p.en||'')}</span>${r.p.zh?`<div>${E(r.p.zh)}</div>`:''}${r.p.km?`<div style="color:var(--vp-mut)">${E(r.p.km)}</div>`:''}${!r.p.code&&!r.p.name?'<i>（沒讀到文字）</i>':''}
          ${r.p.cat?`<div style="font-size:11px">🏷️ ${E(r.p.cat)}</div>`:''}${r.p.note?`<div style="font-size:11px;color:var(--vp-mut)">🔎 ${E(r.p.note.slice(0,120))}</div>`:''}${r.p.loc?`<div style="font-size:11px">📍 ${E(r.p.loc)}</div>`:''}<div style="color:var(--vp-mut);font-size:10.5px">${E(r.src)}</div></td>
         <td style="padding:6px;min-width:220px"><input class="vp-in" list="piList" data-k="${i}" value="${E(key)}" placeholder="打料號或名稱 Type code / name" style="width:100%;max-width:280px">
-         <div style="font-size:11px;margin-top:3px">${r.match?`✅ 對到 ${E(r.match.name&&r.match.name!==r.match.key?r.match.name:r.match.key)}`:r.newName?`🆕 清單裡沒有，會新增「${E(r.newName)}」`:'❌ 還沒選（不會匯入）'}${ps&&ps.ref?` · 已有 ⭐ ${ps.ref} 張${r.hadRef?'（已經有標準照，預設不勾；要換成這張再勾）':'（同一張自動略過；不同的話新的當封面、舊的留歷史）'}`:''}${r.dupRow?`<br>📎 同一項的第 2 張（前一張在 ${E(r.dupRow)}），兩張都會放；不要可以取消勾選`:''}</div></td></tr>`}).join('')}</table></div></div>`:''}`;
-    B.querySelector('#piDom').onchange=async e=>{dom=e.target.value;await loadItems();rows.forEach(r=>{r.match=best(r.p);r.newName=r.match?'':(r.p.code||r.p.name||'')});paint()};
+         <div style="font-size:11px;margin-top:3px">${r.match?`✅ 對到 ${E(r.match.name&&r.match.name!==r.match.key?r.match.name:r.match.key)}`:r.newName?`🆕 清單裡沒有，會新增「${E(r.newName)}」`:'❌ 還沒配對（不會匯入）'}${r.error?`<br>⚠️ ${E(r.error)}`:''}${ps&&ps.ref?` · 已有 ⭐ ${ps.ref} 張${r.hadRef?'（已經有標準照，預設不勾；要換成這張再勾）':'（同一張自動略過；不同的話新的當封面、舊的留歷史）'}`:''}${r.dupRow?`<br>📎 同一項的第 2 張（前一張在 ${E(r.dupRow)}），兩張都會放；不要可以取消勾選`:''}</div></td></tr>`}).join('')}</table></div></div>`:''}`;
+    B.querySelector('#piDom').onchange=async e=>{if(importing)return;dom=e.target.value;await loadItems();rows.forEach(r=>reselect(r,true));paint()};
     B.querySelector('#piSlot').onchange=e=>{slot=e.target.value};
     B.querySelector('#piFile').onchange=e=>handle([...e.target.files]);
     B.querySelectorAll('[data-on]').forEach(c=>c.onchange=()=>{rows[+c.dataset.on].on=c.checked;paint()});
     B.querySelectorAll('[data-k]').forEach(t=>t.onchange=()=>{const r=rows[+t.dataset.k];const v=t.value.trim();const c=ck(v);
-      r.match=c?items.find(it=>ck(it.key)===c||ck(it.code)===c)||items.find(it=>ck(it.name)===c)||null:null;r.newName=r.match?'':v;paint()});
-    const go=B.querySelector('#piGo');go&&(go.onclick=async()=>{go.disabled=true;let add=0,dup=0,skip=0;
-      for(const r of rows.filter(x=>x.on)){const key=r.match?r.match.key:String(r.newName||'').trim();if(!key){skip++;continue}const name=r.match?(r.match.name&&ck(r.match.name)!==ck(r.match.key)?r.match.name:(r.p.name||r.match.key)):(r.p.code&&key===r.p.code&&r.p.name?r.p.name:key);
-        const f=new File([r.blob],(key.replace(/[^\w.-]+/g,'_')||'photo')+'.jpg',{type:r.blob.type||'image/jpeg'});
-        try{const x=await P.add([f],{domain:dom,key,name,slot,caption:[r.p.no?'#'+r.p.no:'',r.p.code,r.p.name,r.p.loc?'📍 '+r.p.loc:'',r.p.note?'🔎 '+r.p.note:''].filter(Boolean).join(' ').slice(0,200)});add+=x.added;dup+=x.dup}catch(_){skip++}}
-      const head=`✅ 匯入 ${add} 張${dup?` · 同一張已經有了、略過 ${dup}`:''}${skip?` · 沒名稱略過 ${skip}`:''}`;rows=[];logs=[head,'☁↑ 上傳雲端中，請先不要關閉這一頁…'];paint();opt.onDone&&opt.onDone();
-        /* v1.2：等照片真的上傳完才說完成（之前關掉頁面會只上傳一部分） */
-        const tk=setInterval(()=>{const st2=P.status&&P.status();const n=P.pending?P.pending():0;logs=[head,(st2&&st2.text?st2.text:'☁↑ 上傳中…')+(n?`（還有 ${n} 張）`:'')];const l=B.querySelector('#piLog');if(l){l.style.display='';l.innerHTML=logs.map(E).join('<br>')}},800);
-        try{await P.push()}catch(_){}clearInterval(tk);const left=P.pending?P.pending():0;logs=[head,left?`⚠️ 還有 ${left} 張沒上傳到雲端（可能網路不穩）；下次打開任何一頁會自動接著上傳`:'☁ 已全部上傳雲端，其他手機／電腦也看得到'];paint()})}
+      if(strictMaterial(dom)){r.match=exactItem(v,items);r.newName='';r.on=!!r.match;}
+      else {r.match=c?items.find(it=>ck(it.key)===c||ck(it.code)===c)||items.find(it=>ck(it.name)===c)||null:null;r.newName=r.match?'':v;}
+      r.error='';paint()});
+    const go=B.querySelector('#piGo');go&&(go.onclick=async()=>{
+      if(importing)return;importing=true;B.querySelectorAll('input,select,button').forEach(x=>{x.disabled=true});
+      const taskDomain=dom,taskSlot=slot;
+      log('⏳ 儲存照片及處理雲端同步中…');
+      try{
+        const result=await importReviewed(rows,{domain:taskDomain,push:()=>P.push(),pending:()=>P.pending?.()||0,add:r=>{
+          const key=r.match?r.match.key:String(r.newName||'').trim();
+          const name=r.match?(r.match.name&&ck(r.match.name)!==ck(key)?r.match.name:(r.p.name||key)):(r.p.code&&key===r.p.code&&r.p.name?r.p.name:key);
+          const f=new File([r.blob],(key.replace(/[^\w.-]+/g,'_')||'photo')+'.jpg',{type:r.blob.type||'image/jpeg'});
+          return P.add([f],{domain:taskDomain,key,name,slot:taskSlot,caption:[r.p.no?'#'+r.p.no:'',r.p.code,r.p.name,r.p.loc?'📍 '+r.p.loc:'',r.p.note?'🔎 '+r.p.note:''].filter(Boolean).join(' ').slice(0,200)});
+        }});
+        rows=result.keep;
+        logs=[`本機新增 ${result.added} 張 · 重複略過 ${result.duplicate} · 未選或待配對 ${result.held} · 儲存有錯 ${result.failed}`];
+        if(result.syncError)logs.push('⚠️ 雲端同步未確認：'+result.syncError);
+        else if(result.pending)logs.push(`⚠️ 照片庫尚有 ${result.pending} 張待同步；不要當成已上傳`);
+        else if(result.added)logs.push('同步佇列已清空；仍需重新讀取雲端逐張核對');
+        else logs.push('本批沒有新增照片，不代表雲端已驗證');
+        if(result.added&&opt.onDone)try{opt.onDone()}catch(_){}
+      }finally{importing=false;paint();}
+    })}
   async function handle(files){if(!files.length)return;logs=[];rows=[];paint();files=await expandFiles([...files],log);
       for(const f of files){const cn=!/\.(xls[xm]?|pdf|docx)$/i.test(f.name)&&f.type!=='application/pdf'?codeOfName(f.name):'';if(cn){rows.push({blob:f,url:URL.createObjectURL(f),p:parseRow([cn],[{col:0,text:cn,head:'Code'}]),head:'',src:f.name+'（檔名＝編號）',on:true,newName:cn,byName:true});continue}
         log('⏳ 讀取 '+f.name+' …');try{if(!/\.(xls[xm]?|pdf|docx|jpe?g|png|gif|bmp|webp|heic)$/i.test(f.name)&&!/^image\//.test(f.type)&&f.type!=='application/pdf'){log('略過（不是照片表）'+f.name);continue}const rs=/\.xls$/i.test(f.name)?await readLegacyXls(f,log):/\.xls[xm]$/i.test(f.name)?await readXlsx(f,log):/\.docx$/i.test(f.name)?await readDocx(f,log):/\.pdf$/i.test(f.name)||f.type==='application/pdf'?await readPdf(f,log):await readImage(f,log);
         rs.forEach(r=>{const p=parseRow(r.texts,r.cells);rows.push({blob:r.blob,url:URL.createObjectURL(r.blob),p,head:r.head||'',src:r.src,on:true,render:!/\.(xls[xm]?|docx)$/i.test(f.name),newName:p.code||p.name||''})})}catch(err){log('⚠️ '+f.name+'：'+(err.message||err))}}
-      {const gd=guessHead(files.map(f=>f.name).join(' ')+' '+[...new Set(rows.map(r=>r.head))].join(' '))||guessDomain(rows.map(r=>r.p.all).join(' '));if(gd&&gd!==dom){dom=gd;log('自動判斷是「'+(DOMS.find(d=>d[0]===gd)||[])[2]+'」，可在上面改')}}
+      {const gd=guessHead(files.map(f=>f.name).join(' ')+' '+[...new Set(rows.map(r=>r.head))].join(' '))||guessDomain(rows.map(r=>r.p.all).join(' '));if(gd&&gd!==dom&&!strictMaterial(opt.domain)){dom=gd;log('自動判斷是「'+(DOMS.find(d=>d[0]===gd)||[])[2]+'」，可在上面改')}}
       /* v1.5 機台表：機台編號欄就是編號；其他類別的「機台編號」只是說明 */
       rows.forEach(r=>{if(dom==='machine'&&!r.p.code&&r.p.mid){r.p.code=r.p.mid;r.newName=r.p.mid}else if(dom!=='machine'&&r.p.mid&&!r.p.code){r.newName=r.p.name||r.newName}});
       /* v1.5 同一個項目同一張照片（每天一張表、照片重複貼）只留一列 */
       {const seen=new Set(),keep=[];let dropped=0;for(const r of rows){let h='';try{const b=new Uint8Array(await r.blob.arrayBuffer());const d=await crypto.subtle.digest('SHA-1',b);h=[...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch(_){h=r.blob.size+''}const k=(r.p.code||r.p.name||'').toUpperCase()+'|'+h;if(seen.has(k)){dropped++;continue}seen.add(k);keep.push(r)}if(dropped){rows=keep;log('同一項目、同一張照片重複出現 '+dropped+' 次，只留 1 張')}}
-      await loadItems();rows.forEach(r=>{r.match=best(r.p);if(r.match)r.newName=''});
+      await loadItems();rows.forEach(r=>reselect(r));
       /* 檔名＝編號的照片：這一類對不到，就到其他類別找（布料／零件／針／機台／款式／輔料），哪一類對到最多就放哪一類 */
-      if(rows.length&&rows.every(r=>r.byName)&&rows.filter(r=>r.match).length<rows.length){let bestD=dom,bestN=rows.filter(r=>r.match).length;const keep=dom;
+      if(!strictMaterial(opt.domain)&&rows.length&&rows.every(r=>r.byName)&&rows.filter(r=>r.match).length<rows.length){let bestD=dom,bestN=rows.filter(r=>r.match).length;const keep=dom;
         for(const d of ['fabric','parts','needle','machine','style','accessory','defect','customer']){if(d===keep)continue;dom=d;await loadItems();const n=rows.filter(r=>best(r.p)).length;if(n>bestN){bestN=n;bestD=d}}
-        dom=bestD;await loadItems();rows.forEach(r=>{r.match=best(r.p);r.newName=r.match?'':r.p.code});if(bestD!==keep)log('照片檔名對到「'+(DOMS.find(x=>x[0]===bestD)||[])[2]+'」'+bestN+' 個編號，可在上面改')}
+        dom=bestD;await loadItems();rows.forEach(r=>reselect(r));if(bestD!==keep)log('照片檔名對到「'+(DOMS.find(x=>x[0]===bestD)||[])[2]+'」'+bestN+' 個編號，可在上面改')}
       /* PDF／圖片切出來的照片每次都不一樣（重新畫的），已經有標準照的預設不勾，要換再勾 */
       rows.forEach(r=>{const k=r.match?r.match.key:r.newName;if(r.render&&k&&P.summary&&P.summary(dom,k).ref>0){r.on=false;r.hadRef=true}});
       {const seen=new Map();rows.forEach(r=>{const k=r.match?r.match.key:r.newName;if(!k)return;if(seen.has(k)){r.dupRow=seen.get(k)}else seen.set(k,r.src)});}log('✅ 共 '+rows.length+' 列，自動對到 '+rows.filter(r=>r.match).length+' 列，請核對後按匯入');paint()}
   paint();loadItems().then(()=>{if(opt.files&&opt.files.length)handle(opt.files)})}
-g.VRTPhotoImport={version:'1.10.0',legacyPictures,readLegacyXls,unzip,codeOfName,open,readXlsx,readPdf,readDocx,expandFiles,gridCut,parseRow,score};
+g.VRTPhotoImport={version:'1.10.1',exactItem,importReviewed,legacyPictures,readLegacyXls,unzip,codeOfName,open,readXlsx,readPdf,readDocx,expandFiles,gridCut,parseRow,score};
 })(window);
