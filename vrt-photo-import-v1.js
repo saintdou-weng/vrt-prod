@@ -83,6 +83,64 @@ async function readXlsx(file,log){const z=await unzip(await file.arrayBuffer());
       out.push({blob:new Blob([bytes],{type:mime}),texts,cells,head:head?[...head.values()].join(' | '):'',src:file.name+' · '+sh.getAttribute('name')+' 第 '+(im.row+1)+' 列'})}}
   if(!out.length)log(file.name+'：沒有找到圖片（請確認照片是貼在 Excel 裡，不是連結）');return out}
 
+
+/* BIFF8 .xls: retain the actual drawing anchor and blip reference.
+   Never pair pictures by file order. Unsupported drawings are reported. */
+function legacyPictures(w){
+  const d=new DataView(w.buffer,w.byteOffset,w.byteLength),u=(p)=>d.getUint16(p,true),v=(p)=>d.getUint32(p,true);
+  const join=a=>{let b=new Uint8Array(a.reduce((n,x)=>n+x.length,0)),p=0;for(const x of a){b.set(x,p);p+=x.length}return b};
+  const groups=[],sheets=[],bounds=[];let cur=null,active=false,global=false,last=0;
+  for(let p=0;p+4<=w.length;){const t=u(p),n=u(p+2),q=p+4;if(q+n>w.length)break;const data=w.subarray(q,q+n);
+    if(t===0x85&&n>=4)bounds.push(v(q));
+    if(t===0x809&&n>=4){global=u(q+2)===5;cur={offset:p,parts:[]};if(u(q+2)===0x10)sheets.push(cur);active=false;}
+    if(t===0xeb&&global){groups.push(data);last=0xeb;}
+    else if(t===0xec&&cur&&!global){cur.parts.push(data);active=true;}
+    else if(t===0x3c){if(global&&last===0xeb)groups.push(data);else if(active&&cur)cur.parts.push(data);}
+    else if(t===0x0a){active=false;last=0;}
+    else if(t!==0x5d&&t!==0x1b6)last=0;
+    p=q+n;
+  }
+  function image(b){for(let i=0;i+8<b.length;i++){
+    if(b[i]===255&&b[i+1]===216&&b[i+2]===255){for(let j=b.length-2;j>i;j--)if(b[j]===255&&b[j+1]===217)return {bytes:b.subarray(i,j+2),mime:'image/jpeg'};}
+    if(b[i]===137&&b[i+1]===80&&b[i+2]===78&&b[i+3]===71&&b[i+4]===13&&b[i+5]===10&&b[i+6]===26&&b[i+7]===10){for(let j=i+8;j+8<=b.length;){const len=new DataView(b.buffer,b.byteOffset+j,4).getUint32(0);if(len>b.length-j-12)break;const end=b[j+4]===73&&b[j+5]===69&&b[j+6]===78&&b[j+7]===68;j+=len+12;if(end)return {bytes:b.subarray(i,j),mime:'image/png'};}}
+  }return null;}
+  const gg=join(groups),gd=new DataView(gg.buffer),blips=[];
+  function walk(p,end){while(p+8<=end){const a=gd.getUint16(p,true),t=gd.getUint16(p+2,true),n=gd.getUint32(p+4,true),q=p+8;if(q+n>end)break;if(t===0xf007)blips.push(image(gg.subarray(q,q+n)));else if((a&15)===15)walk(q,q+n);p=q+n;}}
+  walk(0,gg.length);
+  const out=[];let unsupported=0;
+  for(const sh of sheets){const b=join(sh.parts),dv=new DataView(b.buffer);for(let p=0;p+8<=b.length;p++){
+    if(dv.getUint16(p,true)!==15||dv.getUint16(p+2,true)!==0xf004)continue;
+    const end=p+8+dv.getUint32(p+4,true);if(end>b.length||end-p<48)continue;
+    let a=null,ref=0,inline=null,shape=false,ok=true;
+    for(let q=p+8;q+8<=end;){const op=dv.getUint16(q,true),t=dv.getUint16(q+2,true),n=dv.getUint32(q+4,true),z=q+8;if(z+n>end){ok=false;break;}
+      if(t===0xf00a&&n===8)shape=true;
+      if(t===0xf010&&n===18)a=Array.from({length:9},(_,i)=>dv.getUint16(z+i*2,true));
+      if(t===0xf00b||t===0xf122){for(let i=0;i<(op>>4)&&i*6+6<=n;i++){const k=dv.getUint16(z+i*6,true),id=k&0x3fff;if((id===0x104||id===0x186)&&(k&0x4000)&&!(k&0x8000))ref=dv.getUint32(z+i*6+2,true);}if(t===0xf122&&n>100)inline=image(b.subarray(z,z+n));}
+      q=z+n;
+    }
+    if(!ok||!shape||!a)continue;
+    const im=blips[ref-1]||inline;if(!im){if(ref||inline)unsupported++;p=end-1;continue;}
+    const row=a[3]===a[7]?a[3]:Math.floor((a[3]+a[4]/256+a[7]+a[8]/256)/2);
+    out.push({...im,sheet:bounds.indexOf(sh.offset),row,col:a[1]});p=end-1;
+  }}return {pictures:out,unsupported};
+}
+async function readLegacyXls(file,log){
+  if(!g.XLSX?.CFB)await script('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+  const X=g.XLSX,buf=new Uint8Array(await file.arrayBuffer()),cfb=X.CFB.read(buf,{type:'array'}),entry=X.CFB.find(cfb,'Workbook')||X.CFB.find(cfb,'Book');
+  if(!entry?.content)throw Error('Cannot locate BIFF8 Workbook stream / 找不到舊版 Excel 活頁簿');
+  const wb=X.read(buf,{type:'array'}),scan=legacyPictures(new Uint8Array(entry.content)),out=[];
+  for(const im of scan.pictures){
+    const name=wb.SheetNames[im.sheet];if(!name){log('Unmatched drawing sheet / 圖片工作表未配對');continue;}
+    const rows=X.utils.sheet_to_json(wb.Sheets[name],{header:1,defval:'',raw:false,range:0,blankrows:true});
+    const row=rows[im.row]||[];let head=[],best=0;
+    for(let i=0;i<Math.min(im.row,25);i++){const h=rows[i]||[],score=h.filter(x=>/code|item|name|description|picture|photo|fabric|料號|名稱|照片|accessor/i.test(String(x))).length;if(score>best){best=score;head=h;}}
+    const cells=row.map((x,col)=>({col,text:String(x??'').trim(),head:String(head[col]||'')})).filter(x=>x.col!==im.col&&x.text);
+    if(!cells.length){log(name+' row '+(im.row+1)+': no item data / 無料號資料');continue;}
+    out.push({blob:new Blob([im.bytes],{type:im.mime}),texts:cells.map(c=>c.text),cells,head:head.join(' | '),src:file.name+' · '+name+' 第 '+(im.row+1)+' 列'});
+  }
+  log(file.name+'：BIFF8 drawings '+scan.pictures.length+' / matched rows '+out.length+' / unsupported '+scan.unsupported);return out;
+}
+
 /* ── 圖片表格：找表格線 → 每一列切出照片 ── */
 function gridCut(canvas){const W=canvas.width,H=canvas.height,ctx=canvas.getContext('2d',{willReadFrequently:true}),d=ctx.getImageData(0,0,W,H).data;const L=(x,y)=>{const i=(y*W+x)*4;return d[i]*.299+d[i+1]*.587+d[i+2]*.114};
   const step=Math.max(1,Math.floor(W/600));
@@ -203,7 +261,7 @@ function open(opt){opt=opt||{};const P=g.VRTPhotos;if(!P)return;const DOMS=P.DOM
   function best(r){let b=null,bs=0;items.forEach(it=>{const s=score(r,it);if(s>bs){bs=s;b=it}});return bs>=1.2?b:null}
   function paint(){const dsel=DOMS.map(d=>`<option value="${d[0]}" ${d[0]===dom?'selected':''}>${d[1]} ${E(d[2])}</option>`).join('');
     B.innerHTML=`<div class="vp-sec"><div class="vp-h"><b>1️⃣ 選檔案</b><span class="vp-n">Excel／PDF／Word／JPG／PNG／ZIP／Outlook 信件，一列＝編號＋照片＋名稱（像瑕疵對照表、零件示意圖）</span></div>
-      <div class="vp-h"><label class="vp-btn">📂 選檔案 Choose files<input type="file" multiple accept=".xlsx,.xlsm,.pdf,.docx,.zip,.msg,.eml,image/*" id="piFile"></label>
+      <div class="vp-h"><label class="vp-btn">📂 選檔案 Choose files<input type="file" multiple accept=".xls,.xlsx,.xlsm,.pdf,.docx,.zip,.msg,.eml,image/*" id="piFile"></label>
        <span>放到：</span><select class="vp-in" id="piDom">${dsel}</select>
        <select class="vp-in" id="piSlot"><option value="ref" ${slot==='ref'?'selected':''}>⭐ 標準照 Standard</option><option value="month" ${slot==='month'?'selected':''}>⚠️ 本月異常 This month</option></select></div>
       <div class="vp-st busy" id="piLog" style="${logs.length?'':'display:none'}">${logs.slice(-6).map(E).join('<br>')}</div></div>
@@ -231,9 +289,9 @@ function open(opt){opt=opt||{};const P=g.VRTPhotos;if(!P)return;const DOMS=P.DOM
         const tk=setInterval(()=>{const st2=P.status&&P.status();const n=P.pending?P.pending():0;logs=[head,(st2&&st2.text?st2.text:'☁↑ 上傳中…')+(n?`（還有 ${n} 張）`:'')];const l=B.querySelector('#piLog');if(l){l.style.display='';l.innerHTML=logs.map(E).join('<br>')}},800);
         try{await P.push()}catch(_){}clearInterval(tk);const left=P.pending?P.pending():0;logs=[head,left?`⚠️ 還有 ${left} 張沒上傳到雲端（可能網路不穩）；下次打開任何一頁會自動接著上傳`:'☁ 已全部上傳雲端，其他手機／電腦也看得到'];paint()})}
   async function handle(files){if(!files.length)return;logs=[];rows=[];paint();files=await expandFiles([...files],log);
-      for(const f of files){const cn=!/\.(xls[xm]|pdf|docx)$/i.test(f.name)&&f.type!=='application/pdf'?codeOfName(f.name):'';if(cn){rows.push({blob:f,url:URL.createObjectURL(f),p:parseRow([cn],[{col:0,text:cn,head:'Code'}]),head:'',src:f.name+'（檔名＝編號）',on:true,newName:cn,byName:true});continue}
-        log('⏳ 讀取 '+f.name+' …');try{if(!/\.(xls[xm]|pdf|docx|jpe?g|png|gif|bmp|webp|heic)$/i.test(f.name)&&!/^image\//.test(f.type)&&f.type!=='application/pdf'){log('略過（不是照片表）'+f.name);continue}const rs=/\.xls[xm]$/i.test(f.name)?await readXlsx(f,log):/\.docx$/i.test(f.name)?await readDocx(f,log):/\.pdf$/i.test(f.name)||f.type==='application/pdf'?await readPdf(f,log):await readImage(f,log);
-        rs.forEach(r=>{const p=parseRow(r.texts,r.cells);rows.push({blob:r.blob,url:URL.createObjectURL(r.blob),p,head:r.head||'',src:r.src,on:true,render:!/\.(xls[xm]|docx)$/i.test(f.name),newName:p.code||p.name||''})})}catch(err){log('⚠️ '+f.name+'：'+(err.message||err))}}
+      for(const f of files){const cn=!/\.(xls[xm]?|pdf|docx)$/i.test(f.name)&&f.type!=='application/pdf'?codeOfName(f.name):'';if(cn){rows.push({blob:f,url:URL.createObjectURL(f),p:parseRow([cn],[{col:0,text:cn,head:'Code'}]),head:'',src:f.name+'（檔名＝編號）',on:true,newName:cn,byName:true});continue}
+        log('⏳ 讀取 '+f.name+' …');try{if(!/\.(xls[xm]?|pdf|docx|jpe?g|png|gif|bmp|webp|heic)$/i.test(f.name)&&!/^image\//.test(f.type)&&f.type!=='application/pdf'){log('略過（不是照片表）'+f.name);continue}const rs=/\.xls$/i.test(f.name)?await readLegacyXls(f,log):/\.xls[xm]$/i.test(f.name)?await readXlsx(f,log):/\.docx$/i.test(f.name)?await readDocx(f,log):/\.pdf$/i.test(f.name)||f.type==='application/pdf'?await readPdf(f,log):await readImage(f,log);
+        rs.forEach(r=>{const p=parseRow(r.texts,r.cells);rows.push({blob:r.blob,url:URL.createObjectURL(r.blob),p,head:r.head||'',src:r.src,on:true,render:!/\.(xls[xm]?|docx)$/i.test(f.name),newName:p.code||p.name||''})})}catch(err){log('⚠️ '+f.name+'：'+(err.message||err))}}
       {const gd=guessHead(files.map(f=>f.name).join(' ')+' '+[...new Set(rows.map(r=>r.head))].join(' '))||guessDomain(rows.map(r=>r.p.all).join(' '));if(gd&&gd!==dom){dom=gd;log('自動判斷是「'+(DOMS.find(d=>d[0]===gd)||[])[2]+'」，可在上面改')}}
       /* v1.5 機台表：機台編號欄就是編號；其他類別的「機台編號」只是說明 */
       rows.forEach(r=>{if(dom==='machine'&&!r.p.code&&r.p.mid){r.p.code=r.p.mid;r.newName=r.p.mid}else if(dom!=='machine'&&r.p.mid&&!r.p.code){r.newName=r.p.name||r.newName}});
@@ -248,5 +306,5 @@ function open(opt){opt=opt||{};const P=g.VRTPhotos;if(!P)return;const DOMS=P.DOM
       rows.forEach(r=>{const k=r.match?r.match.key:r.newName;if(r.render&&k&&P.summary&&P.summary(dom,k).ref>0){r.on=false;r.hadRef=true}});
       {const seen=new Map();rows.forEach(r=>{const k=r.match?r.match.key:r.newName;if(!k)return;if(seen.has(k)){r.dupRow=seen.get(k)}else seen.set(k,r.src)});}log('✅ 共 '+rows.length+' 列，自動對到 '+rows.filter(r=>r.match).length+' 列，請核對後按匯入');paint()}
   paint();loadItems().then(()=>{if(opt.files&&opt.files.length)handle(opt.files)})}
-g.VRTPhotoImport={version:'1.9.1',unzip,codeOfName,open,readXlsx,readPdf,readDocx,expandFiles,gridCut,parseRow,score};
+g.VRTPhotoImport={version:'1.10.0',legacyPictures,readLegacyXls,unzip,codeOfName,open,readXlsx,readPdf,readDocx,expandFiles,gridCut,parseRow,score};
 })(window);
