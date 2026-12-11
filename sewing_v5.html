@@ -673,7 +673,7 @@ select{background:#fff;border:1px solid #d0d5e8;color:#1e2640;padding:6px 10px;b
       <label style="font-size:12px;color:#6b7a9e">Section</label>
       <select id="smvSec" onchange="renderPpoh()" style="font-size:12px"><option value="">全部</option></select>
       <label style="font-size:12px;color:#6b7a9e">線別</label>
-      <select id="smvLine" onchange="renderPpoh()" style="font-size:12px"><option value="">全部</option></select>
+      <details id="ppohLinePicker" style="min-width:140px"><summary id="ppohLineLabel" style="cursor:pointer;padding:8px">全部線別 / All lines</summary><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-g" onclick="ppohSelectLines(true)">全選 / All</button><button type="button" class="btn btn-g" onclick="ppohSelectLines(false)">清除 / Clear</button></div><div id="ppohLineChecks" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px;padding:8px"></div></details><select id="smvLine" hidden aria-hidden="true"><option value="">全部</option></select>
       <label style="font-size:12px;color:#6b7a9e">正常班h</label>
       <input type="number" id="ppohNormH" step="0.5" min="1" value="8" style="width:55px;padding:5px 8px;border:1px solid #d0d5e8;border-radius:6px;font-size:13px;font-family:monospace" oninput="renderPpoh()">
       <label style="font-size:12px;color:#6b7a9e">加班h</label>
@@ -690,19 +690,19 @@ select{background:#fff;border:1px solid #d0d5e8;color:#1e2640;padding:6px 10px;b
 
   <!-- Weekly/Monthly aggregate -->
   <div class="card">
-    <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
-      <div class="ct" style="margin-bottom:0">📅 週/月 正常班 vs 加班 彙整</div>
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:10px">
+      <div class="ct" style="margin-bottom:0">📅 期間及組別比較 / Period & Line Comparison</div>
       <div style="display:flex;gap:0;border:1px solid #e2e6f0;border-radius:6px;overflow:hidden">
         <button id="ppohBtnW" onclick="ppohPeriod='week';renderPpohPeriod()" style="padding:4px 12px;font-size:12px;border:none;cursor:pointer;background:#f59e0b;color:#1c1200;font-weight:600">本週</button>
         <button id="ppohBtnM" onclick="ppohPeriod='month';renderPpohPeriod()" style="padding:4px 12px;font-size:12px;border:none;cursor:pointer;background:#fff;color:#6b7a9e">本月</button>
-        <button id="ppohBtnY" onclick="ppohPeriod='custom';renderPpohPeriod()" style="padding:4px 12px;font-size:12px;border:none;cursor:pointer;background:#fff;color:#6b7a9e">自選</button>
+        <button id="ppohBtnR" onclick="ppohPeriod='range';renderPpohPeriod()" class="btn btn-g" style="font-size:12px">日期區間 / Range</button><button id="ppohBtnY" onclick="ppohPeriod='custom';renderPpohPeriod()" style="padding:4px 12px;font-size:12px;border:none;cursor:pointer;background:#fff;color:#6b7a9e">月／年</button>
       </div>
       <span id="ppohCustomSel" style="display:none;gap:6px;align-items:center">
         <select id="ppohSelYear" onchange="renderPpohPeriod()" style="font-size:12px"><option value="">年份</option></select>
         <select id="ppohSelMonth" onchange="renderPpohPeriod()" style="font-size:12px"><option value="">所有月份</option></select>
       </span>
     </div>
-    <div class="tw"><table><thead><tr>
+    <div id="ppohRangeSel" style="display:none;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px"><label>起始 / From <input type="date" id="ppohFrom" onchange="renderPpohPeriod()"></label><label>結束 / To <input type="date" id="ppohTo" onchange="renderPpohPeriod()"></label></div><div id="ppohCompareBars" style="margin:10px 0"></div><div class="tw"><table><thead><tr>
       <th>線別</th><th>Section</th><th>工作天</th>
       <th>正常班總件數</th><th>加班總件數</th>
       <th>正常班/h</th><th>加班/h</th>
@@ -4963,6 +4963,10 @@ async function clearAll(){
 
 // ═══════════════════════ PPOH PRODUCTIVITY ANALYSIS ═════════════════════════
 
+let ppohChosenLines=null;
+function ppohEsc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));}
+function ppohSelectLines(all){ppohChosenLines=all?null:new Set();ppohPaintLines();renderPpoh();}
+function ppohPaintLines(){const box=document.getElementById("ppohLineChecks");if(!box)return;const list=[...new Set(DB.map(r=>r.lineNo).filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true}));box.replaceChildren();for(const l of list){const lab=document.createElement("label"),cb=document.createElement("input");cb.type="checkbox";cb.checked=ppohChosenLines===null||ppohChosenLines.has(l);cb.onchange=()=>{if(ppohChosenLines===null)ppohChosenLines=new Set(list);cb.checked?ppohChosenLines.add(l):ppohChosenLines.delete(l);ppohPaintLines();renderPpoh();};lab.append(cb,document.createTextNode(" "+l));box.append(lab);}document.getElementById("ppohLineLabel").textContent=ppohChosenLines===null?"全部線別 / All lines":"已選 / Selected "+ppohChosenLines.size;document.getElementById("smvLine").value=ppohChosenLines?.size===1?[...ppohChosenLines][0]:"";}
 function populatePpohDates(){
   const allD=[...new Set(DB.map(r=>r.date))].sort().reverse();
   const sel=document.getElementById("smvDate");
@@ -4975,7 +4979,7 @@ function populatePpohDates(){
   const allLines=[...new Set(DB.map(r=>r.lineNo).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
   const lineSel=document.getElementById("smvLine");
   const prevL=lineSel.value;
-  lineSel.innerHTML='<option value="">全部</option>'+allLines.map(l=>`<option${l===prevL?' selected':''}>${l}</option>`).join('');
+  lineSel.innerHTML='<option value="">全部</option>'+allLines.map(l=>`<option${l===prevL?' selected':''}>${ppohEsc(l)}</option>`).join('');ppohPaintLines();
 }
 
 function renderPpoh(){
@@ -4989,7 +4993,8 @@ function renderPpoh(){
 
   let dayRecs=DB.filter(r=>r.date===dv&&r.pieces>0);
   if(secF) dayRecs=dayRecs.filter(r=>r.section===secF);
-  if(lineF) dayRecs=dayRecs.filter(r=>r.lineNo===lineF);
+  if(ppohChosenLines!==null)dayRecs=dayRecs.filter(r=>ppohChosenLines.has(r.lineNo));
+  renderPpohPeriod();
 
   const lineMap={};
   dayRecs.forEach(r=>{
@@ -5083,6 +5088,8 @@ function renderPpoh(){
 
   // Table rows
   const tPcs=lines.reduce((s,l)=>s+l.pcs,0);
+  const maxP=Math.max(1,...lines.map(l=>(l.normalPcs||l.pcs)+l.otPcs));
+  document.getElementById("ppohCompareBars").innerHTML=`<div style="font-weight:600;margin:6px 0">${ppohEsc(periodLabel)} · 正常班 / Normal · 加班 / OT</div>`+lines.map(l=>`<div style="display:flex;align-items:center;gap:6px;margin:5px 0"><span style="min-width:60px">${ppohEsc(l.lineNo)}</span><div style="display:flex;flex:1;height:17px;background:#cbd5e1;border-radius:4px;overflow:hidden"><div style="background:#2563eb;width:${(l.normalPcs||l.pcs)/maxP*100}%"></div><div style="background:#9333ea;width:${l.otPcs/maxP*100}%"></div></div><span>${((l.normalPcs||l.pcs)+l.otPcs).toLocaleString()}</span></div>`).join("");
   const tNorm=lines.reduce((s,l)=>s+(l.normalPcs||l.pcs),0);
   const tOt=lines.reduce((s,l)=>s+l.otPcs,0);
   const tW=lines.reduce((s,l)=>s+l.workers,0);
@@ -5139,6 +5146,11 @@ let ppohPeriod='week';
 
 function renderPpohPeriod(){
   // Toggle buttons
+  document.getElementById("ppohCompareBars").textContent="";
+  document.getElementById("ppohRangeSel").style.display=ppohPeriod==="range"?"flex":"none";
+  document.getElementById("ppohBtnR").setAttribute("aria-pressed",String(ppohPeriod==="range"));
+  document.getElementById("ppohBtnY").style.background=ppohPeriod==="custom"?"#1d4ed8":"#fff";
+  document.getElementById("ppohBtnY").style.color=ppohPeriod==="custom"?"#fff":"#6b7a9e";
   document.getElementById("ppohBtnW").style.cssText=ppohPeriod==='week'?"padding:4px 12px;font-size:12px;border:none;cursor:pointer;background:#f59e0b;color:#1c1200;font-weight:600":"padding:4px 12px;font-size:12px;border:none;cursor:pointer;background:#fff;color:#6b7a9e";
   document.getElementById("ppohBtnM").style.cssText=ppohPeriod==='month'?"padding:4px 12px;font-size:12px;border:none;cursor:pointer;background:#f59e0b;color:#1c1200;font-weight:600":"padding:4px 12px;font-size:12px;border:none;cursor:pointer;background:#fff;color:#6b7a9e";
 
@@ -5152,7 +5164,7 @@ function renderPpohPeriod(){
     document.getElementById("ppohBtnW").style.cssText="padding:4px 12px;font-size:12px;border:none;cursor:pointer;background:#fff;color:#6b7a9e";
     document.getElementById("ppohBtnM").style.cssText="padding:4px 12px;font-size:12px;border:none;cursor:pointer;background:#fff;color:#6b7a9e";
     const allYrs=[...new Set(DB.map(r=>r.date.slice(0,4)))].sort().reverse();
-    const prevYr=yearSel.value;
+    const prevYr=yearSel.value||document.getElementById("smvDate").value.slice(0,4)||allYrs[0];
     yearSel.innerHTML=`<option value="">年份</option>`+allYrs.map(y=>`<option value="${y}"${y===prevYr?" selected":""}>${y}</option>`).join("");
     if(prevYr){
       const allMons=[...new Set(DB.filter(r=>r.date.startsWith(prevYr)).map(r=>r.date.slice(0,7)))].sort().reverse();
@@ -5170,7 +5182,9 @@ function renderPpohPeriod(){
 
   // Determine date range
   let startD, endD, periodLabel;
-  if(ppohPeriod==='custom'){
+  if(ppohPeriod==='range'){
+    const a=document.getElementById('ppohFrom'),b=document.getElementById('ppohTo');if(!a.value)a.value=dv?dv.slice(0,7)+'-01':'';if(!b.value)b.value=dv||'';startD=a.value;endD=b.value;periodLabel=startD+' ~ '+endD;if(!startD||!endD||startD>endD){tbody.innerHTML='<tr><td colspan="9">請確認日期區間 / Check date range</td></tr>';return;}
+  }else if(ppohPeriod==='custom'){
     const yr=yearSel?yearSel.value:"";
     const mo=monSel?monSel.value:"";
     if(!yr){tbody.innerHTML="";return;}
@@ -5183,7 +5197,7 @@ function renderPpohPeriod(){
       const dow=dt.getDay();
       const mon=new Date(dt); mon.setDate(dt.getDate()-(dow===0?6:dow-1));
       const sun=new Date(mon); sun.setDate(mon.getDate()+6);
-      startD=mon.toISOString().slice(0,10); endD=sun.toISOString().slice(0,10);
+      const localDay=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');startD=localDay(mon); endD=localDay(sun);
       periodLabel=startD+'~'+endD;
     } else {
       startD=dv.slice(0,7)+"-01"; endD=dv.slice(0,7)+"-31";
@@ -5191,7 +5205,8 @@ function renderPpohPeriod(){
     }
   }
 
-  const periodRecs=DB.filter(r=>r.date>=startD&&r.date<=endD&&r.pieces>0);
+  const sec=document.getElementById("smvSec").value;
+  const periodRecs=DB.filter(r=>r.date>=startD&&r.date<=endD&&r.pieces>0&&(!sec||r.section===sec)&&(ppohChosenLines===null||ppohChosenLines.has(r.lineNo)));
   if(!periodRecs.length){tbody.innerHTML=`<tr><td colspan="9" style="text-align:center;padding:30px;color:#8b95b8">此期間無資料</td></tr>`;return;}
 
   // Aggregate per line
