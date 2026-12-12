@@ -260,21 +260,23 @@ function exactItem(code,items){const c=exactCode(code);if(!c)return null;
 }
 async function importReviewed(rows,{domain,add,push,pending}){
   let added=0,duplicate=0,failed=0,held=0,syncError='';
-  const keep=[];
+  const keep=[],done=[],dups=[];
   for(const r of rows){
     r.error='';
     if(!r.on||!r.match&&(strictMaterial(domain)||!r.newName)){
-      held++;keep.push(r);continue;
+      held++;r.status='held';keep.push(r);continue;
     }
     try{
       const x=await add(r);
       const n=Number(x?.added)||0,d=Number(x?.dup)||0;
-      if(n>0)added+=n;if(d>0)duplicate+=d;
       if(!n&&!d||x?.err?.length)throw Error((x?.err||[]).join('；')||'照片未儲存');
-    }catch(e){failed++;r.error=String(e?.message||e);keep.push(r);}
+      if(n>0){added+=n;r.status='added';done.push(r);}else{duplicate+=d;r.status='duplicate';dups.push(r);}
+    }catch(e){failed++;r.status='failed';r.error=String(e?.message||e);keep.push(r);}
   }
   if(added){try{await push()}catch(e){syncError=String(e?.message||e);}}
-  return {added,duplicate,failed,held,keep,syncError,pending:added?pending():0};
+  const left=added?Number(pending())||0:0;
+  done.forEach(r=>{r.synced=!syncError&&!left;});
+  return {added,duplicate,failed,held,keep,done,dups,syncError,pending:left};
 }
 
 /* ── 畫面 ── */
@@ -289,7 +291,14 @@ function open(opt){opt=opt||{};const P=g.VRTPhotos;if(!P)return;const DOMS=P.DOM
     if(strictMaterial(dom)||reset)r.on=Boolean(r.match||r.newName);
     r.error='';
   }
-  let importing=false;
+  let importing=false;const res={done:[],dup:[]};
+  const thumbs=(list,tag)=>list.map(r=>`<div style="display:inline-block;width:104px;margin:0 6px 6px 0;vertical-align:top;font-size:10.5px"><img src="${r.url}" style="width:96px;height:72px;object-fit:cover;border-radius:8px;display:block"><b>${E(r.match?r.match.key:(r.newName||r.p.code||''))}</b>${tag?`<div>${tag(r)}</div>`:''}<div style="color:var(--vp-mut)">${E(String(r.src||'').slice(-40))}</div></div>`).join('');
+  function resultHtml(){const fail=rows.filter(r=>r.status==='failed'),held=rows.filter(r=>r.status!=='failed');if(!res.done.length&&!res.dup.length&&!fail.length)return '';const wait=res.done.filter(r=>!r.synced).length;
+    return `<div class="vp-sec" id="piRes"><div class="vp-h"><b>3️⃣ 匯入結果 Results</b><span class="vp-n">✅ 完成 ${res.done.length-wait} · ☁️ 待同步 ${wait} · 📎 重複 ${res.dup.length} · ⚠️ 失敗 ${fail.length} · ⏸ 未配對/未勾選 ${held.length}</span></div>
+     ${res.done.length?`<details ${wait?'open':''}><summary>✅ 已存入照片庫 Saved ${res.done.length}${wait?`（☁️ ${wait} 張雲端未確認，不算完成）`:''}</summary>${thumbs(res.done,r=>r.synced?'✅ 已同步':'☁️ 待同步')}</details>`:''}
+     ${res.dup.length?`<details><summary>📎 重複略過 Duplicate ${res.dup.length}（照片庫已有同一張）</summary>${thumbs(res.dup)}</details>`:''}
+     ${fail.length?`<details open><summary>⚠️ 失敗 Failed ${fail.length}（仍在上表，可改配對後再按匯入重試）</summary>${thumbs(fail,r=>'⚠️ '+E(r.error||''))}</details>`:''}
+     <div class="vp-h">${wait?'<button class="vp-btn" id="piSync">☁️ 重新同步並檢查 Re-sync</button>':''}${res.done.length||res.dup.length?'<button class="vp-btn" id="piClrDone">🧹 清除完成/重複清單</button>':''}${fail.length?'<button class="vp-btn" id="piClrFail">🧹 清除失敗清單</button>':''}<span class="vp-n">清除只移除這個畫面的清單，不刪除物料、正式資料或歷史照片 Clearing only hides this list</span></div></div>`}
   function paint(){const dsel=DOMS.map(d=>`<option value="${d[0]}" ${d[0]===dom?'selected':''}>${d[1]} ${E(d[2])}</option>`).join('');
     B.innerHTML=`<div class="vp-sec"><div class="vp-h"><b>1️⃣ 選檔案</b><span class="vp-n">Excel／PDF／Word／JPG／PNG／ZIP／Outlook 信件，一列＝編號＋照片＋名稱（像瑕疵對照表、零件示意圖）</span></div>
       <div class="vp-h"><label class="vp-btn">📂 選檔案 Choose files<input type="file" multiple accept=".xls,.xlsx,.xlsm,.pdf,.docx,.zip,.msg,.eml,image/*" id="piFile"></label>
@@ -304,7 +313,10 @@ function open(opt){opt=opt||{};const P=g.VRTPhotos;if(!P)return;const DOMS=P.DOM
         <td style="padding:6px;min-width:180px">${r.p.code?`<b style="font-size:13px">${E(r.p.code)}</b> `:''}${r.p.no?`<b>#${E(r.p.no)}</b> `:''}<span>${E(r.p.en||'')}</span>${r.p.zh?`<div>${E(r.p.zh)}</div>`:''}${r.p.km?`<div style="color:var(--vp-mut)">${E(r.p.km)}</div>`:''}${!r.p.code&&!r.p.name?'<i>（沒讀到文字）</i>':''}
          ${r.p.cat?`<div style="font-size:11px">🏷️ ${E(r.p.cat)}</div>`:''}${r.p.note?`<div style="font-size:11px;color:var(--vp-mut)">🔎 ${E(r.p.note.slice(0,120))}</div>`:''}${r.p.loc?`<div style="font-size:11px">📍 ${E(r.p.loc)}</div>`:''}<div style="color:var(--vp-mut);font-size:10.5px">${E(r.src)}</div></td>
         <td style="padding:6px;min-width:220px"><input class="vp-in" list="piList" data-k="${i}" value="${E(key)}" placeholder="打料號或名稱 Type code / name" style="width:100%;max-width:280px">
-         <div style="font-size:11px;margin-top:3px">${r.match?`✅ 對到 ${E(r.match.name&&r.match.name!==r.match.key?r.match.name:r.match.key)}`:r.newName?`🆕 清單裡沒有，會新增「${E(r.newName)}」`:'❌ 還沒配對（不會匯入）'}${r.error?`<br>⚠️ ${E(r.error)}`:''}${ps&&ps.ref?` · 已有 ⭐ ${ps.ref} 張${r.hadRef?'（已經有標準照，預設不勾；要換成這張再勾）':'（同一張自動略過；不同的話新的當封面、舊的留歷史）'}`:''}${r.dupRow?`<br>📎 同一項的第 2 張（前一張在 ${E(r.dupRow)}），兩張都會放；不要可以取消勾選`:''}</div></td></tr>`}).join('')}</table></div></div>`:''}`;
+         <div style="font-size:11px;margin-top:3px">${r.match?`✅ 對到 ${E(r.match.name&&r.match.name!==r.match.key?r.match.name:r.match.key)}`:r.newName?`🆕 清單裡沒有，會新增「${E(r.newName)}」`:'❌ 還沒配對（不會匯入）'}${r.error?`<br>⚠️ ${E(r.error)}`:''}${ps&&ps.ref?` · 已有 ⭐ ${ps.ref} 張${r.hadRef?'（已經有標準照，預設不勾；要換成這張再勾）':'（同一張自動略過；不同的話新的當封面、舊的留歷史）'}`:''}${r.dupRow?`<br>📎 同一項的第 2 張（前一張在 ${E(r.dupRow)}），兩張都會放；不要可以取消勾選`:''}</div></td></tr>`}).join('')}</table></div></div>`:''}${resultHtml()}`;
+    const sy=B.querySelector('#piSync');sy&&(sy.onclick=async()=>{if(importing)return;importing=true;let err='';try{await P.push()}catch(e){err=String(e?.message||e)}const left=Number(P.pending?.()||0);if(!err&&!left)res.done.forEach(r=>{r.synced=true});logs=[err?'⚠️ 雲端同步未確認：'+err:left?`⚠️ 照片庫尚有 ${left} 張待同步`:'☁️ 同步佇列已清空'];importing=false;paint()});
+    const cd=B.querySelector('#piClrDone');cd&&(cd.onclick=()=>{if(res.done.some(r=>!r.synced)&&!confirm('還有照片雲端未確認，確定只清除畫面清單？（照片不會被刪）'))return;res.done=[];res.dup=[];paint()});
+    const cf=B.querySelector('#piClrFail');cf&&(cf.onclick=()=>{rows=rows.filter(r=>r.status!=='failed');paint()});
     B.querySelector('#piDom').onchange=async e=>{if(importing)return;dom=e.target.value;await loadItems();rows.forEach(r=>reselect(r,true));paint()};
     B.querySelector('#piSlot').onchange=e=>{slot=e.target.value};
     B.querySelector('#piFile').onchange=e=>handle([...e.target.files]);
@@ -324,7 +336,7 @@ function open(opt){opt=opt||{};const P=g.VRTPhotos;if(!P)return;const DOMS=P.DOM
           const f=new File([r.blob],(key.replace(/[^\w.-]+/g,'_')||'photo')+'.jpg',{type:r.blob.type||'image/jpeg'});
           return P.add([f],{domain:taskDomain,key,name,slot:taskSlot,caption:[r.p.no?'#'+r.p.no:'',r.p.code,r.p.name,r.p.loc?'📍 '+r.p.loc:'',r.p.note?'🔎 '+r.p.note:''].filter(Boolean).join(' ').slice(0,200)});
         }});
-        rows=result.keep;
+        rows=result.keep;res.done.push(...result.done);res.dup.push(...result.dups);
         logs=[`本機新增 ${result.added} 張 · 重複略過 ${result.duplicate} · 未選或待配對 ${result.held} · 儲存有錯 ${result.failed}`];
         if(result.syncError)logs.push('⚠️ 雲端同步未確認：'+result.syncError);
         else if(result.pending)logs.push(`⚠️ 照片庫尚有 ${result.pending} 張待同步；不要當成已上傳`);
@@ -351,5 +363,5 @@ function open(opt){opt=opt||{};const P=g.VRTPhotos;if(!P)return;const DOMS=P.DOM
       rows.forEach(r=>{const k=r.match?r.match.key:r.newName;if(r.render&&k&&P.summary&&P.summary(dom,k).ref>0){r.on=false;r.hadRef=true}});
       {const seen=new Map();rows.forEach(r=>{const k=r.match?r.match.key:r.newName;if(!k)return;if(seen.has(k)){r.dupRow=seen.get(k)}else seen.set(k,r.src)});}log('✅ 共 '+rows.length+' 列，自動對到 '+rows.filter(r=>r.match).length+' 列，請核對後按匯入');paint()}
   paint();loadItems().then(()=>{if(opt.files&&opt.files.length)handle(opt.files)})}
-g.VRTPhotoImport={version:'1.10.1',exactItem,importReviewed,legacyPictures,readLegacyXls,unzip,codeOfName,open,readXlsx,readPdf,readDocx,expandFiles,gridCut,parseRow,score};
+g.VRTPhotoImport={version:'1.11.0',exactItem,importReviewed,legacyPictures,readLegacyXls,unzip,codeOfName,open,readXlsx,readPdf,readDocx,expandFiles,gridCut,parseRow,score};
 })(window);
