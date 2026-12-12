@@ -177,6 +177,7 @@ tr:hover td{background:#eff6ff}
 <script src="vrt-smart-sync-v3.js?v=4.19.0"></script>
 <script src="vrt-auto-sync-v3.js?v=4.19.0"></script>
 <script src="vrt-theme-v1.js?v=4.61.0"></script>
+<script>function smvMv(id){const el=document.getElementById(id);return el?[...el.selectedOptions].map(o=>o.value).filter(Boolean):[]}</script>
 </head>
 <body><div style="padding:12px 20px;background:#eaf2ff;color:#173760">IE Weekly Update、OBD 工序檔請至 <a href="ie_smv_report_v2_1.html?v=4.4.0" style="font-weight:700">📐 IE 工程／SMV 改善</a>。本頁管理正式 SMV 與分析。</div>
 <div class="hdr">
@@ -265,7 +266,7 @@ tr:hover td{background:#eff6ff}
   </div>
   <div class="fb">
     <input type="text" id="st-q" placeholder="🔍 搜尋款式..." oninput="renderStyleTab()" style="width:160px">
-    <select id="st-sec" onchange="renderStyleTab()">
+    <select id="st-sec" multiple data-vrt-multi onchange="renderStyleTab()">
       <option value="">全部 Section</option>
       <option>Apron</option><option>Garment</option><option>Cutting</option>
     </select>
@@ -280,7 +281,7 @@ tr:hover td{background:#eff6ff}
 </div>
 
 <!-- ══ SMV SCENARIO / OFFICIAL EDIT ══ -->
-<div class="sec" id="sec-scenario"><div class="al al-i" style="margin-bottom:10px"><b>正式 SMV 與情境值分開。</b> -10%、-15%、-20%、-35% 只作比較，不會自動改正式 SMV；點「編輯／套用」確認後才寫入正式 Current SMV。</div><div class="fb"><input id="sc-q" placeholder="🔍 款式 / 客戶" oninput="renderScenario()" style="width:190px"><select id="sc-sec" onchange="renderScenario()"><option value="">全部 Section</option><option>Garment</option><option>Apron</option><option>Cutting</option></select><select id="sc-policy" onchange="renderScenario()"><option value="">全部</option><option value="-10">-10%</option><option value="-15">-15%</option><option value="-20">-20%</option><option value="-35">-35%</option><option value="custom">自訂/其他</option></select><span id="sc-count" style="font-size:11px;color:var(--mut);margin-left:auto"></span></div><div class="card"><div class="tw"><table style="min-width:1050px"><thead><tr><th>款式</th><th>客戶</th><th>Section</th><th>Original 100%</th><th>-10%</th><th>-15%</th><th>-20%</th><th>-35%</th><th style="background:#1e40af">正式 Current</th><th>目前政策</th><th></th></tr></thead><tbody id="sc-body"></tbody></table></div></div></div>
+<div class="sec" id="sec-scenario"><div class="al al-i" style="margin-bottom:10px"><b>正式 SMV 與情境值分開。</b> -10%、-15%、-20%、-35% 只作比較，不會自動改正式 SMV；點「編輯／套用」確認後才寫入正式 Current SMV。</div><div class="fb"><input id="sc-q" placeholder="🔍 款式 / 客戶" oninput="renderScenario()" style="width:190px"><select id="sc-sec" multiple data-vrt-multi onchange="renderScenario()"><option value="">全部 Section</option><option>Garment</option><option>Apron</option><option>Cutting</option></select><select id="sc-policy" multiple data-vrt-multi onchange="renderScenario()"><option value="">全部</option><option value="-10">-10%</option><option value="-15">-15%</option><option value="-20">-20%</option><option value="-35">-35%</option><option value="custom">自訂/其他</option></select><span id="sc-count" style="font-size:11px;color:var(--mut);margin-left:auto"></span></div><div class="card"><div class="tw"><table style="min-width:1050px"><thead><tr><th>款式</th><th>客戶</th><th>Section</th><th>Original 100%</th><th>-10%</th><th>-15%</th><th>-20%</th><th>-35%</th><th style="background:#1e40af">正式 Current</th><th>目前政策</th><th></th></tr></thead><tbody id="sc-body"></tbody></table></div></div></div>
 
 <!-- ══ HOURS ANALYSIS ══ -->
 <div class="sec" id="sec-hours">
@@ -294,11 +295,11 @@ tr:hover td{background:#eff6ff}
     <button class="nbtn" onclick="navHP(-1)">◀</button>
     <span id="per-label" style="font-weight:700;font-size:14px;min-width:150px;text-align:center"></span>
     <button class="nbtn" onclick="navHP(1)">▶</button>
-    <select id="hp-sec" onchange="renderHours()">
+    <select id="hp-sec" multiple data-vrt-multi onchange="renderHours()">
       <option value="">全部 Section</option>
       <option>Garment</option><option>Apron</option>
     </select>
-    <select id="hp-line" onchange="renderHours()"><option value="">全部線別</option></select>
+    <select id="hp-line" multiple data-vrt-multi onchange="renderHours()"><option value="">全部線別</option></select>
     <button class="btn btn-b btn-sm" onclick="exportHours()">⬇ 匯出</button>
   </div>
   <div class="al al-i" style="margin-bottom:10px">
@@ -426,7 +427,7 @@ tr:hover td{background:#eff6ff}
         <option value="7">7月</option><option value="8">8月</option><option value="9">9月</option>
         <option value="10">10月</option><option value="11">11月</option><option value="12">12月</option>
       </select>
-      <select id="hy-section" onchange="renderHistory()">
+      <select id="hy-section" multiple data-vrt-multi onchange="renderHistory()">
         <option value="">全部</option><option>Apron</option><option>Garment</option><option>Cutting</option>
       </select>
     </div>
@@ -960,7 +961,7 @@ function renderDiffHTML(snapA,snapB,rows,compact=false){
 function latestOfficialRows(){return VRTData39.officialRows(allSnaps,new Date().toISOString().slice(0,10)).map(r=>({key:[r.section,r.cust,r.style].join('|'),style:r.style,cust:r.cust||'',type:r.type||'',section:r.section,orig:VRTData39.number(r.origSMV),cur:VRTData39.number(r.curSMV),snapId:r.snapshotId,itemIndex:r.itemIndex,date:r.date,remark:r.remark||''}))}
 function smvScenarioBase(r){return Number.isFinite(r.orig)&&r.orig>0?r.orig:(Number.isFinite(r.cur)&&r.cur>0?r.cur/0.65:0)}
 function smvPolicyOf(r){const b=smvScenarioBase(r);if(!b||!Number.isFinite(r.cur))return'custom';const ratio=r.cur/b,opts=[[-10,.90],[-15,.85],[-20,.80],[-35,.65]],best=opts.map(x=>({p:x[0],d:Math.abs(ratio-x[1])})).sort((a,b)=>a.d-b.d)[0];return best&&best.d<.006?String(best.p):'custom'}
-function renderScenario(){const body=document.getElementById('sc-body');if(!body)return;const q=(document.getElementById('sc-q')?.value||'').trim().toUpperCase(),sec=document.getElementById('sc-sec')?.value||'',pol=document.getElementById('sc-policy')?.value||'';let rows=latestOfficialRows();if(q)rows=rows.filter(r=>(r.style+' '+r.cust).toUpperCase().includes(q));if(sec)rows=rows.filter(r=>r.section===sec);if(pol)rows=rows.filter(r=>smvPolicyOf(r)===pol);document.getElementById('sc-count').textContent=`${rows.length} 款`;body.innerHTML=rows.slice(0,800).map(r=>{const b=smvScenarioBase(r),policy=smvPolicyOf(r),v=p=>b?b*(1+p/100):null;return `<tr><td><b class="mono">${r.style}</b><div style="font-size:10px;color:var(--mut)">${r.date}</div></td><td>${r.cust||'—'}</td><td>${sbadge(r.section)}</td><td class="mono">${f4(b)}</td><td class="mono">${f4(v(-10))}</td><td class="mono">${f4(v(-15))}</td><td class="mono">${f4(v(-20))}</td><td class="mono">${f4(v(-35))}</td><td class="mono" style="font-weight:800;color:var(--pri)">${f4(r.cur)}</td><td>${policy==='custom'?'自訂/其他':policy+'%'}</td><td><button class="btn btn-b btn-sm" onclick="editOfficialSmv('${String(r.snapId).replace(/'/g,"\\'")}',${r.itemIndex})">✎ 編輯／套用</button></td></tr>`}).join('')||'<tr><td colspan="11" class="empty">無資料</td></tr>'}
+function renderScenario(){const body=document.getElementById('sc-body');if(!body)return;const q=(document.getElementById('sc-q')?.value||'').trim().toUpperCase(),sec=smvMv('sc-sec'),pol=smvMv('sc-policy');let rows=latestOfficialRows();if(q)rows=rows.filter(r=>(r.style+' '+r.cust).toUpperCase().includes(q));if(sec.length)rows=rows.filter(r=>sec.includes(r.section));if(pol.length)rows=rows.filter(r=>pol.includes(smvPolicyOf(r)));document.getElementById('sc-count').textContent=`${rows.length} 款`;body.innerHTML=rows.slice(0,800).map(r=>{const b=smvScenarioBase(r),policy=smvPolicyOf(r),v=p=>b?b*(1+p/100):null;return `<tr><td><b class="mono">${r.style}</b><div style="font-size:10px;color:var(--mut)">${r.date}</div></td><td>${r.cust||'—'}</td><td>${sbadge(r.section)}</td><td class="mono">${f4(b)}</td><td class="mono">${f4(v(-10))}</td><td class="mono">${f4(v(-15))}</td><td class="mono">${f4(v(-20))}</td><td class="mono">${f4(v(-35))}</td><td class="mono" style="font-weight:800;color:var(--pri)">${f4(r.cur)}</td><td>${policy==='custom'?'自訂/其他':policy+'%'}</td><td><button class="btn btn-b btn-sm" onclick="editOfficialSmv('${String(r.snapId).replace(/'/g,"\\'")}',${r.itemIndex})">✎ 編輯／套用</button></td></tr>`}).join('')||'<tr><td colspan="11" class="empty">無資料</td></tr>'}
 function showSmvEditBox(html){let m=document.getElementById('smvEditMask');if(!m){m=document.createElement('div');m.id='smvEditMask';m.style.cssText='position:fixed;inset:0;background:rgba(15,23,42,.58);z-index:1200;display:grid;place-items:center;padding:18px';document.body.appendChild(m)}m.innerHTML=`<div style="width:min(540px,96vw);background:#fff;border-radius:14px;padding:18px;box-shadow:0 18px 60px #0005">${html}</div>`;m.style.display='grid';m.onclick=e=>{if(e.target===m)m.style.display='none'}}
 function editOfficialSmv(snapId,itemIndex){const snap=allSnaps.find(x=>String(x.id)===String(snapId)),i=snap&&(snap.items||[])[itemIndex];if(!i)return;const b=Number(i.origSMV)||0;showSmvEditBox(`<div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">✎ ${i.style} 正式 SMV</h3><button class="btn btn-g" onclick="document.getElementById('smvEditMask').style.display='none'">✕</button></div><div class="al al-i" style="margin:12px 0">情境值只是參考；按套用才會改正式 Current SMV。</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:9px"><label>Original 100%<input id="seo" type="number" step="0.0001" value="${Number.isFinite(b)?b:''}" style="width:100%;padding:8px"></label><label>正式 Current<input id="secv" type="number" step="0.0001" value="${i.curSMV??''}" style="width:100%;padding:8px"></label><label style="grid-column:1/-1">套用情境<select id="sepol" style="width:100%;padding:8px" onchange="smvApplyScenarioPreview()"><option value="">不套用</option><option value="-10">Original -10%</option><option value="-15">Original -15%</option><option value="-20">Original -20%</option><option value="-35">Original -35%</option></select></label><label style="grid-column:1/-1">備註<input id="serem" value="${String(i.remark||'').replace(/"/g,'&quot;')}" style="width:100%;padding:8px"></label></div><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn btn-g" onclick="document.getElementById('smvEditMask').style.display='none'">取消</button><button class="btn btn-y" onclick="saveOfficialSmvEdit('${String(snapId).replace(/'/g,"\\'")}',${itemIndex})">儲存正式值</button></div>`)}
 function smvApplyScenarioPreview(){const p=Number(document.getElementById('sepol')?.value),o=Number(document.getElementById('seo')?.value);if(Number.isFinite(p)&&p&&o>0)document.getElementById('secv').value=(o*(1+p/100)).toFixed(4)}
@@ -971,7 +972,7 @@ async function saveOfficialSmvEdit(snapId,itemIndex){const snap=allSnaps.find(x=
 // ══════════════════════════════════════════════════════
 function renderStyleTab(){
   const q=document.getElementById('st-q').value.trim().toUpperCase();
-  const sec=document.getElementById('st-sec').value;
+  const sec=smvMv('st-sec');
   const filt=document.getElementById('st-filter').value;
 
   if(!allSnaps.length){document.getElementById('style-list').innerHTML='<div class="empty">尚無 SMV 資料，請先匯入</div>';return;}
@@ -1003,7 +1004,7 @@ function renderStyleTab(){
   SEW_DB.forEach(r=>{if(r.styleNo&&!styleMap[r.styleNo.toUpperCase()])styleMap[r.styleNo.toUpperCase()]={style:r.styleNo,cust:'',type:'',section:'',snapshots:[],sewOnly:true};});
 
   let styles=Object.values(styleMap);
-  if(sec)styles=styles.filter(s=>s.section===sec||s.snapshots.some(ss=>ss.section===sec));
+  if(sec.length)styles=styles.filter(s=>sec.includes(s.section)||s.snapshots.some(ss=>sec.includes(ss.section)));
   if(q)styles=styles.filter(s=>s.style.toUpperCase().includes(q)||s.cust.toUpperCase().includes(q));
   if(filt==='changed')styles=styles.filter(s=>{
     const snaps=s.snapshots;if(snaps.length<2)return false;
@@ -1133,19 +1134,20 @@ function renderHours(){
   const lbl=hpPeriod==='day'?start:hpPeriod==='week'?`${start} ～ ${end}`:hpPeriod==='month'?`${start.slice(0,7)}`:start.slice(0,4)+'年';
   document.getElementById('per-label').textContent=lbl;
 
-  const secF=document.getElementById('hp-sec').value;
-  const lineF=document.getElementById('hp-line').value;
+  const secF=smvMv('hp-sec');
+  const lineF=smvMv('hp-line');
 
   // Filter sewing records for date range
   let recs=SEW_DB.filter(r=>r.date>=start&&r.date<=end);
-  if(secF)recs=recs.filter(r=>r.section===secF);
-  if(lineF)recs=recs.filter(r=>r.lineNo===lineF);
+  if(secF.length)recs=recs.filter(r=>secF.includes(r.section));
+  if(lineF.length)recs=recs.filter(r=>lineF.includes(r.lineNo));
 
   // Populate line filter
-  const allLines=[...new Set(SEW_DB.filter(r=>r.date>=start&&r.date<=end&&(!secF||r.section===secF)).map(r=>r.lineNo))].filter(Boolean).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  const allLines=[...new Set(SEW_DB.filter(r=>r.date>=start&&r.date<=end&&(!secF.length||secF.includes(r.section))).map(r=>r.lineNo))].filter(Boolean).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
   const lnSel=document.getElementById('hp-line');
-  const prevLn=lnSel.value;
-  lnSel.innerHTML='<option value="">全部線別</option>'+allLines.map(l=>`<option value="${l}"${l===prevLn?'selected':''}>${l}</option>`).join('');
+  const prevLn=lineF;
+  lnSel.innerHTML='<option value="">全部線別</option>'+allLines.map(l=>`<option value="${l}"${prevLn.includes(l)?' selected':''}>${l}</option>`).join('');
+  if(lnSel._vrtMfRepaint)lnSel._vrtMfRepaint();
 
   const SMV_DICT=buildSMVDict();
 
@@ -1212,7 +1214,8 @@ function renderHours(){
 function exportHours(){
   const {start,end}=getDateRange();
   const SMV_DICT=buildSMVDict();
-  const recs=SEW_DB.filter(r=>r.date>=start&&r.date<=end);
+  const xSec=smvMv('hp-sec'),xLine=smvMv('hp-line');
+  const recs=SEW_DB.filter(r=>r.date>=start&&r.date<=end&&(!xSec.length||xSec.includes(r.section))&&(!xLine.length||xLine.includes(r.lineNo)));
   const lineMap={};
   recs.forEach(r=>{
     const key=`${r.lineNo}|${r.date}`;
@@ -1296,12 +1299,12 @@ async function buildYearSel(){
 }
 async function renderHistory(){
   allSnaps=await dbAll();allSnaps.sort((a,b)=>new Date(b.reportDate)-new Date(a.reportDate));
-  const fy=document.getElementById('hy-year').value,fm=document.getElementById('hy-month').value,fs=document.getElementById('hy-section').value;
+  const fy=document.getElementById('hy-year').value,fm=document.getElementById('hy-month').value,fs=smvMv('hy-section');
   const filtered=allSnaps.filter(s=>{
     const d=new Date(s.reportDate);
     if(fy&&d.getFullYear()!==parseInt(fy))return false;
     if(fm&&(d.getMonth()+1)!==parseInt(fm))return false;
-    if(fs&&s.section!==fs)return false;
+    if(fs.length&&!fs.includes(s.section))return false;
     return true;
   });
   const el=document.getElementById('snap-list');
@@ -1657,5 +1660,6 @@ async function vrtRestore413(file){try{const d=await VRTIO.readJSON(file);const 
 <script>/* v4.19 智慧匯入：本頁收哪些檔、交給哪個匯入器 */try{VRTSmartImport.init({module:'smv',inputs:{'msg eml':'#inp-msg','xlsx xls csv':'#inp-xlsx'}})}catch(e){console.warn('VRTSmartImport init',e)}</script>
 <script>/* v4.70 Paul 12/09：SMV／BOM 頁直接到款式卡片（每款工序幾道、BOM 幾項、實拍／線稿照片，日週月年＋篩選） */
 (function(){try{const a=document.createElement('a');a.href='vrt_hub_v1.html#style';a.target='_top';a.textContent='📐 款式卡片（工序／BOM／照片）';a.style.cssText='position:fixed;right:12px;bottom:64px;z-index:9990;background:#1565C0;color:#fff;border-radius:999px;padding:8px 12px;font:600 12px system-ui;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.25)';document.body.appendChild(a)}catch(_){}})();</script>
+<script src="../ac-ga-exp/shared/vrt-multi-filter.js?v=20261212.d58c"></script><script>window.VRTMulti&&VRTMulti.auto()</script>
 </body>
 </html>
