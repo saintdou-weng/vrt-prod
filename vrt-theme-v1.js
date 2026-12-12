@@ -157,3 +157,29 @@ for(const p of d.querySelectorAll('#vpPanel,#vmPanel'))if(p.querySelector('.psj-
 
 /* Shared page chart controls and touch interaction; no homepage layout changes. */
 (()=>{if(document.querySelector('script[src*="vrt-liquid-nav.js"]')||window.VRTLiq20261206)return;const x=document.createElement('script');x.src='https://saintdou-weng.github.io/ac-admin/shared/vrt-liquid-nav.js?v=20261210.24';x.defer=true;(document.head||document.documentElement).append(x)})();
+
+/* Mobile table identifiers and flexible card bounds, 2026-12-12. */
+(function(){
+if(window.VRTMobileBounds20261212)return;window.VRTMobileBounds20261212=true;
+const d=document,css=d.createElement('style');
+css.textContent=`@media(max-width:760px){
+:is(.tw,.tbl-wrap,.tblwrap,.table-wrap,.table-scroll,.wrscroll){max-width:100%;min-width:0;overflow-x:auto}
+:is(.card,.kpi,.kpi-card,.style-row,.bc-card,.bc-list,.bc-row,.sty-card){box-sizing:border-box;min-width:0;max-width:100%;overflow-wrap:anywhere}
+:is(.card,.kpi,.style-row,.bc-card) :is(h2,h3,h4,.ct,.kpi-l,.kpi-n,.kpi-v,.kpi-label,.kpi-value){max-width:100%;white-space:normal;overflow-wrap:anywhere}
+:is(.style-row,.bc-row,.bc-card) :is(div,span,b,small){min-width:0;overflow-wrap:anywhere}
+.bc-wrap{grid-template-columns:minmax(0,1fr)!important;max-width:100%}.bc-wrap>*{min-width:0;max-width:100%}
+:is(.frow,.filter-bar,.filterbar,.filters) .vrt-mf{min-width:0;max-width:100%}
+.vrt-mobile-ident{position:sticky!important;left:0!important;z-index:3!important;background:var(--surface,var(--sur,var(--panel,#fff)))!important;color:var(--ink,var(--tx,#182735));box-shadow:2px 0 3px #0002;max-width:155px;white-space:normal;overflow-wrap:anywhere}
+thead .vrt-mobile-ident{z-index:5!important;background:var(--surface-2,var(--hdr,var(--sur,#e2e8f0)))!important}
+}`;
+(d.head||d.documentElement).append(css);
+const wrap=' .tw,.tbl-wrap,.tblwrap,.table-wrap,.table-scroll,.wrscroll';
+function mark(table){if(!table.closest(wrap.trim())||table.closest('dialog,#vpPanel,#vmPanel'))return;const heads=table.tHead?.rows;if(!heads?.length)return;const head=Array.from(heads[heads.length-1].cells);if(!head.length||head.some(c=>c.colSpan!==1))return;
+let n=head.findIndex(c=>/款號|款式|工號|姓名|料號|製單|訂單|線別|組別|客戶|日期|期間|style|employee|item\s*(?:no|code)|material\s*(?:no|code)|order|\bpo\b|line|team|customer|date|period/i.test(c.textContent||''));
+if(n<0)n=head.findIndex(c=>!c.querySelector('input[type=checkbox],input[type=radio]')&&c.textContent.trim()&&c.textContent.trim()!=='#');
+if(n<0)return;for(const row of table.rows){if(row.cells.length!==head.length)continue;const cell=row.cells[n];if(cell&&cell.colSpan===1)cell.classList.add('vrt-mobile-ident')}
+}
+let pending=new Set(),scheduled=false;function queue(root){if(root.nodeType!==1)return;if(root.closest('table'))pending.add(root.closest('table'));root.querySelectorAll('table').forEach(t=>pending.add(t));if(!scheduled){scheduled=true;requestAnimationFrame(()=>{scheduled=false;for(const t of pending)if(t.isConnected)mark(t);pending.clear()})}}
+function boot(){queue(d.body);new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes)queue(n)}).observe(d.body,{childList:true,subtree:true})}
+if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
+})();
