@@ -202,6 +202,17 @@ window.sewExtra=function(host,id){let e=document.getElementById(id);if(!e){e=doc
 window.sewWeekOptions=function(dates,key){const groups=new Map();for(const d of [...new Set(dates)].sort()){const w=key(d);if(!groups.has(w))groups.set(w,[]);groups.get(w).push(d);}
  return [...groups.entries()].sort((a,b)=>b[0].localeCompare(a[0])).flatMap(([w,ds])=>{const m=[...new Set(ds.map(d=>d.slice(0,7)))];const first={value:w,label:w+' · '+ds[0]+'～'+ds.at(-1)};return [first,...(m.length>1?m.map(x=>({value:w+'|'+x,label:w+' / '+x+' 月內'})):[])];});};
 window.sewWeekMatch=(arr,date,key)=>!arr.length||arr.some(v=>{const [w,m]=v.split('|');return key(date)===w&&(!m||date.startsWith(m));});
+/* 44: multi-week / slice comparison. Each pick is computed on its own records; ratios from produced/attended minutes (calcFactoryEff), never averaged percentages. */
+window.sewEsc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+window.sewWeekCompare=function(db,picks,key,linePick,secPick){
+ const opts=sewWeekOptions(db.map(r=>r.date),key),order=new Map(opts.map((o,i)=>[o.value,i])),label=new Map(opts.map(o=>[o.value,o.label]));
+ return [...picks].sort((a,b)=>(order.get(a)??9e9)-(order.get(b)??9e9)).map(v=>{
+  const recs=db.filter(r=>sewWeekMatch([v],r.date,key)&&sewMatch(linePick,r.lineNo)&&sewMatch(secPick,r.section));
+  const dates=[...new Set(recs.map(r=>r.date))].sort(),lines=buildLineMap(recs).filter(l=>l.totalPcs>0||l.workers>0||l.attendedMinutes>0);
+  const m=calcFactoryEff(recs),pd=Math.round(m.personDays*100)/100,pcs=lines.reduce((s,l)=>s+l.totalPcs,0),ot=lines.reduce((s,l)=>s+(l.otPcs||0),0);
+  return {value:v,label:label.get(v)||v,from:dates[0]||'',to:dates.at(-1)||'',days:dates.filter(d=>new Date(d+'T00:00:00').getDay()!==0).length,lines:lines.length,personDays:pd,pieces:pcs,otPcs:ot,eff:Math.round(m.eff*10)/10,perCap:pd>0?Math.round(pcs/pd*10)/10:0,records:recs.length};
+ });
+};
 </script><style>.sew-ms{position:relative;display:inline-block;min-width:116px;max-width:100%;vertical-align:middle;font-size:12px;color:#24354a}.sew-ms summary{cursor:pointer;background:#fff;border:1px solid #cbd5e1;border-radius:7px;padding:8px;white-space:normal;list-style:none}.sew-ms summary:after{content:' ▾'}.sew-ms-body{background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:7px;min-width:160px;max-width:100%;box-shadow:0 4px 12px #0001}.sew-ms-body input[type=search]{width:100%;min-width:0;padding:5px}.sew-ms-actions{display:flex;gap:5px;margin:5px 0}.sew-ms-actions button{font-size:11px;padding:4px 7px}.sew-ms-list{max-height:220px;overflow:auto}.sew-ms-list label{display:flex;gap:7px;align-items:center;padding:5px;word-break:break-word}.sew-ms-list input{width:auto!important;flex:none}</style></head>
 <body>
 
@@ -444,6 +455,7 @@ window.sewWeekMatch=(arr,date,key)=>!arr.length||arr.some(v=>{const [w,m]=v.spli
   </div>
   <!-- Week KPI -->
   <div id="wKpi" class="kpi-strip"></div>
+  <div class="card" id="wCmpCard" style="display:none"><div class="ct">📊 期間比較 Period comparison <span style="font-size:11px;color:#8b95b8">（每個選項各自計算；效率＝產出分鐘÷出勤分鐘 Efficiency from minutes）</span></div><div id="wCmp" style="overflow-x:auto"></div></div>
   <!-- Per-line weekly breakdown -->
   <div class="card" id="wLineCard" style="display:none">
     <div class="ct" data-i18n="weeklyLines">本週各線別</div>
@@ -3833,6 +3845,8 @@ function renderWeekly(){
   const linePick=sewMulti("wLine",[...new Set(DB.map(r=>r.lineNo).filter(Boolean))].sort(),renderWeekly,"","組別 Line"),secPick=sewMulti("wSection",[...new Set(DB.map(r=>r.section).filter(Boolean))].sort(),renderWeekly,"","Section");
   const wRecs=DB.filter(r=>sewWeekMatch(picks,r.date,getWeekKey)&&sewMatch(linePick,r.lineNo)&&sewMatch(secPick,r.section));
   const wDates=[...new Set(wRecs.map(r=>r.date))].sort();window._sewWeeklyFiltered=wRecs;
+  {const cc=document.getElementById("wCmpCard"),cb=document.getElementById("wCmp");window._sewWeekPicks=[...picks];window._sewWeekCmp=picks.length>=2?sewWeekCompare(DB,picks,getWeekKey,linePick,secPick):[];
+   if(cc&&cb){cc.style.display=window._sewWeekCmp.length?"":"none";const cm=window._sewWeekCmp,mx=Math.max(1,...cm.map(r=>r.pieces));cb.innerHTML=cm.length?'<table><thead><tr><th>期間 Period</th><th>日期 Dates</th><th>工作天 Days</th><th>組別 Lines</th><th>人次 Person-days</th><th>件數 Pcs</th><th>加班件數 OT pcs</th><th>效率 Eff%</th><th>人均 Pcs/person</th></tr></thead><tbody>'+cm.map(r=>'<tr><td style="white-space:nowrap">'+sewEsc(r.label.split(' · ')[0])+'</td><td style="white-space:nowrap">'+sewEsc(r.from+(r.to&&r.to!==r.from?'～'+r.to:''))+'</td><td>'+r.days+'</td><td>'+r.lines+'</td><td>'+r.personDays.toLocaleString()+'</td><td><div style="display:flex;align-items:center;gap:6px"><span style="display:inline-block;height:8px;border-radius:4px;background:#60a5fa;width:'+Math.round(r.pieces/mx*80)+'px"></span>'+r.pieces.toLocaleString()+'</div></td><td>'+(r.otPcs?r.otPcs.toLocaleString():'')+'</td><td>'+(r.records?r.eff+'%':'—')+'</td><td>'+(r.perCap||'')+'</td></tr>').join('')+'</tbody></table>'+(picks.some(v=>v.includes('|'))&&picks.some(v=>!v.includes('|'))?'<div style="font-size:11px;color:#b45309;margin-top:4px">⚠️ 完整週和同週月內切片同時選取時，上方總計同一天只算一次；本表各列分開計算 Totals above count each day once</div>':''):'';}}
   const lines=buildLineMap(wRecs);
   const active=lines.filter(l=>l.totalPcs>0||l.workers>0||l.attendedMinutes>0);
 
@@ -4034,6 +4048,7 @@ function exportExcel(mode){
     const wb2=XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb2,XLSX.utils.aoa_to_sheet(sumData),"線別匯總");
     XLSX.utils.book_append_sheet(wb2,XLSX.utils.aoa_to_sheet(dayData),"每日明細");
+    const cmp=window._sewWeekCmp||[];if(cmp.length)XLSX.utils.book_append_sheet(wb2,XLSX.utils.aoa_to_sheet([["期間 Period","起 From","迄 To","工作天 Days","組別 Lines","人次 Person-days","件數 Pcs","加班件數 OT pcs","效率% Eff","人均件數 Pcs/person"],...cmp.map(r=>[r.label.split(' · ')[0],r.from,r.to,r.days,r.lines,r.personDays,r.pieces,r.otPcs||"",r.records?r.eff:"",r.perCap||""])]),"期間比較");
     XLSX.writeFile(wb2,`sewing_weekly_filtered.xlsx`); return;
   }
 // ── Period/records export (original) ──
