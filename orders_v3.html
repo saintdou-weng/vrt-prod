@@ -272,7 +272,7 @@ body{background:var(--bg);color:var(--tx);font-family:var(--ui);font-size:13px;m
         <div class="sh"><span class="st">Gemini AI 解析</span></div>
         <div class="sb" style="padding:9px">
           <label style="display:flex;align-items:center;gap:6px;font-size:11px;cursor:pointer;margin-bottom:7px">
-            <input type="checkbox" id="use-ai" onchange="saveSets()">啟用 Gemini AI（沒有 GAS 時才用；有 GAS 會自動改用 Claude）
+            <input type="checkbox" id="use-ai" onchange="saveSets()">啟用 AI 解析（網頁內 Gemini 金鑰已停用，改由 GAS 後端）
           </label>
           <label class="sl" style="font-size:9px">API KEY（免費）</label>
           <input type="password" class="si" id="ki" placeholder="AIza…" onchange="saveSets()" style="font-size:11px">
@@ -1715,7 +1715,10 @@ class GeminiParser{
   constructor(apiKey){this.id='Gemini';this.apiKey=apiKey;}
   /** 只回傳 JSON；額度/錯誤回 null（由上層 log） */
   async parse(text,ctx={}){
-    if(!this.apiKey)return{header:{customer:'UNKNOWN',format:'UNKNOWN'},records:[]};
+    // 2026-12-12: the browser-side Gemini key path is retired. gemini-2.0-flash is shut down and a key in the
+    // browser can be copied. AI reading now goes through GAS (Claude) or the shared Smart Scan backend.
+    if(typeof log==='function')log('ℹ 網頁內 Gemini 金鑰已停用（舊模型已關閉，金鑰不放前端）；AI 解析改由 GAS 後端處理','info');
+    return{header:{customer:'UNKNOWN',format:'UNKNOWN'},records:[]};
     try{
       const prompt=`Parse this garment factory PO. Return ONLY JSON (no markdown):
 {"customer":"","po":"","order_date":"","lines":[{"line_num":1,"itemCode":"","style":"","color":"","size":"","description":"","qty":0,"unitPrice":0,"amount":0,"shipDate":"","cancelDate":""}]}
