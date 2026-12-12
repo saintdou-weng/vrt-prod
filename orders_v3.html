@@ -248,12 +248,12 @@ body{background:var(--bg);color:var(--tx);font-family:var(--ui);font-size:13px;m
       <div class="dz" id="dz" onclick="document.getElementById('fi').click()"
         ondragover="dov(event)" ondragleave="dol(event)" ondrop="ddr(event)">
         <div style="font-size:28px;opacity:.6;margin-bottom:8px">📧</div>
-        <div style="font-size:13px;color:var(--tx2)">拖曳 .msg / .pdf / .xlsx 至此</div>
+        <div style="font-size:13px;color:var(--tx2)">拖曳 .msg / .pdf / .xlsx / 照片 至此</div>
         <div style="font-size:10px;color:var(--mu);margin-top:5px">
           自動識別：ADI · WPL · NU · Dickson · ALSCO · ALS · LECHNER · Magnus · Vestis · 其他→AI · 週報
         </div>
       </div>
-      <input type="file" id="fi" accept=".msg,.pdf,.xls,.xlsx" multiple style="display:none" onchange="fsel(event)">
+      <input type="file" id="fi" accept=".msg,.pdf,.xls,.xlsx,image/*" multiple style="display:none" onchange="fsel(event)">
       <div style="margin-top:10px">
         <div style="display:flex;justify-content:space-between;margin-bottom:4px">
           <span style="font-size:10px;color:var(--tx2)">處理記錄</span>
@@ -2102,11 +2102,53 @@ function poNeedsReparse49(fileHash){
   return !rows.length;
 }
 
+/* A48 (2026-12-12): photo or scanned PO → shared Smart Scan → editable check → the usual PO preview → confirm to write.
+   PO number and customer are never guessed: both must be filled in by the reviewer. */
+const AI_PO_FIELDS48=[
+  {key:'customer',label:'Customer (buyer) company name'},{key:'po_number',label:'Purchase order number'},
+  {key:'order_date',label:'Order date',type:'date'},{key:'required_date',label:'Required / ship / delivery date on the header',type:'date'},
+  {key:'currency',label:'Currency code'},{key:'style_code',label:'Style or item number of this line'},{key:'sku',label:'SKU or buyer item code'},
+  {key:'color',label:'Color'},{key:'size',label:'Size'},{key:'qty',label:'Ordered quantity',type:'number'},
+  {key:'unit_price',label:'Unit price',type:'number'},{key:'ext_price',label:'Line amount',type:'number'},
+  {key:'ship_date',label:'Ship date of this line',type:'date'},{key:'description',label:'Description'}];
+function loadAiReview48(){if(window.VRTAiReview)return Promise.resolve();return new Promise((res,rej)=>{const s=document.createElement('script');s.src='vrt-ai-review-v1.js?v=20261212.a48';s.onload=()=>res();s.onerror=()=>rej(new Error('AI 核對元件載入失敗'));document.head.appendChild(s)})}
+async function aiOrderImport48(file,fh){
+  await loadAiReview48();
+  log('AI 辨識中：'+file.name,'info');
+  const sc=await VRTAiReview.scan(file,{module:'prod-order',title:'Customer purchase order (PO)',hint:'One row per order line. Header fields repeat on every row when the page shows them.',fields:AI_PO_FIELDS48,
+    onProgress:(i,n)=>log(`AI 辨識第 ${i}/${n} 頁…`,'info')});
+  const HK=['customer','po_number','order_date','required_date','currency'],header={},hu=new Set(HK);
+  sc.rows.forEach(r=>HK.forEach(k=>{if(!header[k]&&r[k]&&!r._u.includes(k)){header[k]=String(r[k]);hu.delete(k)}}));
+  HK.forEach(k=>{if(!header[k]){const v=sc.rows.map(r=>r[k]).find(Boolean);header[k]=v||''}});
+  const lines=sc.rows.filter(r=>r.style_code||r.sku||Number(r.qty)>0||sc.mock).map(r=>({...r,_u:r._u.filter(k=>!HK.includes(k))}));
+  const out=await VRTAiReview.review({title:'AI 辨識 PO 核對 · '+file.name,mock:sc.mock,note:sc.note,previews:sc.previews,
+    headerFields:[{key:'customer',label:'客戶'},{key:'po_number',label:'PO 號碼'},{key:'order_date',label:'下單日',type:'date'},{key:'required_date',label:'交期',type:'date'},{key:'currency',label:'幣別'}],
+    header,headerUnsure:[...hu],
+    lineFields:[{key:'style_code',label:'款號',w:110},{key:'sku',label:'SKU',w:100},{key:'color',label:'顏色'},{key:'size',label:'尺寸',w:60},{key:'qty',label:'數量',type:'number',w:70},{key:'unit_price',label:'單價',type:'number',w:70},{key:'ext_price',label:'金額',type:'number',w:80},{key:'ship_date',label:'出貨日',type:'date',w:120},{key:'description',label:'品名',w:140}],
+    lines,validate:(h,ls)=>!h.customer?'請填客戶':!h.po_number?'請填 PO 號碼（看不清請對照原文件，不可猜）':!ls.length?'沒有明細列':ls.some(l=>!(Number(l.qty)>0))?'每列都要有數量':''});
+  if(!out){log('已取消 AI 辨識匯入：'+file.name,'warn');return 0}
+  const h=out.header,n=v=>Number(String(v||'').replace(/,/g,''))||0;
+  const parsed={header:{customer:canonicalCustomer(h.customer)||h.customer.toUpperCase(),format:'AI-SCAN',po_number:h.po_number,order_date:h.order_date,required_date:h.required_date,
+      revision:null,vendor:null,currency:h.currency||null,incoterm:null,declared_total:null},
+    lines:out.lines.map((l,i)=>({line_num:i+1,sku:l.sku,style_code:l.style_code||l.sku,color:l.color,size:l.size,cancel_date:l.ship_date||h.required_date,ship_date:l.ship_date||h.required_date,
+      order_date:h.order_date,qty:n(l.qty),unit_price:n(l.unit_price),ext_price:n(l.ext_price)||Math.round(n(l.qty)*n(l.unit_price)*100)/100,description:l.description,confidence:90,currency:h.currency||null,parser:'AI-SCAN'}))};
+  const total=parsed.lines.reduce((a,l)=>a+l.ext_price,0);
+  parsed._audit={file:file.name,customer:parsed.header.customer,po:h.po_number,parser:'AI-SCAN',lineCount:parsed.lines.length,avgConfidence:90,reviewCount:parsed.lines.length,
+    declaredTotal:null,computedTotal:Math.round(total*100)/100,totalMatch:null,issues:[{level:'warn',line:null,msg:'AI 辨識（照片／掃描檔），已人工逐欄核對'}],review:[],imported_at:nowLocal()};
+  log(`${parsed.header.customer} PO:${h.po_number} ${parsed.lines.length}行（AI）· 先預覽`,'info');
+  return await previewPoImport43({parsed,subj:file.name,fileName:file.name,fileHash:fh});
+}
 async function processFile(file){
   const ext=(file.name.split('.').pop()||'').toLowerCase();
   log(`處理: ${file.name} (${(file.size/1024).toFixed(0)}KB)`,'info');
   try{
     const buf=await file.arrayBuffer();
+    // ── A48：照片 PO（拍照或圖片檔）走 AI 辨識，核對後仍經原本的 PO 預覽才寫入 ──
+    if(/^(jpe?g|png|webp|heic)$/.test(ext)){
+      const fh=await hashBufFull(buf);
+      if(APP.imports.some(i=>i.type==='po'&&i.file_hash===fh)){log('↷ 已匯入相同照片，跳過避免重複','warn');return;}
+      await aiOrderImport48(file,fh);return;
+    }
     // ── 直接拖入 PDF ──
     if(ext==='pdf'){
       log('識別: PDF 採購訂單（直接匯入）','info');
@@ -2115,7 +2157,7 @@ async function processFile(file){
       if(already)log('↻ 偵測到舊版解析欄位異常，允許同 PO 原地重新解析修正','info');
       openOrderModal('⏳ PDF 解析中',`<div class="info-box"><b>${escHtml(file.name)}</b><br><span id="poParseProgress49">準備解析 PDF…</span><br><small>大型多頁 ADI PDF 會逐頁顯示進度；解析失敗不會寫入資料。</small></div>`);
       const bundle=await promiseTimeout49(pdfTextBundle49(buf,(done,total)=>{const e=document.getElementById('poParseProgress49');if(e)e.textContent=`解析頁面 ${done}/${total}…`}),90000,'PDF 解析');
-      const t=bundle.text,rt=bundle.rowText;if(!t||t.length<20)throw new Error('PDF 文字提取為空；若為掃描圖片 PDF，需改用 OCR/AI');
+      const t=bundle.text,rt=bundle.rowText;if(!t||t.length<20){hidePoModal43();log('掃描 PDF 沒有文字層，改用 AI 辨識','info');await aiOrderImport48(file,fh);return;}
       const n=await importPoText(t,file.name,file.name,rt,fh);
       if(n>0)log(`PDF 預覽完成：${file.name}（${bundle.pages} 頁）`,'info');
       return;
@@ -3021,7 +3063,7 @@ async function ccOrders(){if(!await VRTDialog.confirm('⚠️ 清除全部訂單
 // ══ DRAG DROP ══
 function dov(e){e.preventDefault();e.currentTarget.classList.add('ov');}
 function dol(e){e.currentTarget.classList.remove('ov');}
-async function ddr(e){e.preventDefault();e.currentTarget.classList.remove('ov');const ff=[...e.dataTransfer.files].filter(f=>/\.(msg|pdf|xls|xlsx)$/i.test(f.name));if(!ff.length){log('請拖入 .msg / .pdf / .xlsx','warn');return;}await importQueue(ff);}
+async function ddr(e){e.preventDefault();e.currentTarget.classList.remove('ov');const ff=[...e.dataTransfer.files].filter(f=>/\.(msg|pdf|xls|xlsx|jpe?g|png|webp|heic)$/i.test(f.name));if(!ff.length){log('請拖入 .msg / .pdf / .xlsx','warn');return;}await importQueue(ff);}
 async function fsel(e){const ff=[...e.target.files];e.target.value='';await importQueue(ff);}
 /* v4.16 (B2): files are processed one at a time while the orders auto-sync lock is held (and refreshed), so no cloud pull or push
    can run in the middle of an import. The push is scheduled once, after the whole batch. */
