@@ -977,7 +977,7 @@ function renderBoms(){
   const statuses=['Active','Develop','Pending','Hold'];
   const stOpts=`<option value="">${t('common.all')}</option>`+statuses.map(s=>`<option value="${s}" ${bomHas(FILTER.status,s)?'selected':''}>${s}</option>`).join('');
 
-  let list=DB.styles.slice();
+  let list=bomQueryRows('list');
   list=list.filter(s=>bomIn(FILTER.cust,s.customerCode)&&bomIn(FILTER.status,s.status));
   if(FILTER.q){ const q=FILTER.q.toLowerCase();
     list=list.filter(s=>(s.styleNo+' '+(s.variantLabel||'')+' '+s.styleName+' '+s.description+' '+s.customerCode).toLowerCase().includes(q)
@@ -1012,13 +1012,14 @@ function renderBoms(){
      <div class="sp"></div>
      <button class="btn" onclick="openCustomers()"><i class="bi bi-people"></i> 客戶管理</button>
      <button class="btn dark" onclick="openBomEditor()"><i class="bi bi-plus-lg"></i> ${t('boms.new')}</button></div>
+   ${bomQueryMarkup('list')}
    <div class="filterbar">
      <div class="field"><label>${t('col.customer')}</label><select class="inp" multiple data-vrt-multi data-vrt-key="bom-cust" onchange="FILTER.cust=bomVals(this);renderBoms()">${custOpts}</select></div>
      <div class="field"><label>${t('col.status')}</label><select class="inp" multiple data-vrt-multi data-vrt-key="bom-status" onchange="FILTER.status=bomVals(this);renderBoms()">${stOpts}</select></div>
      <div class="field" style="flex:1;min-width:200px"><label>${t('common.search')}</label>
        <input class="inp" style="width:100%" value="${esc(FILTER.q)}" placeholder="款號 / 物料 / 描述…"
          oninput="FILTER.q=this.value;clearTimeout(window._bft);window._bft=setTimeout(renderBoms,200)"></div>
-     <div class="field"><label>&nbsp;</label><button class="btn" onclick="FILTER={cust:'',status:'',q:''};renderBoms()">${t('common.clear')}</button></div>
+     <div class="field"><label>&nbsp;</label><button class="btn" onclick="FILTER={cust:'',status:'',q:''};bomQueryReset('list')">${t('common.clear')}</button></div>
    </div>
    <div class="card"><div class="cb flush"><div class="tblwrap"><table class="tbl">
      <thead><tr><th style="width:34px"></th><th>${t('col.style')}</th><th>${t('col.styleName')}</th><th>${t('col.customer')}</th>
@@ -1287,9 +1288,24 @@ function renderMaterial(){
 /* ====================================================================
    ANALYSIS
    ==================================================================== */
+const BOM_QUERY={analysis:{gran:'month',period:[],cust:[],style:[]},costing:{gran:'month',period:[],cust:[],style:[]},list:{gran:'month',period:[],cust:[],style:[]}};
+function bomPeriodKey(s,gran){const raw=s.updatedAt;if(!raw)return '';const d=new Date(raw);if(!Number.isFinite(d.getTime()))return '';const date=new Date(d.getTime()+7*3600000),day=date.toISOString().slice(0,10);if(gran==='year')return day.slice(0,4);if(gran==='month')return day.slice(0,7);if(gran==='week'){const w=new Date(day+'T00:00:00Z');w.setUTCDate(w.getUTCDate()-(w.getUTCDay()+6)%7);return w.toISOString().slice(0,10)}return day;}
+function bomQueryRows(key){const f=BOM_QUERY[key];return DB.styles.filter(s=>bomIn(f.cust,s.customerCode)&&bomIn(f.style,s.styleNo)&&bomIn(f.period,bomPeriodKey(s,f.gran)));}
+function bomQueryMarkup(key){const f=BOM_QUERY[key],tr=(zh,en,km)=>LANG==='en'?en:LANG==='km'?km:zh;
+const option=(k,label,values)=>'<div class="field"><label>'+label+'</label><select class="inp" multiple data-vrt-multi data-vrt-key="bq-'+key+'-'+k+'" onchange="bomQueryChange(\''+key+'\',\''+k+'\',this)"><option value="">'+t('common.all')+'</option>'+values.map(v=>'<option value="'+esc(v)+'" '+(f[k].includes(v)?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select></div>';
+const uniq=a=>[...new Set(a.filter(Boolean))].sort();
+return '<div class="filterbar bom-query-bar" style="margin:8px 0"><div class="field"><label>'+tr('BOM 更新日','BOM update date','ថ្ងៃកែប្រែ BOM')+'</label><select class="inp" onchange="bomQueryChange(\''+key+'\',\'gran\',this)">'+[['day',tr('日','Day','ថ្ងៃ')],['week',tr('週（週一）','Week (Mon)','សប្ដាហ៍')],['month',tr('月','Month','ខែ')],['year',tr('年','Year','ឆ្នាំ')]].map(([v,l])=>'<option value="'+v+'" '+(v===f.gran?'selected':'')+'>'+l+'</option>').join('')+'</select></div>'+option('period',tr('期間（可多選）','Periods','រយៈពេល'),uniq(DB.styles.map(s=>bomPeriodKey(s,f.gran))).reverse())+(key==='list'?'':option('cust',t('col.customer'),uniq(DB.styles.map(s=>s.customerCode))))+option('style',t('col.style'),uniq(DB.styles.map(s=>s.styleNo)))+'<div class="field"><label>&nbsp;</label><button class="btn" onclick="bomQueryReset(\''+key+'\')">'+t('common.clear')+'</button></div><div class="muted" style="width:100%;font-size:11px">'+tr('依現存 BOM 最後更新日篩選；非生產日期、非歷史版本。','Current BOM last-update date; not production dates or historical versions.','កាលបរិច្ឆេទកែប្រែ BOM ចុងក្រោយ')+'</div></div>';}
+function bomQueryChange(key,k,el){const f=BOM_QUERY[key];if(k==='gran'){f.gran=el.value;f.period=[];}else f[k]=bomVals(el);bomQueryRefresh(key,k==='gran');}
+function bomQueryReset(key){BOM_QUERY[key]={gran:'month',period:[],cust:[],style:[]};bomQueryRefresh(key,true);}
+function bomQueryRefresh(key,redraw){if(key==='analysis')renderAnalysis();else if(key==='list')renderBoms();else{if(redraw){const e=document.getElementById('costingQuery');if(e)e.innerHTML=bomQueryMarkup(key);}refreshCostingChoices();}}
+function costingChoiceOptions(rows){return rows.slice().sort((a,b)=>(a.customerCode+' '+a.styleNo).localeCompare(b.customerCode+' '+b.styleNo)).map(x=>'<option value="'+esc(x.id)+'" '+(x.id===COSTING_STYLE_ID?'selected':'')+'>'+esc(x.customerCode)+' · '+esc(x.styleNo)+(x.variantLabel?' · '+esc(x.variantLabel):'')+(x.costing?' · ✓':'')+'</option>').join('');}
+function refreshCostingChoices(){const el=document.getElementById('costingStyleSelect'),note=document.getElementById('costingQueryNote');if(!el)return;const rows=bomQueryRows('costing'),active=styleById(COSTING_STYLE_ID),outside=active&&!rows.some(x=>x.id===active.id);el.innerHTML=(outside?'<option selected value="'+esc(active.id)+'">目前編輯（不在篩選範圍） / Current: '+esc(active.styleNo)+'</option>':'')+costingChoiceOptions(rows);if(note)note.textContent='符合 / Matches: '+rows.length+(outside?' · 目前編輯款式不變 / Editor retained':'');}
+async function chooseCostingStyle(el){const next=el.value;if(!next||next===COSTING_STYLE_ID)return;if(COSTING_CHILD_DIRTY&&!await VRTDialog.confirm('報價有未儲存修改，確定切換款式？')){el.value=COSTING_STYLE_ID;return;}COSTING_CHILD_DIRTY=false;COSTING_STYLE_ID=next;refreshCostingChoices();updateCostingStatus();sendCostingContext('load');}
+
 function renderAnalysis(){
-  const byCat={}, byItem={}, byCust={};
-  DB.styles.forEach(s=>{ byCust[s.customerCode]=(byCust[s.customerCode]||0)+(s.items||[]).length;
+  const byCat={}, byItem={}, byCust={}, scoped=bomQueryRows('analysis');
+  const items=scoped.flatMap(s=>s.items||[]);
+  scoped.forEach(s=>{ byCust[s.customerCode]=(byCust[s.customerCode]||0)+(s.items||[]).length;
     (s.items||[]).forEach(i=>{ byCat[i.category]=(byCat[i.category]||0)+1;
       const k=i.itemName.replace(/[-\s]*[A-Z0-9.#]+$/,'').trim()||i.itemName; byItem[k]=(byItem[k]||0)+1; }); });
   const top=Object.entries(byItem).sort((a,b)=>b[1]-a[1]).slice(0,15);
@@ -1302,11 +1318,12 @@ function renderAnalysis(){
      <button class="btn" onclick="openVersionCompare()"><i class="bi bi-vr"></i> 版本比對</button>
      <button class="btn" onclick="openExplosion()"><i class="bi bi-diagram-3"></i> 展料</button>
      <button class="btn" onclick="openCost()"><i class="bi bi-cash-stack"></i> 成本</button></div>
+   ${bomQueryMarkup('analysis')}
    <div class="kpis">
-     <div class="kpi c-brand"><div class="top"><div class="chip"><i class="bi bi-list-columns"></i></div><div class="ttl">${t('kpi.styles')}</div></div><div class="val">${DB.styles.length}</div></div>
-     <div class="kpi c-green"><div class="top"><div class="chip"><i class="bi bi-boxes"></i></div><div class="ttl">${t('kpi.total')}</div></div><div class="val">${bomItemCount()}</div></div>
-     <div class="kpi c-teal"><div class="top"><div class="chip"><i class="bi bi-layers"></i></div><div class="ttl">${t('kpi.main')}</div></div><div class="val">${fabricKinds()}</div></div>
-     <div class="kpi c-red"><div class="top"><div class="chip"><i class="bi bi-tags"></i></div><div class="ttl">${t('kpi.trim')}</div></div><div class="val">${trimCount()}</div></div>
+     <div class="kpi c-brand"><div class="top"><div class="chip"><i class="bi bi-list-columns"></i></div><div class="ttl">${t('kpi.styles')}</div></div><div class="val">${scoped.length}</div></div>
+     <div class="kpi c-green"><div class="top"><div class="chip"><i class="bi bi-boxes"></i></div><div class="ttl">${t('kpi.total')}</div></div><div class="val">${items.length}</div></div>
+     <div class="kpi c-teal"><div class="top"><div class="chip"><i class="bi bi-layers"></i></div><div class="ttl">${t('kpi.main')}</div></div><div class="val">${new Set(items.filter(i=>i.category==='Main Fabric'&&i.fabricCode).map(i=>i.fabricCode)).size}</div></div>
+     <div class="kpi c-red"><div class="top"><div class="chip"><i class="bi bi-tags"></i></div><div class="ttl">${t('kpi.trim')}</div></div><div class="val">${items.filter(i=>i.category==='Trim').length}</div></div>
    </div>
    <div class="chgrid">
      <div class="card"><div class="ch"><i class="bi bi-pie-chart-fill"></i><h3>物料類別分佈 · By Category</h3></div><div class="cb"><div class="chbox"><canvas id="aCat"></canvas></div></div></div>
@@ -1428,16 +1445,17 @@ function renderCosting(){
   const head=`<div class="phead"><div><h1><i class="bi bi-cash-coin" style="color:var(--brand);margin-right:8px"></i>${t('cost.title')}</h1><div class="sub">${t('cost.sub')}</div></div></div>`;
   if(!DB.styles.length){ m.innerHTML=`${head}<div class="empty">${t('msg.nodata')}</div>`; return; }
   const s=selectedCostingStyle();
-  const opts=DB.styles.slice().sort((a,b)=>(a.customerCode+' '+a.styleNo).localeCompare(b.customerCode+' '+b.styleNo))
-    .map(x=>`<option value="${esc(x.id)}" ${x.id===COSTING_STYLE_ID?'selected':''}>${esc(x.customerCode)} · ${esc(x.styleNo)}${x.variantLabel?' · '+esc(x.variantLabel):''}${x.costing?' · ✓':''}</option>`).join('');
+  const opts=costingChoiceOptions(DB.styles);
   m.innerHTML=`${head}
+    <div id="costingQuery">${bomQueryMarkup('costing')}</div><div id="costingQueryNote" class="muted"></div>
     <div class="costing-head">
       <label class="muted" for="costingStyleSelect">${t('cost.select')}</label>
-      <select class="inp costing-select" id="costingStyleSelect" onchange="COSTING_STYLE_ID=this.value;updateCostingStatus();sendCostingContext('load')">${opts}</select>
+      <select class="inp costing-select" id="costingStyleSelect" onchange="chooseCostingStyle(this)">${opts}</select>
       <button class="btn" onclick="syncOfficialSmv39()">讀取核可 SMV</button><button class="btn dark" onclick="sendCostingContext('sync')"><i class="bi bi-arrow-repeat"></i> ${t('cost.sync')}</button>
       <div class="costing-status" id="costingStatus">${costingStatusMarkup(s)}</div>
     </div>
     <div class="costing-host"><iframe class="costing-frame" id="costingFrame" title="VRT BOM Costing"></iframe></div>`;
+  refreshCostingChoices();
   COSTING_FRAME_READY=false; COSTING_PENDING_MODE='load';
   requestAnimationFrame(()=>{ const fr=document.getElementById('costingFrame'); if(fr)fr.src='vrt_bom_costing_view_v39.html?v=4.4.0'; });
 }
@@ -2353,12 +2371,12 @@ window.addEventListener('load',function(){setTimeout(function(){try{if(window.VR
 </script>
 <script src="vrt-cost-sheet-v44.js?v=4.19.0"></script>
 <script src="vrt-bom-import-v39.js?v=4.19.0"></script>
-<script src="vrt-bom-costing-ui-v44.js?v=4.19.0"></script><script src="vrt-bom-card-v1.js?v=4.22.5"></script>
+<script src="vrt-bom-costing-ui-v44.js?v=4.19.0"></script><script src="vrt-bom-card-v1.js?v=20261212.multi2"></script>
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
 <script src="vrt-smart-import-v1.js?v=20261212.e47"></script>
 <script>/* v4.19 智慧匯入：本頁收哪些檔、交給哪個匯入器 */try{VRTSmartImport.init({module:'bom',feedAll:fs=>{const p=fs.filter(f=>/\.pdf$/i.test(f.name)),x=fs.filter(f=>!/\.pdf$/i.test(f.name));if(x.length)importExcelFiles(x);if(p.length)return handlePdfFiles(p)}})}catch(e){console.warn('VRTSmartImport init',e)}</script>
 <script>/* v4.70 Paul 12/09：SMV／BOM 頁直接到款式卡片（每款工序幾道、BOM 幾項、實拍／線稿照片，日週月年＋篩選） */
 (function(){try{const a=document.createElement('a');a.href='vrt_hub_v1.html#style';a.target='_top';a.textContent='📐 款式卡片（工序／BOM／照片）';a.style.cssText='position:fixed;right:12px;bottom:64px;z-index:9990;background:#1565C0;color:#fff;border-radius:999px;padding:8px 12px;font:600 12px system-ui;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.25)';document.body.appendChild(a)}catch(_){}})();</script>
-<script src="../ac-ga-exp/shared/vrt-multi-filter.js?v=20261212.d58d"></script><script>window.VRTMulti&&VRTMulti.auto()</script>
+<script src="../ac-ga-exp/shared/vrt-multi-filter.js?v=20261212.anchor2"></script><script>window.VRTMulti&&VRTMulti.auto()</script>
 </body>
 </html>
