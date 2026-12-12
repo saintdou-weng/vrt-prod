@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
+<script>function mselVals(id){const e=document.getElementById(id);return e?[...e.selectedOptions].map(o=>o.value).filter(Boolean):[]}</script>
 <script src="vrt-deploy-config.js?v=4.19.0"></script>
 <script src="vrt-platform-v40.js?v=4.60.6"></script>
 <meta charset="UTF-8"><script src="vrt-dialog-v1.js?v=4.19.0"></script><script src="vrt-i18n-v1.js?v=4.19.0"></script>
@@ -277,7 +278,7 @@ select,input[type=text],input[type=number],input[type=date]{background:var(--car
     <button class="btn btn-g btn-sm" type="button" onclick="partsGlobalNav(1)" title="▶">▶</button>
   </div>
 
-<div class="tb-group" style="flex-wrap:wrap"><select id="fStore" aria-label="倉庫" onchange="applyFilters()"></select><select id="fCat" aria-label="分類" onchange="applyFilters()"></select><select id="fBrand" aria-label="品牌" onchange="applyFilters()"></select><input id="fSearch" placeholder="🔍" oninput="applyFilters()"></div>
+<div class="tb-group" style="flex-wrap:wrap"><select id="fStore" multiple data-vrt-multi aria-label="倉庫" onchange="applyFilters()"></select><select id="fCat" multiple data-vrt-multi aria-label="分類" onchange="applyFilters()"></select><select id="fBrand" multiple data-vrt-multi aria-label="品牌" onchange="applyFilters()"></select><input id="fSearch" placeholder="🔍" oninput="applyFilters()"></div>
 <div class="tb-group"><button class="btn btn-g" onclick="VRTParts39.loadIncluded()" data-zh="📎 匯入本版隨附零件／機針" data-en="📎 Import bundled parts / needle files" data-km="📎 នាំចូលឯកសារភ្ជាប់">📎 匯入本版隨附零件／機針</button><button class="btn btn-y" onclick="document.getElementById('maintenanceImport').click()" data-zh="📥 匯入 Excel／CSV" data-en="📥 Import Excel / CSV" data-km="📥 នាំចូល Excel / CSV">📥 匯入 Excel／CSV</button><input id="maintenanceImport" type="file" accept=".xlsx,.xls,.csv" hidden onchange="importExcel(this.files[0]);this.value='' "><button class="btn btn-g" onclick="exportExcel()" data-zh="📤 匯出" data-en="📤 Export" data-km="📤 នាំចេញ">📤 匯出</button><button class="btn btn-g" onclick="backupLocal()" data-zh="完整備份" data-en="Full backup" data-km="បម្រុងទុកពេញ">完整備份</button></div>
 </div>
 <!-- ══════════ TABS ══════════ -->
@@ -323,7 +324,7 @@ let SET={company:'Vantage River Textiles',currency:'USD',minRule:5,highValue:50,
   partRules:{Bearing:'BR',Motor:'MT',Needle:'ND',Knife:'KN',Belt:'BL',Sensor:'SN',Electric:'EL',Air:'AR',Consumable:'CN',Other:'PT'},
   ocrDict:{}};
 let _lang=localStorage.getItem('vrt_sp_lang')||'zh';
-let FILTER={date:'all',periodKey:'',store:'',cat:'',brand:'',q:''};
+let FILTER={date:'all',periodKey:'',store:[],cat:[],brand:[],q:''};
 let _curTab='dashboard';
 let _sortKey='partNo',_sortDir=1;
 
@@ -651,16 +652,16 @@ function setDate(d,el){
   document.querySelectorAll('.chip[data-dt]').forEach(c=>c.classList.remove('on'));if(el)el.classList.add('on');else document.querySelector('.chip[data-dt="'+d+'"]')?.classList.add('on');
   syncGlobalPeriodUi43();renderTab(_curTab);
 }
-function applyFilters(){FILTER.store=$('fStore').value;FILTER.cat=$('fCat').value;FILTER.brand=$('fBrand').value;FILTER.q=$('fSearch').value.trim().toLowerCase();renderTab(_curTab);}
+function applyFilters(){/* Multi-select: same filter OR, across filters AND; nothing chosen = no limit. */FILTER.store=mselVals('fStore');FILTER.cat=mselVals('fCat');FILTER.brand=mselVals('fBrand');FILTER.q=$('fSearch').value.trim().toLowerCase();renderTab(_curTab);}
 function inDateRange(dstr){
   const mode=partsDateMode(FILTER.date||'all');if(mode==='all'||!dstr)return true;
   const key=FILTER.periodKey||currentPeriodKey43(mode);return partsKeyFromDate43(String(dstr).slice(0,10),mode)===key;
 }
 function filteredParts(){
   return PARTS.filter(p=>{
-    if(FILTER.store&&p.location!==FILTER.store)return false;
-    if(FILTER.cat&&p.category!==FILTER.cat)return false;
-    if(FILTER.brand&&p.brand!==FILTER.brand)return false;
+    if(FILTER.store.length&&!FILTER.store.includes(p.location))return false;
+    if(FILTER.cat.length&&!FILTER.cat.includes(p.category))return false;
+    if(FILTER.brand.length&&!FILTER.brand.includes(p.brand))return false;
     if(FILTER.q){const s=(p.partNo+' '+p.name+' '+p.spec).toLowerCase();if(!s.includes(FILTER.q))return false;}
     return true;
   });
@@ -668,9 +669,9 @@ function filteredParts(){
 function filteredTxns(){
   return TXNS.filter(x=>{
     const p=PARTS.find(z=>z.partNo===x.partNo)||{};
-    if(FILTER.store&&p.location!==FILTER.store)return false;
-    if(FILTER.cat&&p.category!==FILTER.cat)return false;
-    if(FILTER.brand&&p.brand!==FILTER.brand)return false;
+    if(FILTER.store.length&&!FILTER.store.includes(p.location))return false;
+    if(FILTER.cat.length&&!FILTER.cat.includes(p.category))return false;
+    if(FILTER.brand.length&&!FILTER.brand.includes(p.brand))return false;
     if(FILTER.q){const s=(x.partNo+' '+(p.name||'')).toLowerCase();if(!s.includes(FILTER.q))return false;}
     if(!inDateRange(x.date))return false;
     return true;
@@ -679,10 +680,11 @@ function filteredTxns(){
 
 /* ===== 下拉填充 ===== */
 function fillFilterSelects(){
-  const opt=(arr,all)=>'<option value="">'+all+'</option>'+arr.map(a=>'<option>'+a+'</option>').join('');
-  $('fStore').innerHTML=opt(STORES,_lang==='en'?'All Stores':_lang==='km'?'ឃ្លាំងទាំងអស់':'全部倉庫');
-  $('fCat').innerHTML=opt(CATS,_lang==='en'?'All Categories':_lang==='km'?'ប្រភេទទាំងអស់':'全部分類');
-  $('fBrand').innerHTML=opt(BRANDS,_lang==='en'?'All Brands':_lang==='km'?'ម៉ាកទាំងអស់':'全部品牌');
+  const opt=(arr,all,keep)=>'<option value="">'+all+'</option>'+arr.map(a=>'<option'+(keep.includes(a)?' selected':'')+'>'+a+'</option>').join('');
+  const fix=id=>{const e=$(id);if(e&&e._vrtMfRepaint)e._vrtMfRepaint();};
+  $('fStore').innerHTML=opt(STORES,_lang==='en'?'All Stores':_lang==='km'?'ឃ្លាំងទាំងអស់':'全部倉庫',FILTER.store);fix('fStore');
+  $('fCat').innerHTML=opt(CATS,_lang==='en'?'All Categories':_lang==='km'?'ប្រភេទទាំងអស់':'全部分類',FILTER.cat);fix('fCat');
+  $('fBrand').innerHTML=opt(BRANDS,_lang==='en'?'All Brands':_lang==='km'?'ម៉ាកទាំងអស់':'全部品牌',FILTER.brand);fix('fBrand');
 }
 
 /* ===== Tab 路由 ===== */
@@ -962,9 +964,9 @@ function partsPeriodLabel(mode,key){
 function partsPurchaseFiltered48(){
   return purchaseTxns().filter(x=>{
     const p=PARTS.find(z=>z.partNo===x.partNo)||{};
-    if(FILTER.store&&p.location!==FILTER.store)return false;
-    if(FILTER.cat&&p.category!==FILTER.cat)return false;
-    if(FILTER.brand&&p.brand!==FILTER.brand)return false;
+    if(FILTER.store.length&&!FILTER.store.includes(p.location))return false;
+    if(FILTER.cat.length&&!FILTER.cat.includes(p.category))return false;
+    if(FILTER.brand.length&&!FILTER.brand.includes(p.brand))return false;
     if(FILTER.q){const ss=(String(x.partNo||'')+' '+String(x.name||p.name||'')).toLowerCase();if(!ss.includes(FILTER.q))return false}
     return true;
   });
@@ -1851,5 +1853,6 @@ try{VRTTelegram.init({kind:"spareparts",tool:"spareparts",getData:async()=>{cons
 <script>/* v4.19 智慧匯入：本頁收哪些檔、交給哪個匯入器 */try{VRTSmartImport.init({module:'spareparts',feedAll:async fs=>{const media=f=>/\.(jpe?g|png|heic|heif|webp|pdf)$/i.test(f.name);const xl=fs.filter(f=>!media(f)),ph=fs.filter(media);for(let i=0;i<xl.length;i++){await importExcel(xl[i]);if(i<xl.length-1)await VRTSmartImport.waitGone('#mask.on')}if(ph.length){if(xl.length)await VRTSmartImport.waitGone('#mask.on');goTab('ocr',null);ocrFiles(ph)}}})  /* Excel: one preview at a time (next file after 儲存/取消); photos / PDF → 🤖 智慧OCR */}catch(e){console.warn('VRTSmartImport init',e)}</script>
 
 <div class="vrt-forecast-ref" style="margin:14px auto;padding:10px 12px;max-width:1280px;text-align:center;position:relative;clear:both"><a href="https://saintdou-weng.github.io/ac-admin/apps/admin/forecast_variance.html?scope=prod" target="_blank" rel="noopener" style="display:inline-block;padding:8px 14px;border:1px solid #64748b;border-radius:9px;background:#f8fafc;color:#0f172a;font-weight:700;text-decoration:none">📈 智能推算與差異分析 · Forecast &amp; Variance ↗</a></div>
+<script src="../ac-ga-exp/shared/vrt-multi-filter.js?v=20261212.d58c"></script><script>VRTMulti.auto();</script>
 </body>
 </html>
