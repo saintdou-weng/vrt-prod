@@ -173,7 +173,15 @@ tbody tr:hover td{background:#f8fafc}
 [data-tip]:hover::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);background:var(--tx);color:white;padding:4px 8px;border-radius:5px;font-size:10.5px;white-space:nowrap;z-index:100;pointer-events:none}
 
 /* ── RESPONSIVE ── */
-@media(max-width:768px){.main{padding:12px}.kpi-row{grid-template-columns:1fr 1fr}}
+@media(max-width:768px){.main{padding:8px}.kpi-row{grid-template-columns:1fr 1fr}
+.hdr{height:auto!important;display:grid!important;grid-template-columns:30px minmax(0,1fr);gap:5px 7px!important;padding:7px 9px!important;align-items:center}
+.hdr .logo-mark{width:28px;height:28px}.ship-heading{min-width:0}.ship-heading .logo-text{font-size:14px;white-space:normal;word-break:normal}.ship-heading .logo-sub{font-size:10px;line-height:1.25}
+.hdr-right{grid-column:1/-1;display:flex!important;flex-wrap:wrap;gap:5px!important;margin:0!important;min-width:0}
+.hdr-right .btn,.ship-more summary{font-size:11px!important;min-height:32px;padding:4px 8px!important;white-space:normal;line-height:1.25;max-width:100%}
+.hdr-right .file-info,.hdr-right .hdr-badge{max-width:100%;overflow-wrap:anywhere}
+.ship-more{min-width:0;max-width:100%}.ship-more summary{cursor:pointer;border:1px solid var(--bor2);border-radius:6px;display:flex;align-items:center}.ship-more[open]{flex-basis:100%}.ship-more[open] #vrtIoSlot413{flex-wrap:wrap}
+.filter-bar{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);gap:6px!important;padding:8px!important;margin-bottom:8px}.filter-bar .filter-sep{display:none}.filter-bar .filter-label{font-size:11px}.filter-bar .vrt-mf{min-width:0;width:100%}.filter-bar .filter-input{grid-column:1/4;min-width:0;width:100%}.filter-bar .btn{min-width:0;padding:5px!important;font-size:11px}.filter-bar .btn-primary{grid-column:1/3}
+}
 </style>
 <script id="vrt-cloud-transport-v13">
 (function(){
@@ -240,7 +248,7 @@ tbody tr:hover td{background:#f8fafc}
   <div class="logo-mark">
     <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
   </div>
-  <div>
+  <div class="ship-heading">
     <div class="logo-text">VRT <span>出貨</span> 分析儀表板</div>
     <div class="logo-sub">Customer Open Order — Shipping Analysis</div>
   </div>
@@ -253,9 +261,8 @@ tbody tr:hover td{background:#f8fafc}
     <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">📂 開啟檔案</button>
     <input type="file" id="fileInput" accept=".xlsx,.xlsb,.xls" style="display:none" onchange="handleFile(event)">
     <button class="btn btn-ghost" id="btnCloudSync" onclick="syncToGas()" style="display:none;background:#1e2640;color:#fff;border-color:#1e2640">☁️ 同步至雲端</button>
-    <button class="btn btn-ghost" id="btnCloudBaseline43" onclick="buildShippingBaseline43()" style="display:none;background:#312e81;color:#fff;border-color:#4338ca">🧱 建立雲端基準</button>
     <button class="btn btn-ghost" onclick="pullFromGas()" style="background:#0c1a2c;color:#93c5fd;border-color:#1d4ed8">⬇ 雲端拉取</button>
-    <span id="vrtIoSlot413" style="display:inline-flex;gap:6px"></span>
+    <details class="ship-more"><summary>⋯ 進階 / More</summary>    <button class="btn btn-ghost" id="btnCloudBaseline43" onclick="buildShippingBaseline43()" style="display:none;background:#312e81;color:#fff;border-color:#4338ca">🧱 建立雲端基準</button><span id="vrtIoSlot413" style="display:inline-flex;gap:6px"></span></details>
   </div>
 </div>
 
@@ -303,9 +310,9 @@ tbody tr:hover td{background:#f8fafc}
       <span class="filter-label">客戶</span>
       <select class="filter-sel" id="fCust" multiple data-vrt-multi onchange="applyFilters()"><option value="">全部</option></select>
       <span class="filter-label">年份</span>
-      <select class="filter-sel" id="fYear" onchange="applyFilters()" style="min-width:90px"><option value="">全部</option></select>
+      <select class="filter-sel" id="fYear" multiple data-vrt-multi onchange="applyFilters()" style="min-width:90px"><option value="">全部</option></select>
       <span class="filter-label">月份</span>
-      <select class="filter-sel" id="fMonth" onchange="applyFilters()" style="min-width:80px"><option value="">全部</option></select>
+      <select class="filter-sel" id="fMonth" multiple data-vrt-multi onchange="applyFilters()" style="min-width:80px"><option value="">全部</option></select>
       <div class="filter-sep"></div>
       <span class="filter-label">款式</span>
       <select class="filter-sel" id="fStyle" multiple data-vrt-multi onchange="applyFilters()"><option value="">全部</option></select>
@@ -620,7 +627,9 @@ function buildFilters(){
 
   fill('fCust',custs);fill('fYear',years);
   const mEl=document.getElementById('fMonth');
-  mEl.innerHTML='<option value="">全部月份</option>'+months.map(m=>`<option value="${m}">${MONTHS[m]}</option>`).join('');
+  const keepMonths=new Set(shVals(mEl));
+  mEl.innerHTML='<option value="">全部月份</option>'+months.map(m=>`<option value="${m}"${keepMonths.has(String(m))?' selected':''}>${MONTHS[m]}</option>`).join('');
+  mEl._vrtMfRepaint&&mEl._vrtMfRepaint();
   fill('fStyle',styles);fill('fFabric',fabGroups);
 }
 
@@ -640,16 +649,16 @@ function resetFilters(){
 
 function applyFilters(){
   const cust=shVals('fCust');
-  const year=document.getElementById('fYear').value;
-  const month=parseInt(document.getElementById('fMonth').value)||0;
+  const year=shVals('fYear');
+  const month=shVals('fMonth');
   const style=shVals('fStyle');
   const fab=shVals('fFabric');
   const q=(document.getElementById('fSearch').value||'').toLowerCase();
 
   FILTERED=ALL.filter(r=>{
     if(cust.length&&!cust.includes(r.cust))return false;
-    if(year&&r.etdYear!==year)return false;
-    if(month&&r.etdMonth!==month)return false;
+    if(year.length&&!year.includes(String(r.etdYear)))return false;
+    if(month.length&&!month.includes(String(r.etdMonth)))return false;
     if(style.length&&!style.includes(r.style))return false;
     if(fab.length&&!fab.includes(r.fabGroup))return false;
     if(q&&![r.cust,r.po,r.style,r.color,r.size,r.remark,r.desc,r.fabType].some(v=>v&&String(v).toLowerCase().includes(q)))return false;
