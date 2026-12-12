@@ -1281,5 +1281,6 @@ function scan(){if(panel&&(!panel.isConnected||panel.hidden||getComputedStyle(pa
 function queue(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;scan()})}window.VRTMenuFullscreen={scan,exit};new MutationObserver(rs=>{if(rs.some(r=>r.type==='childList'))queue()}).observe(d.body,{childList:true,subtree:true});scan();d.addEventListener('DOMContentLoaded',scan,{once:true});
 })();
 </script>
+<script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-section-fold-v1.js?v=20261212.1" defer></script>
 </body>
 </html>
