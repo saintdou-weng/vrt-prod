@@ -169,7 +169,40 @@ select{background:#fff;border:1px solid #d0d5e8;color:#1e2640;padding:6px 10px;b
 <script src="vrt-auto-sync-v3.js?v=4.19.0"></script>
 <!-- VRT SMART SYNC 3.2 persistent incremental baseline -->
 <script src="vrt-theme-v1.js?v=4.61.0"></script>
-</head>
+<script>
+/* Explicit checkbox filters: OR inside a field, AND between fields.
+   Selection is independent of native select rebuilding and never changes DB. */
+window.sewMultiState=window.sewMultiState||Object.create(null);
+window.sewMulti=function(id,values,callback,defaultValue,label){
+ const orig=document.getElementById(id);if(!orig)return [];
+ let items=values.map(v=>typeof v==='object'?{value:String(v.value),label:String(v.label)}:{value:String(v),label:String(v)}).filter(v=>v.value);
+ items=[...new Map(items.map(v=>[v.value,v])).values()];
+ const valid=new Set(items.map(v=>v.value));let chosen=window.sewMultiState[id];
+ if(!chosen)chosen=window.sewMultiState[id]=new Set(defaultValue&&valid.has(String(defaultValue))?[String(defaultValue)]:[]);
+ for(const x of chosen)if(!valid.has(x))chosen.delete(x);
+ orig.hidden=true;orig.style.display='none';
+ let box=document.getElementById('ms-'+id);if(!box){box=document.createElement('details');box.id='ms-'+id;box.className='sew-ms';orig.before(box);}
+ const wasOpen=box.open, oldQuery=box.querySelector('input[type=search]')?.value||'';
+ box.replaceChildren();
+ const summary=document.createElement('summary');summary.textContent=label+' · '+(chosen.size?chosen.size+' selected':'全部 / All');box.append(summary);
+ const body=document.createElement('div');body.className='sew-ms-body';box.append(body);
+ const search=document.createElement('input');search.type='search';search.placeholder='搜尋 / Search';search.value=oldQuery;body.append(search);
+ const buttons=document.createElement('div');buttons.className='sew-ms-actions';body.append(buttons);
+ const makeButton=(name,action)=>{const b=document.createElement('button');b.type='button';b.textContent=name;b.onclick=action;buttons.append(b);};
+ makeButton('全部 / All',()=>{chosen.clear();items.forEach(v=>chosen.add(v.value));callback();});
+ makeButton('清除 / Clear',()=>{chosen.clear();callback();});
+ const list=document.createElement('div');list.className='sew-ms-list';body.append(list);
+ function paint(){list.replaceChildren();const q=search.value.trim().toLowerCase();items.filter(x=>!q||x.label.toLowerCase().includes(q)).forEach(x=>{const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=chosen.has(x.value);c.onchange=()=>{c.checked?chosen.add(x.value):chosen.delete(x.value);callback();};l.append(c,document.createTextNode(x.label));list.append(l);});}search.oninput=paint;paint();box.open=wasOpen;
+ return [...chosen];
+};
+window.sewMatch=(arr,v)=>!arr.length||arr.includes(String(v??''));
+window.sewPrefix=(arr,v)=>!arr.length||arr.some(x=>String(v??'').startsWith(x));
+window.sewPickOptions=(id,cb,def,label)=>sewMulti(id,[...document.getElementById(id).options].map(o=>({value:o.value,label:o.textContent})),cb,def,label);
+window.sewExtra=function(host,id){let e=document.getElementById(id);if(!e){e=document.createElement('select');e.id=id;e.hidden=true;document.getElementById(host).after(e);}return e;};
+window.sewWeekOptions=function(dates,key){const groups=new Map();for(const d of [...new Set(dates)].sort()){const w=key(d);if(!groups.has(w))groups.set(w,[]);groups.get(w).push(d);}
+ return [...groups.entries()].sort((a,b)=>b[0].localeCompare(a[0])).flatMap(([w,ds])=>{const m=[...new Set(ds.map(d=>d.slice(0,7)))];const first={value:w,label:w+' · '+ds[0]+'～'+ds.at(-1)};return [first,...(m.length>1?m.map(x=>({value:w+'|'+x,label:w+' / '+x+' 月內'})):[])];});};
+window.sewWeekMatch=(arr,date,key)=>!arr.length||arr.some(v=>{const [w,m]=v.split('|');return key(date)===w&&(!m||date.startsWith(m));});
+</script><style>.sew-ms{position:relative;display:inline-block;min-width:116px;max-width:100%;vertical-align:middle;font-size:12px;color:#24354a}.sew-ms summary{cursor:pointer;background:#fff;border:1px solid #cbd5e1;border-radius:7px;padding:8px;white-space:normal;list-style:none}.sew-ms summary:after{content:' ▾'}.sew-ms-body{background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:7px;min-width:160px;max-width:100%;box-shadow:0 4px 12px #0001}.sew-ms-body input[type=search]{width:100%;min-width:0;padding:5px}.sew-ms-actions{display:flex;gap:5px;margin:5px 0}.sew-ms-actions button{font-size:11px;padding:4px 7px}.sew-ms-list{max-height:220px;overflow:auto}.sew-ms-list label{display:flex;gap:7px;align-items:center;padding:5px;word-break:break-word}.sew-ms-list input{width:auto!important;flex:none}</style></head>
 <body>
 
 <div class="header">
@@ -2762,9 +2795,7 @@ function updateCoMonths(){
   const coY=document.getElementById("coYear");
   const ms=document.getElementById("coMonth");
   if(!coY||!ms) return;
-  const yr=coY.value;
-  if(!yr){ ms.innerHTML=`<option value="">${t('coAllMonths')||'All Months'}</option>`; return; }
-  const allMonths=[...new Set(DB.filter(r=>r.date.startsWith(yr)).map(r=>r.date.slice(0,7)))].sort().reverse();
+  const allMonths=[...new Set(DB.map(r=>r.date.slice(0,7)))].sort().reverse();
   ms.innerHTML='<option value="">All Months</option>'+allMonths.map(m=>`<option value="${m}">${m.slice(5)}月</option>`).join("");
   renderChangeover();
 }
@@ -2778,17 +2809,10 @@ function getCoSettings(){
 }
 
 function computeChangeovers(){
-  const yr=document.getElementById("coYear")?.value||"";
-  const mo=document.getElementById("coMonth")?.value||"";
-  const ln=document.getElementById("coLine")?.value||"";
-  const sc=document.getElementById("coSec")?.value||"";
+  const yr=sewMulti("coYear",[...new Set(DB.map(r=>r.date.slice(0,4)))].sort().reverse(),renderChangeover,"","年份 Year"),mo=sewMulti("coMonth",[...new Set(DB.map(r=>r.date.slice(0,7)))].sort().reverse(),renderChangeover,"","月份 Month"),ln=sewMulti("coLine",[...new Set(DB.map(r=>r.lineNo).filter(Boolean))].sort(),renderChangeover,"","組別 Line"),sc=sewMulti("coSec",[...new Set(DB.map(r=>r.section).filter(Boolean))].sort(),renderChangeover,"","Section");
+  sewExtra("coSec","coStyle");const st=sewMulti("coStyle",[...new Set(DB.map(r=>r.styleNo).filter(Boolean))].sort(),renderChangeover,"","款式 Style");
   const {workMins,factorySMV,orderSize}=getCoSettings();
-
-  let recs=[...DB];
-  if(yr) recs=recs.filter(r=>(r.date||"").startsWith(yr));
-  if(mo) recs=recs.filter(r=>(r.date||"").startsWith(mo));
-  if(ln) recs=recs.filter(r=>r.lineNo===ln);
-  if(sc) recs=recs.filter(r=>r.section===sc);
+  let recs=DB.filter(r=>sewMatch(ln,r.lineNo)&&sewMatch(sc,r.section));
 
   // Group by lineNo, sort by date
   const byLine={};
@@ -2843,7 +2867,7 @@ function computeChangeovers(){
     }
   });
 
-  return {events,workMins,factorySMV,orderSize};
+  return {events:events.filter(e=>sewPrefix(yr,e.date)&&sewPrefix(mo,e.date)&&(!st.length||st.includes(e.prevStyle)||st.includes(e.currStyle))),workMins,factorySMV,orderSize};
 }
 
 function renderChangeover(){
@@ -3817,8 +3841,11 @@ function renderWeekly(){
     return;
   }
   const wk=document.getElementById("wsel").value;
-  const wDates=getWeekDates(wk);
-  const wRecs=DB.filter(r=>getWeekKey(r.date)===wk);
+  const picks=sewMulti("wsel",sewWeekOptions(DB.map(r=>r.date),getWeekKey),renderWeekly,wk,"週別 Week");
+  sewExtra("wsel","wLine");sewExtra("wLine","wSection");
+  const linePick=sewMulti("wLine",[...new Set(DB.map(r=>r.lineNo).filter(Boolean))].sort(),renderWeekly,"","組別 Line"),secPick=sewMulti("wSection",[...new Set(DB.map(r=>r.section).filter(Boolean))].sort(),renderWeekly,"","Section");
+  const wRecs=DB.filter(r=>sewWeekMatch(picks,r.date,getWeekKey)&&sewMatch(linePick,r.lineNo)&&sewMatch(secPick,r.section));
+  const wDates=[...new Set(wRecs.map(r=>r.date))].sort();
   const lines=buildLineMap(wRecs);
   const active=lines.filter(l=>l.totalPcs>0||l.workers>0||l.attendedMinutes>0);
 
@@ -3833,11 +3860,11 @@ function renderWeekly(){
   document.getElementById("wmeta").textContent=`${wWorkDays.length}工作天${wSunDays.length?" · ⚠️"+wSunDays.length+"日有週日資料":""} · ${active.length}條線`;
 
   // ★ 加班天數 / 平均加班人數
-  const wOTDays=wDates.filter(d=>DB.filter(r=>r.date===d).some(r=>(r.workersOT||0)>0));
+  const wOTDays=wDates.filter(d=>wRecs.filter(r=>r.date===d).some(r=>(r.workersOT||0)>0));
   const wOTDayCount=wOTDays.length;
   const wAvgOTW=wOTDayCount>0
     ?Math.round(wOTDays.reduce((s,d)=>{
-        const dl=buildLineMap(DB.filter(r=>r.date===d));
+        const dl=buildLineMap(wRecs.filter(r=>r.date===d));
         return s+dl.reduce((ss,l)=>ss+l.otWorkers,0);
       },0)/wOTDayCount)
     :0;
@@ -3878,7 +3905,7 @@ function renderWeekly(){
     document.getElementById("wDailyBody").innerHTML=wDates.map(d=>{
       const dow=new Date(d+"T00:00:00").getDay(); // 0=Sun
       const isSun=dow===0;
-      const dr=DB.filter(r=>r.date===d);
+      const dr=wRecs.filter(r=>r.date===d);
       const dl=buildLineMap(dr).filter(l=>l.totalPcs>0||l.workers>0||l.attendedMinutes>0);
       const dm=calcFactoryEff(dr);
       const dW=Math.round(dm.personDays*100)/100, dP=dl.reduce((s,l)=>s+l.totalPcs,0);
@@ -4259,46 +4286,19 @@ async function confirmEffImport(){
 function cancelEffImport(){ effPendingRecs=[]; document.getElementById("effPreviewArea").style.display="none"; }
 
 async function renderEffTable(){
-  initEffDB();
-  const card=document.getElementById("effTableCard");
-  if(!EFF_DB.length){ card.style.display="none"; return; }
-  card.style.display="block";
-  const periods=[...new Set(EFF_DB.map(r=>r.period))].sort().reverse();
-  const secs=[...new Set(EFF_DB.map(r=>r.section))].filter(Boolean);
-  const psel=document.getElementById("effPeriodSel");
-  const prev=psel.value;
-  psel.innerHTML=periods.map(p=>`<option value="${p}">${p}</option>`).join("");
-  if(prev&&periods.includes(prev)) psel.value=prev;
-  const ssel=document.getElementById("effSecSel");
-  const prevS=ssel.value;
-  ssel.innerHTML=`<option value="">全部Section</option>`+secs.map(s=>`<option value="${s}">${s}</option>`).join("");
-  if(prevS) ssel.value=prevS;
-  const period=psel.value, secF=ssel.value;
-  let recs=EFF_DB.filter(r=>r.period===period);
-  if(secF) recs=recs.filter(r=>r.section===secF);
-  recs.sort((a,b)=>a.section.localeCompare(b.section)||a.lineNo.localeCompare(b.lineNo,undefined,{numeric:true}));
-  const sample=recs[0];
-  const weekHeaders=sample?sample.weeks.map(w=>`<th>${w.label}</th>`).join(""):"";
-  const effBadge=e=>e===null?`<td class="mono" style="color:#9ca3af">-</td>`:`<td><span class="b b${e>=45?"ok":e>=30?"wn":"bd"}">${e}%</span></td>`;
-  const rows=recs.map(r=>{
-    const mE=r.monthlyEff;
-    return `<tr><td>${r.section}</td><td class="mono" style="font-weight:600">${r.lineNo}</td>${r.weeks.map(w=>effBadge(w.eff)).join("")}<td><span class="b b${mE>=45?"ok":mE>=30?"wn":"bd"}" style="font-size:13px;padding:2px 10px">${mE}%</span></td></tr>`;
-  }).join("");
-  document.getElementById("effTableWrap").innerHTML=`<table><thead><tr><th>Section</th><th>線別</th>${weekHeaders}<th>月效率</th></tr></thead><tbody>${rows}</tbody></table>`;
+ initEffDB();const card=document.getElementById("effTableCard");if(!EFF_DB.length){card.style.display="none";return;}card.style.display="block";
+ const periods=[...new Set(EFF_DB.map(r=>r.period))].sort().reverse(),secs=[...new Set(EFF_DB.map(r=>r.section).filter(Boolean))],lines=[...new Set(EFF_DB.map(r=>r.lineNo).filter(Boolean))].sort();
+ sewExtra("effSecSel","effLineSel");const pp=sewMulti("effPeriodSel",periods,renderEffTable,periods[0],"月份 Period"),ss=sewMulti("effSecSel",secs,renderEffTable,"","Section"),ll=sewMulti("effLineSel",lines,renderEffTable,"","組別 Line");
+ const recs=EFF_DB.filter(r=>sewMatch(pp,r.period)&&sewMatch(ss,r.section)&&sewMatch(ll,r.lineNo)).sort((a,b)=>String(b.period).localeCompare(String(a.period))||String(a.lineNo).localeCompare(String(b.lineNo),undefined,{numeric:true}));
+ window._sewEffFiltered=recs;const cols=[...new Set(recs.flatMap(r=>r.weeks.map(w=>String(w.label))))];window._sewEffCols=cols;
+ const esc=v=>String(v??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
+ const badge=e=>e==null?"—":'<span class="b b'+(e>=45?"ok":e>=30?"wn":"bd")+'">'+esc(e)+'%</span>';
+ document.getElementById("effTableWrap").innerHTML='<table><thead><tr><th>期間 Period</th><th>Section</th><th>組別 Line</th>'+cols.map(c=>'<th>'+esc(c)+'</th>').join("")+'<th>月效率</th></tr></thead><tbody>'+recs.map(r=>'<tr><td>'+esc(r.period)+'</td><td>'+esc(r.section)+'</td><td>'+esc(r.lineNo)+'</td>'+cols.map(c=>'<td>'+badge(r.weeks.find(w=>String(w.label)===c)?.eff)+'</td>').join("")+'<td>'+badge(r.monthlyEff)+'</td></tr>').join("")+'</tbody></table>';
 }
-
-function exportEffExcel(){
-  if(!EFF_DB.length) return;
-  const period=document.getElementById("effPeriodSel").value;
-  const secF=document.getElementById("effSecSel").value;
-  let recs=EFF_DB.filter(r=>r.period===period);
-  if(secF) recs=recs.filter(r=>r.section===secF);
-  const sample=recs[0]; if(!sample) return;
-  const weekLabels=sample.weeks.map(w=>w.label);
-  const data=[["Section","線別",...weekLabels,"月效率%"],...recs.map(r=>[r.section,r.lineNo,...r.weeks.map(w=>w.eff===null?"":w.eff),r.monthlyEff])];
-  const ws=XLSX.utils.aoa_to_sheet(data);
-  const wb2=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb2,ws,"效率報表");
-  XLSX.writeFile(wb2,"sewing_eff_"+period+".xlsx");
+async function exportEffExcel(){
+ await renderEffTable();const recs=window._sewEffFiltered||[],cols=window._sewEffCols||[];if(!recs.length)return;
+ const data=[["Period","Section","Line",...cols,"Monthly efficiency %"],...recs.map(r=>[r.period,r.section,r.lineNo,...cols.map(c=>r.weeks.find(w=>String(w.label)===c)?.eff??""),r.monthlyEff])];
+ const ws=XLSX.utils.aoa_to_sheet(data),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Efficiency");XLSX.writeFile(wb,"sewing_eff_filtered.xlsx");
 }
 
 async function clearEffDB(){
@@ -4321,7 +4321,7 @@ function navWeek(dir){
   const opts=[...sel.options].map(o=>o.value);
   const idx=opts.indexOf(sel.value);
   const next=idx-dir; // weeks sorted newest first
-  if(next>=0 && next<opts.length){ sel.value=opts[next]; renderWeekly(); }
+  if(next>=0 && next<opts.length){ sel.value=opts[next];sewMultiState.wsel=new Set([opts[next]]); renderWeekly(); }
 }
 
 // ── PO detail tab switch ─────────────────────────────────────────────────────
@@ -4537,19 +4537,10 @@ function renderStyles(){
   csel.innerHTML=`<option value="">所有顏色</option>`+allColors.map(c=>`<option value="${c}"${c===prevC?" selected":""}>${c}</option>`).join("");
   psel.innerHTML=`<option value="">所有PO</option>`+allPOs.map(p=>`<option value="${p}"${p===prevP?" selected":""}>${p}</option>`).join("");
 
-  let recs=[...styleRecs];
-  if(prevY) recs=recs.filter(r=>r.date.startsWith(prevY));
-  if(prevM) recs=recs.filter(r=>r.date.startsWith(prevM));
-  if(prevS) recs=recs.filter(r=>r.section===prevS);
-  if(prevL) recs=recs.filter(r=>r.lineNo===prevL);
-  if(prevC) recs=recs.filter(r=>r.color===prevC);
-  if(prevP) recs=recs.filter(r=>r.po===prevP);
-  if(search) recs=recs.filter(r=>
-    (r.styleNo||"").toLowerCase().includes(search)||
-    (r.selfKey||"").toLowerCase().includes(search)||
-    (r.po||"").toLowerCase().includes(search)
-  );
-
+  const sy=sewMulti("stYear",allYears,renderStyles,"","年份 Year"),sm=sewMulti("stMonth",allMonths,renderStyles,"","月份 Month"),ss=sewMulti("stSec",allSecs,renderStyles,"","Section"),sl=sewMulti("stLine",allLines,renderStyles,"","組別 Line"),sc=sewMulti("stColor",allColors,renderStyles,"","顏色 Color"),sp=sewMulti("stPO",allPOs,renderStyles,"","PO");
+  sewExtra("stPO","stStyle");const sf=sewMulti("stStyle",[...new Set(styleRecs.map(r=>r.styleNo))].sort(),renderStyles,"","款式 Style");
+  let recs=styleRecs.filter(r=>sewPrefix(sy,r.date)&&sewPrefix(sm,r.date)&&sewMatch(ss,r.section)&&sewMatch(sl,r.lineNo)&&sewMatch(sc,r.color)&&sewMatch(sp,r.po)&&sewMatch(sf,r.styleNo));
+  window._sewStyleFiltered=recs=recs.filter(r=>!search||(r.styleNo||"").toLowerCase().includes(search)||(r.selfKey||"").toLowerCase().includes(search)||(r.po||"").toLowerCase().includes(search));
   // Aggregate sewing by styleNo+po+color+size
   const sewMap={};
   recs.forEach(r=>{
@@ -4581,8 +4572,7 @@ function renderStyles(){
 
   const cutFiltered=(CUT_DATA||[]).filter(r=>
     r.pieces>0&&
-    (!prevY||r.date?.startsWith(prevY))&&
-    (!prevM||r.date?.startsWith(prevM))
+    sewPrefix(sy,r.date)&&sewPrefix(sm,r.date)
   );
 
   function addCutRecord(r){
@@ -4696,19 +4686,7 @@ async function renderStylesWithCut(){
 
 
 function exportStylesExcel(){
-  const search=(document.getElementById("stSearch").value||"").toLowerCase();
-  const prevY=document.getElementById("stYear").value;
-  const prevM=document.getElementById("stMonth").value;
-  const prevS=document.getElementById("stSec").value;
-  const prevC=document.getElementById("stColor").value;
-  const prevP=document.getElementById("stPO").value;
-  let recs=[...DB].filter(r=>r.styleNo);
-  if(prevY) recs=recs.filter(r=>r.date.startsWith(prevY));
-  if(prevM) recs=recs.filter(r=>r.date.startsWith(prevM));
-  if(prevS) recs=recs.filter(r=>r.section===prevS);
-  if(prevC) recs=recs.filter(r=>r.color===prevC);
-  if(prevP) recs=recs.filter(r=>r.po===prevP);
-  if(search) recs=recs.filter(r=>(r.styleNo||"").toLowerCase().includes(search)||(r.selfKey||"").toLowerCase().includes(search)||(r.po||"").toLowerCase().includes(search));
+  renderStyles();let recs=window._sewStyleFiltered||[];
   const map={};
   recs.forEach(r=>{
     const k=`${r.styleNo}|${r.selfKey||""}|${r.po||""}|${r.color||""}|${r.size||""}|${r.section}|${r.lineNo}`;
@@ -4865,19 +4843,10 @@ async function loadCuttingData(){
 
 // ═══════════════════════ RECORDS ═════════════════════════════════════════════
 function renderRecs(){
-  const dv=document.getElementById("rDate").value;
-  const sv=document.getElementById("rSec").value;
-  const lv=document.getElementById("rLine").value;
-  const allD=[...new Set(DB.map(r=>r.date))].sort().reverse();
-  const allS=[...new Set(DB.map(r=>r.section))].filter(Boolean);
-  const allL=[...new Set(DB.map(r=>r.lineNo))].filter(Boolean).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
-  document.getElementById("rDate").innerHTML=`<option value="">所有日期</option>`+allD.map(d=>`<option value="${d}"${d===dv?"selected":""}>${d}</option>`).join("");
-  document.getElementById("rSec").innerHTML=`<option value="">所有Section</option>`+allS.map(s=>`<option value="${s}"${s===sv?"selected":""}>${s}</option>`).join("");
-  document.getElementById("rLine").innerHTML=`<option value="">所有線別</option>`+allL.map(l=>`<option value="${l}"${l===lv?"selected":""}>${l}</option>`).join("");
-  let recs=[...DB];
-  if(dv) recs=recs.filter(r=>r.date===dv);
-  if(sv) recs=recs.filter(r=>r.section===sv);
-  if(lv) recs=recs.filter(r=>r.lineNo===lv);
+ const dates=[...new Set(DB.map(r=>r.date))].sort().reverse(),secs=[...new Set(DB.map(r=>r.section).filter(Boolean))],lines=[...new Set(DB.map(r=>r.lineNo).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+ const dv=sewMulti("rDate",dates,renderRecs,"","日期 Date"),sv=sewMulti("rSec",secs,renderRecs,"","Section"),lv=sewMulti("rLine",lines,renderRecs,"","組別 Line");
+ sewExtra("rLine","rStyle");sewExtra("rStyle","rPO");const st=sewMulti("rStyle",[...new Set(DB.map(r=>r.styleNo).filter(Boolean))].sort(),renderRecs,"","款式 Style"),po=sewMulti("rPO",[...new Set(DB.map(r=>r.po).filter(Boolean))].sort(),renderRecs,"","PO");
+ let recs=DB.filter(r=>sewMatch(dv,r.date)&&sewMatch(sv,r.section)&&sewMatch(lv,r.lineNo)&&sewMatch(st,r.styleNo)&&sewMatch(po,r.po));
   recs.sort((a,b)=>b.date.localeCompare(a.date)||a.lineNo.localeCompare(b.lineNo,undefined,{numeric:true}));
   document.getElementById("rMeta").textContent=`${recs.length} 筆`;
   const PAGE_SIZE=100;
@@ -6371,7 +6340,7 @@ function tgtPeriodLabel(p){
 /* ── 3. 期間統計引擎 ───────────────────────────────────────────────────── */
 function tgtPeriodStats(dates){
   if(!dates||!dates.length) return null;
-  const recs=DB.filter(r=>dates.includes(r.date));
+  const recs=DB.filter(r=>dates.includes(r.date)&&sewMatch(window._tgtLinePick||[],r.lineNo)&&sewMatch(window._tgtSecPick||[],r.section));
   const lines=buildLineMap(recs).filter(l=>l.totalPcs>0||l.hasTgt);
   const tgtL=lines.filter(l=>l.hasTgt&&l.target>0);
   const tot={
@@ -6422,7 +6391,7 @@ function tgtDiagnoseLine(cur, prev){
 
 /* ── 5. 分頁初始化 / 導覽 ─────────────────────────────────────────────── */
 function setTgtMode(m, btn){
-  TGT_MODE=m;
+  if(TGT_MODE!==m)delete sewMultiState.tgtSel;TGT_MODE=m;
   ["tgm-d","tgm-w","tgm-m"].forEach(id=>{
     const b=document.getElementById(id); if(!b) return;
     const on=(id==="tgm-"+m[0]);
@@ -6439,7 +6408,7 @@ function populateTgtSel(){
 function navTgt(dir){
   const sel=document.getElementById("tgtSel");
   const i=sel.selectedIndex+dir;
-  if(i>=0&&i<sel.options.length){ sel.selectedIndex=i; renderTargetTab(); }
+  if(i>=0&&i<sel.options.length){ sel.selectedIndex=i;sewMultiState.tgtSel=new Set([sel.value]); renderTargetTab(); }
 }
 function initTargetTab(){ populateTgtSel(); renderTargetTab(); }
 
@@ -6458,10 +6427,14 @@ function renderTargetTab(){
   empty.style.display="none";
   const sel=document.getElementById("tgtSel");
   const p=sel.value||ps[ps.length-1];
-  const pi=ps.indexOf(p);
+  const opts=TGT_MODE==="week"?sewWeekOptions(tgtDates(),getWeekKey):ps.map(v=>({value:v,label:tgtPeriodLabel(v)}));
+  const pk=sewMulti("tgtSel",opts,renderTargetTab,p,"期間 Period");sewExtra("tgtSel","tgtLine");sewExtra("tgtLine","tgtSection");
+  window._tgtLinePick=sewMulti("tgtLine",[...new Set(DB.filter(isTgtSrc).map(r=>r.lineNo).filter(Boolean))].sort(),renderTargetTab,"","組別 Line");window._tgtSecPick=sewMulti("tgtSection",[...new Set(DB.map(r=>r.section).filter(Boolean))].sort(),renderTargetTab,"","Section");
+  const chosenDates=tgtDates().filter(d=>TGT_MODE==="week"?sewWeekMatch(pk,d,getWeekKey):sewMatch(pk,tgtPKey(d)));window._tgtSelectedDates=chosenDates;
+  const pi=pk.length===1?ps.indexOf(pk[0]):-1;
   const prevP=pi>0?ps[pi-1]:null;
 
-  const cur=tgtPeriodStats(tgtPeriodDates(p));
+  const cur=tgtPeriodStats(chosenDates);if(!cur)return;
   const prev=prevP?tgtPeriodStats(tgtPeriodDates(prevP)):null;
   window._ctxHasTgt=true;
 
@@ -6600,11 +6573,11 @@ function renderTgtTrend(p){
   const anyDate=tgtPeriodDates(p)[0]||tgtDates().slice(-1)[0];
   if(!anyDate){ card.style.display="none"; return; }
   const month=anyDate.slice(0,7);
-  const days=tgtDates().filter(d=>d.startsWith(month));
+  const days=window._tgtSelectedDates||tgtDates().filter(d=>d.startsWith(month));
   if(days.length<1){ card.style.display="none"; return; }
   card.style.display="block";
   const data=days.map(d=>{
-    const ls=buildLineMap(DB.filter(r=>r.date===d)).filter(l=>l.hasTgt&&l.target>0);
+    const ls=buildLineMap(DB.filter(r=>r.date===d&&sewMatch(window._tgtLinePick||[],r.lineNo)&&sewMatch(window._tgtSecPick||[],r.section))).filter(l=>l.hasTgt&&l.target>0);
     const tT=ls.reduce((s,l)=>s+l.target,0), tA=ls.reduce((s,l)=>s+l.tgtActual,0);
     return {d, tgt:tT, act:tA, ach:tT>0?Math.round(tA/tT*1000)/10:0};
   });
@@ -6619,13 +6592,13 @@ function renderTgtTrend(p){
   const achLine=`<polyline points="${data.map((x,i)=>X(i)+","+YA(x.ach)).join(" ")}" fill="none" stroke="#059669" stroke-width="2" stroke-dasharray="5,4"/>`+
     data.map((x,i)=>`<text x="${X(i)}" y="${YA(x.ach)-6}" text-anchor="middle" font-size="9" fill="#059669" font-weight="700">${x.ach}%</text>`).join("");
   const ref100=`<line x1="${PL}" y1="${YA(100)}" x2="${W-PR}" y2="${YA(100)}" stroke="#05966940" stroke-dasharray="3,3"/><text x="${W-PR+4}" y="${YA(100)+3}" font-size="9" fill="#059669">100%</text>`;
-  const xlabels=data.map((x,i)=>`<text x="${X(i)}" y="${H-PB+14}" text-anchor="middle" font-size="9" fill="#6b7a9e">${x.d.slice(8)}</text>`).join("");
+  const xlabels=data.map((x,i)=>`<text x="${X(i)}" y="${H-PB+14}" text-anchor="middle" font-size="9" fill="#6b7a9e">${x.d.slice(5)}</text>`).join("");
   const grid=[0,0.25,0.5,0.75,1].map(f=>`<line x1="${PL}" y1="${PT+ih*f}" x2="${W-PR}" y2="${PT+ih*f}" stroke="#f1f5f9"/><text x="${PL-6}" y="${PT+ih*f+3}" text-anchor="end" font-size="9" fill="#9ca3af">${Math.round(maxV*(1-f)).toLocaleString()}</text>`).join("");
   el.innerHTML=`<div style="display:flex;gap:14px;font-size:11px;margin-bottom:6px;flex-wrap:wrap">
       <span><span style="display:inline-block;width:18px;height:3px;background:#7c3aed;vertical-align:middle"></span> Target 目標</span>
       <span><span style="display:inline-block;width:18px;height:3px;background:#1d4ed8;vertical-align:middle"></span> Actual 實際</span>
       <span><span style="display:inline-block;width:18px;height:3px;background:#059669;border-bottom:2px dashed #059669;vertical-align:middle"></span> Achievement% 達成率（右軸 0~120%）</span>
-      <span style="color:#9ca3af">${month} 每日趨勢</span></div>
+      <span style="color:#9ca3af">已選期間每日趨勢 / Selected dates</span></div>
     <svg viewBox="0 0 ${W} ${H}" style="min-width:${W}px;background:#fff;border:1px solid #e2e6f0;border-radius:8px">
       ${grid}${ref100}${poly("tgt","#7c3aed")}${poly("act","#1d4ed8")}${achLine}${xlabels}</svg>`;
 }
