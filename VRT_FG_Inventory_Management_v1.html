@@ -1805,9 +1805,25 @@ window.inbReset=function(){
   document.getElementById('inbTo').value=inb.length?inb[inb.length-1]:'';
   renderInbound();
 };
+const FGM={};
+const fgmFields=[['customer','客戶','Customer','អតិថិជន'],['styleNo','款式','Style','ម៉ូដ'],['po','PO','PO','PO'],['orderNo','製單','Order','បញ្ជាផលិត'],['color','顏色','Color','ពណ៌'],['size','尺寸','Size','ទំហំ'],['warehouse','倉庫','Warehouse','ឃ្លាំង'],['location','庫位','Location','ទីតាំង'],['garmentType','類別','Type','ប្រភេទ']];
+const fgmState=tab=>FGM[tab]||(FGM[tab]={gran:tab==='daily'?'day':tab==='weekly'?'week':'month',values:{}});
+const fgmT=(z,e,k)=>_lang==='en'?e:_lang==='km'?k:z;
+function fgmKey(d,g){d=String(d||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return '';return g==='year'?d.slice(0,4):g==='month'?d.slice(0,7):g==='week'?weekKey(d):d}
+function fgmDateOK(tab,d){const f=fgmState(tab),v=f.values.period||[];return !v.length||v.includes(fgmKey(d,f.gran))}
+function fgmRows(tab,rows,events=false){const f=fgmState(tab);return rows.filter(r=>Object.entries(f.values).every(([k,v])=>k==='period'||!v.length||v.includes(String(r[k]||'')))&&(events||fgmDateOK(tab,tab==='shipment'?(r.shipmentDate||r.etd):r.receiveDate)))}
+function fgmEsc(v){return String(v??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function fgmMount(tab,rows,events=false){const root=document.querySelector('#sec-'+tab+' > .card');if(!root)return;const f=fgmState(tab);let host=root.querySelector(':scope > .fgm');if(!host){host=document.createElement('div');host.className='fgm';const title=root.querySelector(':scope > .ct');if(title)title.after(host);else root.prepend(host)}
+ const unique=a=>[...new Set(a.filter(Boolean).map(String))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})),T=fgmT,dates=rows.flatMap(r=>events?[r.receiveDate,r.shipmentDate]:[tab==='shipment'?(r.shipmentDate||r.etd):r.receiveDate]);
+ const sel=(id,l,vals)=>{const chosen=f.values[id]||[];return '<label><span>'+fgmEsc(l)+'</span><select multiple data-vrt-multi data-vrt-key="fgm-'+tab+'-'+id+'" onchange="fgmChange(\''+tab+'\',\''+id+'\',this)"><option value="">'+T('全部','All','ទាំងអស់')+'</option>'+unique([...vals,...chosen]).map(v=>'<option value="'+fgmEsc(v)+'" '+(chosen.includes(v)?'selected':'')+'>'+fgmEsc(v)+'</option>').join('')+'</select></label>'};
+ const html='<label><span>'+T(tab==='shipment'?'出貨日／ETD':events?'進出日期':'入庫日期','Date','កាលបរិច្ឆេទ')+'</span><select onchange="fgmChange(\''+tab+'\',\'gran\',this)">'+[['day',T('日','Day','ថ្ងៃ')],['week',T('週','Week','សប្ដាហ៍')],['month',T('月','Month','ខែ')],['year',T('年','Year','ឆ្នាំ')]].map(([v,l])=>'<option value="'+v+'" '+(v===f.gran?'selected':'')+'>'+l+'</option>').join('')+'</select></label>'+sel('period',T('期間多選','Periods','រយៈពេល'),dates.map(d=>fgmKey(d,f.gran)))+fgmFields.filter(([k])=>!(k==='customer'&&['inbound','inventory'].includes(tab))&&!(k==='garmentType'&&tab==='inbound')).filter(([k])=>['customer','styleNo','po','orderNo'].includes(k)||rows.some(r=>r[k])).map(([k,z,e,km])=>sel(k,T(z,e,km),rows.map(r=>r[k]))).join('')+'<button class="btn btn-g" onclick="fgmReset(\''+tab+'\')">'+T('清除多選','Clear filters','សម្អាត')+'</button>';
+ if(host._fgmHTML!==html){host._fgmHTML=html;host.innerHTML=html;window.VRTMulti&&VRTMulti.auto()}}
+window.fgmChange=(tab,k,el)=>{const f=fgmState(tab);if(k==='gran'){f.gran=el.value;delete f.values.period}else f.values[k]=[...el.selectedOptions].map(o=>o.value).filter(Boolean);if(tab==='records')document.getElementById('recPage').value='0';reRenderCurrent(tab)};
+window.fgmReset=tab=>{delete FGM[tab];if(tab==='inbound')return inbReset();if(tab==='inventory'){const e=document.getElementById('invCust');[...e.options].forEach(o=>o.selected=false);e._vrtMfRepaint&&e._vrtMfRepaint();document.getElementById('invSearch').value=''}if(tab==='shipment'){const e=document.getElementById('shipStatusSel');[...e.options].forEach(o=>o.selected=false);e._vrtMfRepaint&&e._vrtMfRepaint()}reRenderCurrent(tab)};
+
 function renderInbound(){
   const inb=inboundRecs();
-  populateInbFilters();
+  fgmMount('inbound',inb);populateInbFilters();
   // 首次進入：日期預設為資料實際範圍（樣本多為上月，避免空白）
   const dates=inb.filter(r=>r.receiveDate).map(r=>r.receiveDate).sort();
   const fEl=document.getElementById('inbFrom'), tEl=document.getElementById('inbTo');
@@ -1817,7 +1833,7 @@ function renderInbound(){
   const type=fgVals('inbType');
   const q=document.getElementById('inbSearch').value.trim().toUpperCase();
 
-  let list=inb.filter(r=>{
+  let list=fgmRows('inbound',inb).filter(r=>{
     if(from && (!r.receiveDate||r.receiveDate<from)) return false;
     if(to && (!r.receiveDate||r.receiveDate>to)) return false;
     if(cust.length && !cust.includes(r.customer)) return false;
@@ -1922,7 +1938,7 @@ window.dailyToday=function(){
 };
 function renderDaily(){
   const d=document.getElementById('dsel').value;
-  const rv=FG.filter(r=>r.receiveDate===d), sp=FG.filter(r=>r.shipmentDate===d);
+  fgmMount('daily',FG,true);const scope=fgmRows('daily',FG,true),chosen=(fgmState('daily').values.period||[]).length,match=x=>chosen?fgmDateOK('daily',x):x===d;const rv=scope.filter(r=>r.receiveDate&&match(r.receiveDate)),sp=scope.filter(r=>r.shipmentDate&&match(r.shipmentDate));
   document.getElementById('dailyKpi').innerHTML=
     kpiCell(rv.reduce((s,r)=>s+r.pcs,0),t('recv')+' PCS','#059669')+
     kpiCell('$'+fmt(Math.round(rv.reduce((s,r)=>s+num(r.amount),0))),t('recv')+' USD','#059669','')+
@@ -1941,11 +1957,11 @@ function renderDaily(){
 }
 
 // ── 3) Weekly / 4) Monthly ──────────────────────────────────────────────────
-function periodTable(keyFn,labelFn){
+function periodTable(keyFn,labelFn,tab){
   const map={};
-  FG.forEach(r=>{
-    if(r.receiveDate){ const k=keyFn(r.receiveDate); (map[k]=map[k]||{rv:0,sp:0,rvC:0,spC:0,usd:0}).rv+=r.pcs; map[k].rvC+=r.carton||0; map[k].usd+=num(r.amount); }
-    if(r.shipmentDate){ const k=keyFn(r.shipmentDate); (map[k]=map[k]||{rv:0,sp:0,rvC:0,spC:0,usd:0}).sp+=r.pcs; map[k].spC+=r.carton||0; }
+  fgmMount(tab,FG,true);fgmRows(tab,FG,true).forEach(r=>{
+    if(r.receiveDate&&fgmDateOK(tab,r.receiveDate)){ const k=keyFn(r.receiveDate); (map[k]=map[k]||{rv:0,sp:0,rvC:0,spC:0,usd:0}).rv+=r.pcs; map[k].rvC+=r.carton||0; map[k].usd+=num(r.amount); }
+    if(r.shipmentDate&&fgmDateOK(tab,r.shipmentDate)){ const k=keyFn(r.shipmentDate); (map[k]=map[k]||{rv:0,sp:0,rvC:0,spC:0,usd:0}).sp+=r.pcs; map[k].spC+=r.carton||0; }
   });
   const keys=Object.keys(map).sort().reverse();
   if(!keys.length) return `<div class="empty">${t('noData')}</div>`;
@@ -1957,14 +1973,14 @@ function periodTable(keyFn,labelFn){
       <td class="r mono" style="font-weight:700;color:${net>=0?'#1d4ed8':'#dc2626'}">${net>=0?'+':''}${fmt(net)}</td></tr>`;}).join('')}
     </tbody></table></div>`;
 }
-function renderWeekly(){ document.getElementById('weeklyWrap').innerHTML=periodTable(weekKey,k=>k); }
+function renderWeekly(){ document.getElementById('weeklyWrap').innerHTML=periodTable(weekKey,k=>k,'weekly'); }
 function renderMonthly(){
-  document.getElementById('monthlyWrap').innerHTML=periodTable(d=>d.slice(0,7),k=>k);
+  document.getElementById('monthlyWrap').innerHTML=periodTable(d=>d.slice(0,7),k=>k,'monthly');
   // 近 12 月趨勢長條
   const months=[]; const now=new Date();
   for(let i=11;i>=0;i--){ const d=new Date(now.getFullYear(),now.getMonth()-i,1); months.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`); }
-  const rv=months.map(m=>FG.filter(r=>r.receiveDate&&r.receiveDate.slice(0,7)===m).reduce((s,r)=>s+r.pcs,0));
-  const sp=months.map(m=>FG.filter(r=>r.shipmentDate&&r.shipmentDate.slice(0,7)===m).reduce((s,r)=>s+r.pcs,0));
+  const scope=fgmRows('monthly',FG,true);const rv=months.map(m=>scope.filter(r=>r.receiveDate&&fgmDateOK('monthly',r.receiveDate)&&r.receiveDate.slice(0,7)===m).reduce((s,r)=>s+r.pcs,0));
+  const sp=months.map(m=>scope.filter(r=>r.shipmentDate&&fgmDateOK('monthly',r.shipmentDate)&&r.shipmentDate.slice(0,7)===m).reduce((s,r)=>s+r.pcs,0));
   const max=Math.max(...rv,...sp,1);
   document.getElementById('monthlyChart').innerHTML=`
     <div style="font-size:10px;color:#6b7a9e;margin-bottom:4px"><span style="color:#f59e0b">■</span> Receive　<span style="color:#3b82f6">■</span> Shipment　近12月</div>
@@ -1988,7 +2004,7 @@ function renderInventory(){
   const cust=fgVals('invCust');
   const q=document.getElementById('invSearch').value.trim().toUpperCase();
   const showZero=document.getElementById('invShowZero').checked;
-  let rows=showZero?FG.slice():unshipped();
+  const base=showZero?FG.slice():unshipped();fgmMount('inventory',base);let rows=fgmRows('inventory',base);
   if(cust.length) rows=rows.filter(r=>cust.includes(r.customer));
   if(q) rows=rows.filter(r=>(r.po+r.styleNo+r.sku+r.location+r.carton).toUpperCase().includes(q));
   if(!rows.length){ document.getElementById('invWrap').innerHTML=`<div class="empty">${t('noData')}</div>`; return; }
@@ -2023,7 +2039,7 @@ function renderInventory(){
 
 // ── 6) Aging ────────────────────────────────────────────────────────────────
 function renderAging(){
-  const un=unshipped().filter(r=>r.receiveDate);
+  const base=unshipped().filter(r=>r.receiveDate);fgmMount('aging',base);const un=fgmRows('aging',base);
   const buckets=[0,0,0,0,0];
   un.forEach(r=>buckets[agingBucket(agingDays(r))]+=r.pcs);
   document.getElementById('agingKpi').innerHTML=buckets.map((v,i)=>
@@ -2051,7 +2067,7 @@ function shipStatus(r){
 const SHIP_CLS={READY:'bok',LOADING:'bin',SHIPPED:'bpu',COMPLETED:'bgy',DELAYED:'bbd'};
 function renderShipment(){
   const filter=fgVals('shipStatusSel');
-  const rows=FG.filter(r=>r.etd||r.eta||r.containerNo||r.shipmentDate);
+  const base=FG.filter(r=>r.etd||r.eta||r.containerNo||r.shipmentDate);fgmMount('shipment',base);const rows=fgmRows('shipment',base).filter(r=>!filter.length||filter.includes(shipStatus(r)));
   const cnt={READY:0,LOADING:0,SHIPPED:0,COMPLETED:0,DELAYED:0};
   rows.forEach(r=>cnt[shipStatus(r)]+=r.pcs);
   document.getElementById('shipKpi').innerHTML=Object.entries(cnt).map(([k,v])=>
@@ -2160,8 +2176,8 @@ function renderStyle(){
 
 // ── 10) Customer Analysis ───────────────────────────────────────────────────
 function renderCustomer(){
-  const map={};
-  FG.forEach(r=>{
+  const map={};fgmMount('customer',FG);
+  fgmRows('customer',FG).forEach(r=>{
     const c=r.customer||'(未標客戶)';
     const o=map[c]=map[c]||{pos:new Set(),pcs:0,fg:0,ship:0,late:0};
     if(r.po)o.pos.add(r.po);
@@ -2187,7 +2203,7 @@ function renderCustomer(){
 // ── 11) Warehouse ───────────────────────────────────────────────────────────
 function renderWarehouse(){
   const q=document.getElementById('whSearch').value.trim().toUpperCase();
-  let rows=unshipped();
+  const base=unshipped();fgmMount('warehouse',base);let rows=fgmRows('warehouse',base);
   if(q) rows=rows.filter(r=>(String(r.warehouse)+r.location+String(r.carton)+r.po+r.styleNo).toUpperCase().includes(q));
   if(!rows.length){ document.getElementById('whWrap').innerHTML=`<div class="empty">${t('noData')}</div>`; return; }
   // Warehouse → Location(Rack/Shelf) 群組
@@ -2343,15 +2359,15 @@ function renderQuery(){
 const REC_PAGE=500;
 function renderRecs(){
   const sel=document.getElementById('recPage');
-  const pages=Math.max(1,Math.ceil(FG.length/REC_PAGE));
+  fgmMount('records',FG);const scoped=fgmRows('records',FG);const pages=Math.max(1,Math.ceil(scoped.length/REC_PAGE));
   if(sel.options.length!==pages){
     const cur=sel.value;
     sel.innerHTML=Array.from({length:pages},(_,i)=>`<option value="${i}">第 ${i+1}/${pages} 頁</option>`).join('');
     if(cur&&+cur<pages) sel.value=cur;
   }
   const p=+sel.value||0;
-  const rows=FG.slice().sort((a,b)=>(b.receiveDate||'').localeCompare(a.receiveDate||'')).slice(p*REC_PAGE,(p+1)*REC_PAGE);
-  document.getElementById('recCount').textContent=`共 ${fmt(FG.length)} 筆`;
+  const rows=scoped.slice().sort((a,b)=>(b.receiveDate||'').localeCompare(a.receiveDate||'')).slice(p*REC_PAGE,(p+1)*REC_PAGE);
+  document.getElementById('recCount').textContent=`共 ${fmt(scoped.length)} 筆`;
   document.getElementById('recBody').innerHTML=rows.map((r,i)=>`<tr>
     <td class="mono" style="color:#9ca3af">${p*REC_PAGE+i+1}</td>
     <td>${escAttr(r.customer)||'-'}</td><td class="mono">${escAttr(r.po)||'-'}</td><td class="mono">${escAttr(r.styleNo)||'-'}</td>
@@ -2587,6 +2603,6 @@ window.addEventListener('load',function(){setTimeout(function(){try{if(window.VR
 <script>(function(){const _g=goTab;goTab=function(n,el){_g(n,el);if(n==='staff'&&window.VRTDeptStaff)VRTDeptStaff.render(document.getElementById('fgStaff'),'fg')}})();</script>
 
 <div class="vrt-forecast-ref" style="margin:14px auto;padding:10px 12px;max-width:1280px;text-align:center;position:relative;clear:both"><a href="https://saintdou-weng.github.io/ac-admin/apps/admin/forecast_variance.html?scope=prod" target="_blank" rel="noopener" style="display:inline-block;padding:8px 14px;border:1px solid #64748b;border-radius:9px;background:#f8fafc;color:#0f172a;font-weight:700;text-decoration:none">📈 智能推算與差異分析 · Forecast &amp; Variance ↗</a></div>
-<script src="../ac-ga-exp/shared/vrt-multi-filter.js?v=20261212.d58d"></script><script>window.VRTMulti&&VRTMulti.auto()</script>
-</body>
+<script src="../ac-ga-exp/shared/vrt-multi-filter.js?v=20261212.anchor2"></script><script>window.VRTMulti&&VRTMulti.auto()</script>
+<style>.fgm{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:6px;margin:8px 0 12px;align-items:end}.fgm label{display:grid;gap:3px;min-width:0}.fgm label>span{font-size:12px}.fgm .vrt-mf,.fgm select{min-width:0;width:100%;max-width:100%}.sec .card,.sec .grp,.sec .grp-hd,.sec .kpi{min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}.sec .grp-hd{flex-wrap:wrap}.tw{max-width:100%;overflow-x:auto}.tw table tr>td:first-child,.tw table tr>th:first-child{position:sticky;left:0;z-index:2;background:var(--surface,#fff);color:var(--ink,#1e2640);box-shadow:2px 0 3px #0002}.tw table tr>th:first-child{z-index:4}@media(max-width:640px){.sec .frow{flex-wrap:wrap}.sec .frow>*{min-width:0!important;max-width:100%}.sec .kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr))!important}.sec .g2{grid-template-columns:minmax(0,1fr)!important}}</style></body>
 </html>
