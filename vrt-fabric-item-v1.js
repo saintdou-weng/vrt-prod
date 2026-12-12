@@ -63,7 +63,9 @@ function body(kind,code,tab){const I=info(kind,code),u=E(I.unit);
     return `<h4>📦 目前庫存（${E(I.lastSnap||'—')}）每個缸號 Lots</h4>`+table(['缸號／批號 Lot','數量 Qty','品質 Quality','儲位 Location','客戶 Customer','PO'],I.lots.slice().sort((a,b)=>num(b.quantity)-num(a.quantity)).map(r=>`<tr><td>${E(r.lotNumber)}</td><td class="n"><b>${F(r.quantity)}</b> ${E(r.unit)}</td><td>${E(r.quality)}</td><td>${E(r.location)}</td><td>${E(r.customer)}</td><td>${E(r.po)}</td></tr>`))+
       `<h4>📈 每次盤點的庫存 Stock at each count</h4>`+bars(I.hist)}
   if(tab==='move'){const us=I.old.slice().sort((a,b)=>String(b.useDate||'').localeCompare(String(a.useDate||'')));
-    return `<h4>🔄 領用紀錄 Usage（新的在上面）</h4>`+table(['日期 Date','數量 Qty','款號 Style','客戶 Customer','PO','缸號 Lot'],us.slice(0,200).map(r=>`<tr><td>${E(r.useDate)}</td><td class="n"><b>${F(r.quantity)}</b> ${E(r.unit)}</td><td>${E(r.style)}</td><td>${E(r.customer)}</td><td>${E(r.po)}</td><td>${E(r.lotNumber)}</td></tr>`))+
+    /* 12/13 輔料收發紀錄（🧷 輔料收發分頁的同一份資料）連到料號頁 */
+    const tm=kind==='acc'&&g.VRTTrimMove?g.VRTTrimMove.rowsFor(code):[];const trim=kind==='acc'?`<h4>🧷 輔料收發 Receipt / Issue（${tm.length} 筆）</h4>`+(tm.length?table(['日期 Date','收／發','數量 Qty','色／尺寸','PO','客戶','單號 Doc'],tm.slice(0,200).map(r=>`<tr><td>${E(r.date)}</td><td>${r.movement==='receipt'?'📥 收':'📤 發'}</td><td class="n"><b>${F(r.quantity)}</b> ${E(r.unit)}</td><td>${E([r.color,r.size].filter(Boolean).join(' / '))}</td><td>${E(r.po)}</td><td>${E(r.customer)}</td><td>${E(r.docNo)}</td></tr>`)):'<p style="color:#64748b">還沒有收發紀錄（在「🧷 輔料收發」分頁匯入 Excel）</p>'):'';
+    return trim+`<h4>🔄 領用紀錄 Usage（新的在上面）</h4>`+table(['日期 Date','數量 Qty','款號 Style','客戶 Customer','PO','缸號 Lot'],us.slice(0,200).map(r=>`<tr><td>${E(r.useDate)}</td><td class="n"><b>${F(r.quantity)}</b> ${E(r.unit)}</td><td>${E(r.style)}</td><td>${E(r.customer)}</td><td>${E(r.po)}</td><td>${E(r.lotNumber)}</td></tr>`))+
       `<h4>📈 每次盤點的庫存 Stock at each count</h4>`+bars(I.hist)}
   if(tab==='ph')return '<div class="fi-phbox"></div>';
   if(tab==='edit'){const rows=kind==='acc'?I.acc:kind==='old'?I.old:I.lots;
