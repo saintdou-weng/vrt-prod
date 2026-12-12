@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
+<script>function mselVals(id){const e=document.getElementById(id);return e?[...e.selectedOptions].map(o=>o.value).filter(Boolean):[]}</script>
 <script src="vrt-deploy-config.js?v=4.19.0"></script>
 <script src="vrt-platform-v40.js?v=4.60.6"></script>
 <meta charset="UTF-8"><script src="vrt-dialog-v1.js?v=4.19.0"></script><script src="vrt-i18n-v1.js?v=4.19.0"></script>
@@ -298,14 +299,14 @@ body{background:var(--bg);color:var(--tx);font-family:var(--ui);font-size:13px;m
   </div>
   <div class="krow" id="master-kpis"></div>
   <div class="fb">
-    <select id="f-c" onchange="renderMaster()"><option value="">全部客戶</option></select>
-    <select id="f-type" onchange="renderMaster()">
+    <select id="f-c" multiple data-vrt-multi aria-label="多選 / Multi-select" onchange="renderMaster()"><option value="">全部客戶</option></select>
+    <select id="f-type" multiple data-vrt-multi aria-label="多選 / Multi-select" onchange="renderMaster()">
       <option value="">全部類型</option>
       <option value="garment">成衣</option>
       <option value="apron">圍裙</option>
       <option value="topNapkin">上衣/餐巾</option>
     </select>
-    <select id="f-amt" onchange="renderMaster()">
+    <select id="f-amt" multiple data-vrt-multi aria-label="多選 / Multi-select" onchange="renderMaster()">
       <option value="">全部金額狀態</option>
       <option value="high">高 (&gt;$100K)</option>
       <option value="mid">中 ($10K-$100K)</option>
@@ -360,7 +361,7 @@ body{background:var(--bg);color:var(--tx);font-family:var(--ui);font-size:13px;m
     <select id="pdf-period" class="period-key" onchange="APP.pdfPeriod=this.value;pdfUiSave43();renderPdfOrders()"></select>
     <div class="pt" onclick="pdfPeriodNav(1)" style="padding:5px 9px;font-weight:700">▶</div>
     <button class="btn bg2" onclick="pdfLatest()" style="font-size:10px;padding:4px 8px">最新</button>
-    <select id="pdf-customer" onchange="renderPdfOrders()"><option value="">全部客戶</option></select>
+    <select id="pdf-customer" multiple data-vrt-multi aria-label="多選 / Multi-select" onchange="renderPdfOrders()"><option value="">全部客戶</option></select><select id="pdf-po" multiple data-vrt-multi aria-label="多選 / Multi-select" onchange="renderPdfOrders()"><option value="">全部 PO</option></select>
     <input id="pdf-search" placeholder="PO / 款式 / 客戶 / 檔名" oninput="renderPdfOrders()" style="min-width:180px">
   </div>
   <div class="pdf-kpis" id="pdf-kpis"></div>
@@ -2201,22 +2202,23 @@ function renderMaster(){
   const prevWeekly=previousWeeklyByCustomer(date);
   const prevMap=prevWeekly.map||{};
   document.getElementById('master-weekly-date').textContent=date||'—';
-  const fC=document.getElementById('f-c').value;
-  const fType=document.getElementById('f-type').value;
-  const fAmt=document.getElementById('f-amt').value;
+  /* Multi-select: same filter OR, across filters AND; nothing chosen = no limit. */
+  const fC=mselVals('f-c');
+  const fType=mselVals('f-type');
+  const fAmt=mselVals('f-amt');
   const fS=document.getElementById('f-s').value.toLowerCase();
 
   // Populate customer filter
   const custs=[...new Set([...Object.keys(map),...APP.orders.map(o=>o.customer)])].sort();
-  const sel=document.getElementById('f-c');const cur=sel.value;
-  sel.innerHTML='<option value="">全部客戶</option>'+custs.map(c=>`<option value="${c}" ${c===cur?'selected':''}>${c}</option>`).join('');
+  const sel=document.getElementById('f-c');
+  sel.innerHTML='<option value="">全部客戶</option>'+custs.map(c=>`<option value="${c}" ${fC.includes(c)?'selected':''}>${c}</option>`).join('');if(sel._vrtMfRepaint)sel._vrtMfRepaint();
 
   // Build rows from weekly data
   let rows=Object.values(map);
-  if(fC)rows=rows.filter(r=>r.customer===fC);
+  if(fC.length)rows=rows.filter(r=>fC.includes(r.customer));
   if(fS)rows=rows.filter(r=>r.customer.toLowerCase().includes(fS));
-  if(fType)rows=rows.filter(r=>(r[fType]||0)>0);
-  if(fAmt){rows=rows.filter(r=>{const a=r.openAmount||0;if(fAmt==='high')return a>100000;if(fAmt==='mid')return a>=10000&&a<=100000;return a<10000;});}
+  if(fType.length)rows=rows.filter(r=>fType.some(t=>(r[t]||0)>0));
+  if(fAmt.length){rows=rows.filter(r=>{const a=r.openAmount||0,b=a>100000?'high':a>=10000?'mid':'low';return fAmt.includes(b);});}
 
   const col=APP.sortCol,dir=APP.sortDir;
   rows.sort((a,b)=>{let va=a[col]||0,vb=b[col]||0;if(typeof va==='string')return va.localeCompare(vb)*dir;return(va-vb)*dir;});
@@ -2346,8 +2348,9 @@ function pdfGroups(){
 function pdfGroupDate(g){return APP.pdfBasis==='order'?g.orderDate:g.shipDate}
 function renderPdfOrders(){
   const pe=document.getElementById('pdf-period');if(!pe)return;document.getElementById('pdf-date-basis').value=APP.pdfBasis;document.querySelectorAll('#pdf-gran-seg button').forEach(b=>b.classList.toggle('on',b.dataset.g===APP.pdfGran));const ps=pdfPeriods();if(!APP.pdfPeriod||!ps.includes(APP.pdfPeriod))APP.pdfPeriod=ps[ps.length-1]||'';pdfUiSave43();pe.innerHTML=ps.map(k=>`<option value="${k}" ${k===APP.pdfPeriod?'selected':''}>${periodLabel(k,APP.pdfGran)}</option>`).join('')||'<option>—</option>';pe.value=APP.pdfPeriod;
-  const cust=document.getElementById('pdf-customer'),cv=cust.value,customers=[...new Set(uniquePdfOrders().map(o=>orderMeta(o).customer).filter(Boolean))].sort();cust.innerHTML='<option value="">全部客戶</option>'+customers.map(c=>`<option value="${c}" ${c===cv?'selected':''}>${c}</option>`).join('');
-  const q=(document.getElementById('pdf-search').value||'').toLowerCase();let gs=pdfGroups().filter(g=>{const d=pdfGroupDate(g),pk=d?periodKey(d,APP.pdfGran):(APP.pdfBasis==='order'?PDF_UNDATED_ORDER50:null);if(APP.pdfPeriod&&pk!==APP.pdfPeriod)return false;if(cv&&g.customer!==cv)return false;if(q&&![g.customer,g.po,g.source,g.styles.join(' ')].join(' ').toLowerCase().includes(q))return false;return true}).sort((a,b)=>(pdfGroupDate(a)||'').localeCompare(pdfGroupDate(b)||''));
+  const cust=document.getElementById('pdf-customer'),cv=mselVals('pdf-customer'),customers=[...new Set(uniquePdfOrders().map(o=>orderMeta(o).customer).filter(Boolean))].sort();cust.innerHTML='<option value="">全部客戶</option>'+customers.map(c=>`<option value="${c}" ${cv.includes(c)?'selected':''}>${c}</option>`).join('');if(cust._vrtMfRepaint)cust._vrtMfRepaint();
+  const poSel=document.getElementById('pdf-po'),pv=poSel?mselVals('pdf-po'):[];if(poSel){const pos=[...new Set(pdfGroups().filter(g=>!cv.length||cv.includes(g.customer)).map(g=>g.po).filter(Boolean))].sort();poSel.innerHTML='<option value="">全部 PO</option>'+pos.map(x=>`<option value="${x}" ${pv.includes(x)?'selected':''}>${x}</option>`).join('');if(poSel._vrtMfRepaint)poSel._vrtMfRepaint();}
+  const q=(document.getElementById('pdf-search').value||'').toLowerCase();let gs=pdfGroups().filter(g=>{const d=pdfGroupDate(g),pk=d?periodKey(d,APP.pdfGran):(APP.pdfBasis==='order'?PDF_UNDATED_ORDER50:null);if(APP.pdfPeriod&&pk!==APP.pdfPeriod)return false;if(cv.length&&!cv.includes(g.customer))return false;if(pv.length&&!pv.includes(g.po))return false;if(q&&![g.customer,g.po,g.source,g.styles.join(' ')].join(' ').toLowerCase().includes(q))return false;return true}).sort((a,b)=>(pdfGroupDate(a)||'').localeCompare(pdfGroupDate(b)||''));
   const qty=gs.reduce((a,g)=>a+g.qty,0),amt=gs.reduce((a,g)=>a+g.amount,0),undated=pdfGroups().filter(g=>!pdfGroupDate(g)).length;
   document.getElementById('pdf-kpis').innerHTML=`<div class="kc ac"><div class="kl">PDF PO</div><div class="kv">${gs.length}</div></div><div class="kc"><div class="kl">數量 pcs</div><div class="kv">${qty.toLocaleString()}</div></div><div class="kc gr"><div class="kl">金額</div><div class="kv">$${(amt/1000).toFixed(1)}K</div></div><div class="kc"><div class="kl">客戶</div><div class="kv">${new Set(gs.map(g=>g.customer)).size}</div></div><div class="kc yl"><div class="kl">無${APP.pdfBasis==='order'?'下單':'出貨'}日</div><div class="kv">${undated}</div></div>`;
   {
@@ -3301,5 +3304,6 @@ try{VRTTelegram.init({kind:"orders",tool:"orders",getData:()=>({lines:APP.orders
 <script src="vrt-inbox-v1.js?v=4.19.0"></script><script>/* v4.16 (修改指令 C) ☁ 待匯入 */try{VRTInbox.init({module:"orders",label:"📦 訂單週報",feed:f=>importQueue([f]),feedAll:fs=>importQueue(fs),autoDone:true})}catch(e){console.warn("VRTInbox init",e)}</script>
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
 <script src="vrt-smart-import-v1.js?v=20261212.e47"></script>
+<script src="../ac-ga-exp/shared/vrt-multi-filter.js?v=20261212.d58c"></script><script>VRTMulti.auto();</script>
 </body>
 </html>
