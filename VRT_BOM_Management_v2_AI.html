@@ -990,7 +990,7 @@ function renderBoms(){
     return `<tr class="${SELECTED_ID===s.id?'':''}" style="${SELECTED_ID===s.id?'background:var(--brand-soft)':''}" onclick="selRow('${s.id}')">
       <td onclick="event.stopPropagation()"><input type="radio" name="bomsel" ${SELECTED_ID===s.id?'checked':''} onclick="selRow('${s.id}')"></td>
       <td><span class="lk" onclick="event.stopPropagation();openBomEditor('${s.id}')">${esc(s.styleNo)}</span>${s.variantLabel?`<div class="muted">${esc(s.variantLabel)}</div>`:""}
-        ${s.source==='pdf'?'<i class="bi bi-filetype-pdf" style="color:var(--red);margin-left:5px" title="PDF 匯入"></i>':''}</td>
+        ${s.source==='pdf'?'<i class="bi bi-filetype-pdf" style="color:var(--red);margin-left:5px" title="PDF 匯入"></i>':s.source==='ai'?'<i class="bi bi-stars" style="color:var(--amber);margin-left:5px" title="AI 辨識匯入（已人工核對）"></i>':''}</td>
       <td class="muted">${esc(s.styleName||'')}</td>
       <td>${esc(custName(s.customerCode))}</td>
       <td class="center">${(s.items||[]).length}</td>
@@ -1633,8 +1633,59 @@ function parsePdfRows(rows){
     source:'pdf', items };
 }
 
+/* A48 (2026-12-12): scanned PDF or photo of a BOM goes to the shared Smart Scan
+   (Gemini runs on the server; no key ever reaches the browser). Text PDFs keep the local parser.
+   AI results never import directly: they wait in the queue until someone checks them in the preview. */
+const BOM_SCAN_FIELDS=[
+  {key:'customer',label:'Customer or buyer name in the BOM header'},
+  {key:'styleNo',label:'Style number'},
+  {key:'revision',label:'Revision'},
+  {key:'sizeRange',label:'Size range'},
+  {key:'item',label:'Material or item name'},
+  {key:'desc',label:'Description, composition or spec'},
+  {key:'color',label:'Color'},
+  {key:'width',label:'Width'},
+  {key:'qtyPcs',label:'Consumption per piece',type:'number'},
+  {key:'qtyDozen',label:'Consumption per dozen',type:'number'},
+  {key:'unit',label:'Unit'},
+  {key:'category',label:'Material category',options:CATS.map(c=>[c,c])}];
+const BOM_SHOWN=['item','qtyPcs','unit','category'];
+const IMG_CACHE={};
+function loadScanLib(){ if(window.VRTLogScan&&VRTLogScan.smart.readCanvas) return Promise.resolve();
+  return new Promise((res,rej)=>{const s=document.createElement('script');s.src='../ac-ga-exp/shared/vrt-log-scan.js?v=20261212.a48';
+    s.onload=()=>res();s.onerror=()=>rej(Error('智慧辨識元件載入失敗'));document.head.appendChild(s);}); }
+function fileToCanvas(file){ return new Promise((res,rej)=>{const url=URL.createObjectURL(file);const img=new Image();
+  img.onload=()=>{const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;c.getContext('2d').drawImage(img,0,0);IMG_CACHE[file.name]=url;res(c);};
+  img.onerror=()=>rej(Error('圖片無法開啟'));img.src=url;}); }
+async function pdfPageCanvas(doc,p){ const page=await doc.getPage(p); const vp=page.getViewport({scale:2});
+  const c=document.createElement('canvas'); c.width=vp.width; c.height=vp.height;
+  await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise; return c; }
+async function aiReadBom(canvases,name){
+  await loadScanLib();
+  const meta={customer:'',styleNo:'',revision:'',sizeRange:''},items=[]; let mock=false,model='',note='';
+  for(const cv of canvases){
+    const res=await VRTLogScan.smart.readCanvas(cv,{smartModule:'prod-bom',title:'Garment BOM (bill of materials) sheet',
+      smartHint:'One row per material line. Header fields (customer, style, revision, size range) repeat on every row when the page shows them.',fields:BOM_SCAN_FIELDS});
+    mock=mock||res.mock; model=res.model||model; note=res.note||note;
+    res.rows.forEach(r=>{ const u=r._uncertain||[];
+      ['customer','styleNo','revision','sizeRange'].forEach(k=>{ if(!meta[k]&&r[k]&&!u.includes(k)) meta[k]=String(r[k]).trim(); });
+      const nm=String(r.item||'').trim(), q=parseNum(r.qtyPcs), qd=parseNum(r.qtyDozen);
+      if(!nm&&!q&&!qd&&!res.mock) return;
+      items.push({no:items.length+1,item:nm,desc:String(r.desc||'').trim(),color:String(r.color||'').trim(),width:String(r.width||'').trim(),
+        qtyPcs:q,qtyDozen:qd,unit:String(r.unit||'').trim()||detectUnit(nm+' '+(r.desc||'')),
+        category:CATS.includes(r.category)?r.category:classifyItem(nm||r.desc),_u:u.filter(k=>BOM_SHOWN.includes(k))});
+    });
+  }
+  return {customer:(meta.customer||'OTHER').toUpperCase(),
+    styleNo:meta.styleNo||name.replace(/\.[^.]+$/,'').replace(/[^A-Za-z0-9._\-]/g,'').slice(0,24)||'STYLE',
+    revision:meta.revision,sizeRange:meta.sizeRange,baseSize:'',dateModified:'',source:'ai',items,
+    ai:{mock,model,note,metaUnsure:!meta.customer||!meta.styleNo}};
+}
+function aiPending(m){ return (m.items||[]).reduce((n,it)=>n+((it._u||[]).length),0)+(m.ai&&m.ai.metaUnsure?1:0); }
+
 /* ---------- read + parse a PDF File ---------- */
 async function parsePdfFile(file){
+  if(/^image\//.test(file.type)||/\.(jpe?g|png|webp|heic)$/i.test(file.name)) return aiReadBom([await fileToCanvas(file)],file.name);
   const buf=await file.arrayBuffer();
   const doc=await pdfjsLib.getDocument({data:buf}).promise;
   PDF_DOC_CACHE[file.name]=doc;
@@ -1648,6 +1699,11 @@ async function parsePdfFile(file){
   if(!parsed.styleNo){ // fallback: filename
     parsed.styleNo=file.name.replace(/\.pdf$/i,'').replace(/[^A-Za-z0-9._\-]/g,'').slice(0,24)||'STYLE';
   }
+  if(!parsed.items.length){ // scanned PDF: no text layer to read, so ask Smart Scan (first 3 pages)
+    const cvs=[]; for(let p=1;p<=Math.min(doc.numPages,3);p++) cvs.push(await pdfPageCanvas(doc,p));
+    try{ return await aiReadBom(cvs,file.name); }
+    catch(e){ parsed.aiError=e.message==='smart_not_ready'?'智慧辨識暫時無法使用，請手動輸入':e.message; }
+  }
   return parsed;
 }
 
@@ -1655,12 +1711,15 @@ async function parsePdfFile(file){
 function renderImport(){
   const q=PDF_QUEUE.map((f,i)=>{
     const st=f.status==='ok'?`<span class="st" style="background:var(--good-soft);color:var(--green)">已辨識 ${f.parsed.items.length} 項</span>`
-      :f.status==='err'?`<span class="st" style="background:var(--bad-soft);color:var(--bad)">失敗</span>`
+      :f.status==='review'?`<span class="st" style="background:var(--amber-soft);color:var(--amber)">${f.parsed.ai&&f.parsed.ai.mock?'測試模式・請手動填':'AI 已讀 '+f.parsed.items.length+' 項・待核對'}</span>`
+      :f.status==='done'?`<span class="st" style="background:var(--good-soft);color:var(--green)">已匯入</span>`
+      :f.status==='err'?`<span class="st" style="background:var(--bad-soft);color:var(--bad)" title="${esc(f.err||'')}">失敗 ${esc(f.err||'')}</span>`
       :`<span class="st" style="background:var(--amber-soft);color:var(--amber)">處理中…</span>`;
     return `<div class="fileitem"><i class="bi bi-filetype-pdf" style="color:var(--red);font-size:18px"></i>
       <div class="nm">${esc(f.name)}</div>
       ${f.parsed?`<span class="muted" style="font-size:11px">${esc(f.parsed.customer)} · ${esc(f.parsed.styleNo)}</span>`:''}
       ${st}
+      ${f.status==='review'?`<button class="btn sm dark" onclick="openPdfPreview(${i})"><i class="bi bi-eye"></i> 預覽核對</button>`:''}
       ${f.status==='ok'?`<button class="btn sm" onclick="openPdfPreview(${i})"><i class="bi bi-eye"></i> 預覽</button>
         <button class="btn sm dark" onclick="importParsed(${i})"><i class="bi bi-check"></i> 匯入</button>`:''}
       <button class="btn sm" onclick="removeQueue(${i})"><i class="bi bi-x"></i></button></div>`;
@@ -1675,7 +1734,7 @@ function renderImport(){
        ondragover="event.preventDefault();this.classList.add('drag')" ondragleave="this.classList.remove('drag')"
        ondrop="onPdfDrop(event)">
        <i class="bi bi-filetype-pdf"></i>
-       <div style="font-weight:700;margin-top:8px;font-size:15px">拖放 PDF 至此 · 或點擊選擇</div>
+       <div style="font-weight:700;margin-top:8px;font-size:15px">拖放 PDF／照片至此 · 或點擊選擇（手機可直接拍照）</div>
        <div class="muted" style="font-size:12px;margin-top:4px">支援單檔 / 批次 · ADI · American Dawn · Lechner · Cintas · 任何成衣 BOM</div>
      </div>
      <div class="dropzone" id="xlsDrop" onclick="pickExcel()"
@@ -1696,32 +1755,33 @@ function removeQueue(i){ PDF_QUEUE.splice(i,1); renderImport(); }
 /* file pickers */
 function pickFile(accept,cb,multiple){ const inp=document.createElement('input'); inp.type='file'; inp.accept=accept;
   if(multiple)inp.multiple=true; inp.onchange=()=>cb(Array.from(inp.files)); inp.click(); }
-function pickPDF(){ pickFile('.pdf,application/pdf',handlePdfFiles,true); }
+function pickPDF(){ pickFile('.pdf,application/pdf,image/*',handlePdfFiles,true); }
 function pickExcel(){ pickFile('.xlsx,.xls,.csv',files=>importExcelFiles(files),true); }
 function pickJSON(){ pickFile('.json',files=>files[0]&&importJSONFile(files[0])); }
 function pickBackup(){ pickFile('.json',files=>files[0]&&restoreBackup(files[0])); }
 function onPdfDrop(e){ e.preventDefault(); e.currentTarget.classList.remove('drag');
-  handlePdfFiles(Array.from(e.dataTransfer.files).filter(f=>/\.pdf$/i.test(f.name))); }
+  handlePdfFiles(Array.from(e.dataTransfer.files).filter(f=>/\.pdf$/i.test(f.name)||/^image\//.test(f.type))); }
 function onXlsDrop(e){ e.preventDefault(); e.currentTarget.classList.remove('drag');
   importExcelFiles(Array.from(e.dataTransfer.files).filter(f=>/\.(xlsx|xls|csv)$/i.test(f.name))); }
 
 async function handlePdfFiles(files){
   if(!files||!files.length) return;
-  if(!window.pdfjsLib){ toast('PDF.js 尚未載入，請檢查網路','bad'); return; }
+  if(!window.pdfjsLib&&files.some(f=>/\.pdf$/i.test(f.name))){ toast('PDF.js 尚未載入，請檢查網路','bad'); return; }
   if(CURRENT!=='import') go('import');
   for(const f of files){
     const entry={name:f.name, parsed:null, status:'busy'}; PDF_QUEUE.push(entry); renderImport();
-    try{ entry.parsed=await parsePdfFile(f); entry.status='ok'; }
-    catch(err){ console.error(err); entry.status='err'; entry.err=err.message; }
+    try{ entry.parsed=await parsePdfFile(f); entry.status=entry.parsed.source==='ai'?'review':'ok'; }
+    catch(err){ console.error(err); entry.status='err'; entry.err=err.message==='smart_not_ready'?'智慧辨識暫時無法使用':err.message; }
     renderImport();
   }
   const ok=PDF_QUEUE.filter(f=>f.status==='ok').length;
-  toast('PDF 辨識完成 · '+ok+' 檔','good');
+  const rv=PDF_QUEUE.filter(f=>f.status==='review').length;
+  toast('辨識完成 · '+ok+' 檔'+(rv?' · '+rv+' 檔 AI 辨識待核對':''),'good');
 }
 
 /* ---------- split-screen preview ---------- */
 function openPdfPreview(i){ PDF_PREVIEW=i; const f=PDF_QUEUE[i]; if(!f||!f.parsed)return;
-  PDF_EDIT=JSON.parse(JSON.stringify(f.parsed));
+  PDF_EDIT=JSON.parse(JSON.stringify(f.parsed)); window._aiAck=false;
   openModal(`<div class="mh"><i class="bi bi-eye-fill"></i><h3>PDF 匯入預覽 · ${esc(f.name)}</h3>
      <button class="x" onclick="closeModal()">×</button></div>
    <div class="mb">
@@ -1740,6 +1800,7 @@ function openPdfPreview(i){ PDF_PREVIEW=i; const f=PDF_QUEUE[i]; if(!f||!f.parse
 }
 async function renderPdfCanvas(name){
   const wrap=document.getElementById('pdfCanvas'); if(!wrap)return;
+  if(IMG_CACHE[name]){ wrap.innerHTML='<img alt="" style="max-width:100%" src="'+IMG_CACHE[name]+'">'; return; }
   const doc=PDF_DOC_CACHE[name];
   if(!doc){ wrap.innerHTML='<div class="muted" style="padding:20px">無法載入 PDF 影像</div>'; return; }
   wrap.innerHTML='';
@@ -1757,17 +1818,21 @@ function renderRecog(){
   const el=document.getElementById('pdfRecog'); if(!el||!PDF_EDIT)return;
   const m=PDF_EDIT;
   const catOpt=(c)=>CATS.map(x=>`<option value="${x}" ${c===x?'selected':''}>${esc(catLabel(x))}</option>`).join('');
+  const U=(it,k)=>(it._u||[]).includes(k)?' style="outline:2px solid #dc2626" title="請確認"':'';
+  const ok=(i,k)=>`aiOk(${i},'${k}',this);`;
   const itemRows=m.items.map((it,i)=>`<tr>
-    <td><select onchange="PDF_EDIT.items[${i}].category=this.value">${catOpt(it.category)}</select></td>
-    <td><input value="${esc(it.item)}" oninput="PDF_EDIT.items[${i}].item=this.value"></td>
-    <td><input class="num" value="${it.qtyPcs||''}" oninput="PDF_EDIT.items[${i}].qtyPcs=parseNum(this.value)"></td>
-    <td><input value="${esc(it.unit)}" oninput="PDF_EDIT.items[${i}].unit=this.value" style="width:60px"></td>
+    <td><select${U(it,'category')} onchange="${ok(i,'category')}PDF_EDIT.items[${i}].category=this.value">${catOpt(it.category)}</select></td>
+    <td><input${U(it,'item')} value="${esc(it.item)}" oninput="${ok(i,'item')}PDF_EDIT.items[${i}].item=this.value"></td>
+    <td><input class="num"${U(it,'qtyPcs')} value="${it.qtyPcs||''}" oninput="${ok(i,'qtyPcs')}PDF_EDIT.items[${i}].qtyPcs=parseNum(this.value)"></td>
+    <td><input${U(it,'unit').replace('"outline','"width:60px;outline')} value="${esc(it.unit)}" oninput="${ok(i,'unit')}PDF_EDIT.items[${i}].unit=this.value" style="width:60px"></td>
     <td><button class="irow-del" onclick="PDF_EDIT.items.splice(${i},1);renderRecog()"><i class="bi bi-x"></i></button></td>
   </tr>`).join('')||`<tr><td colspan="5" class="empty">未辨識到物料，請手動新增或檢查 PDF</td></tr>`;
-  el.innerHTML=`
+  const MU=m.ai&&m.ai.metaUnsure?' style="outline:2px solid #dc2626" title="請確認"':'';
+  const metaOk="if(PDF_EDIT.ai)PDF_EDIT.ai.metaUnsure=false;this.style.outline='';";
+  el.innerHTML=`${m.ai?`<div class="note ${m.ai.mock?'warn':'blue'}" style="margin-bottom:10px"><i class="bi bi-stars"></i> ${m.ai.mock?'測試模式：沒有呼叫 AI，請逐欄填寫。':'AI 辨識完成，紅框欄位請逐一核對；看不清的欄位留空，不會自動猜。'}${m.ai.note?' （'+esc(m.ai.note)+'）':''}</div>`:''}${m.aiError?`<div class="note warn" style="margin-bottom:10px">${esc(m.aiError)}</div>`:''}
    <div class="grid2" style="margin-bottom:10px">
-     <div class="fld" style="margin:0"><label>客戶</label><input class="inp" value="${esc(m.customer)}" oninput="PDF_EDIT.customer=this.value.toUpperCase()"></div>
-     <div class="fld" style="margin:0"><label>款號</label><input class="inp" value="${esc(m.styleNo)}" oninput="PDF_EDIT.styleNo=this.value"></div>
+     <div class="fld" style="margin:0"><label>客戶</label><input class="inp"${MU} value="${esc(m.customer)}" oninput="${metaOk}PDF_EDIT.customer=this.value.toUpperCase()"></div>
+     <div class="fld" style="margin:0"><label>款號</label><input class="inp"${MU} value="${esc(m.styleNo)}" oninput="${metaOk}PDF_EDIT.styleNo=this.value"></div>
      <div class="fld" style="margin:0"><label>Revision</label><input class="inp" value="${esc(m.revision)}" oninput="PDF_EDIT.revision=this.value"></div>
      <div class="fld" style="margin:0"><label>Size Range</label><input class="inp" value="${esc(m.sizeRange)}" oninput="PDF_EDIT.sizeRange=this.value"></div>
    </div>
@@ -1779,9 +1844,17 @@ function renderRecog(){
 }
 
 /* ---------- import a parsed entry (with collision handling) ---------- */
+function aiOk(i,k,el){ const it=PDF_EDIT&&PDF_EDIT.items[i]; if(it&&it._u) it._u=it._u.filter(x=>x!==k); if(el) el.style.outline=''; }
 function importParsed(i, fromPreview){
   const f=PDF_QUEUE[i]; if(!f)return;
-  const src = (fromPreview&&PDF_EDIT)?PDF_EDIT:f.parsed;
+  if(f.status==='review'&&!fromPreview){ openPdfPreview(i); return; }
+  if(fromPreview&&PDF_EDIT&&PDF_EDIT.source==='ai'){
+    const n=aiPending(PDF_EDIT);
+    if(n&&!window._aiAck){ window._aiAck=true; toast('還有 '+n+' 個紅框欄位沒改過，請再核對；確定無誤再按一次確認匯入','warn'); return; }
+  }
+  const src0 = (fromPreview&&PDF_EDIT)?PDF_EDIT:f.parsed;
+  const src = Object.assign({},src0,{items:(src0.items||[]).map(it=>{const c=Object.assign({},it); delete c._u; return c;})});
+  delete src.ai; delete src.aiError;
   doImportStyle(src,()=>{
     DB.meta.pdfImported=(DB.meta.pdfImported||0)+1;
     f.status='done'; markDirty(); persist();
