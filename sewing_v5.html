@@ -169,6 +169,7 @@ select{background:#fff;border:1px solid #d0d5e8;color:#1e2640;padding:6px 10px;b
 <script src="vrt-auto-sync-v3.js?v=4.19.0"></script>
 <!-- VRT SMART SYNC 3.2 persistent incremental baseline -->
 <script src="vrt-theme-v1.js?v=4.61.0"></script>
+<script src="../ac-ga-exp/shared/vrt-multi-filter.js?v=20261212.anchor2"></script>
 <script>
 /* Explicit checkbox filters: OR inside a field, AND between fields.
    Selection is independent of native select rebuilding and never changes DB. */
@@ -180,19 +181,12 @@ window.sewMulti=function(id,values,callback,defaultValue,label){
  const valid=new Set(items.map(v=>v.value));let chosen=window.sewMultiState[id];
  if(!chosen)chosen=window.sewMultiState[id]=new Set(defaultValue&&valid.has(String(defaultValue))?[String(defaultValue)]:[]);
  for(const x of chosen)if(!valid.has(x))chosen.delete(x);
- orig.hidden=true;orig.style.display='none';
- let box=document.getElementById('ms-'+id);if(!box){box=document.createElement('details');box.id='ms-'+id;box.className='sew-ms';orig.before(box);}
- const wasOpen=box.open, oldQuery=box.querySelector('input[type=search]')?.value||'';
- box.replaceChildren();
- const summary=document.createElement('summary');summary.textContent=label+' · '+(chosen.size?chosen.size+' selected':'全部 / All');box.append(summary);
- const body=document.createElement('div');body.className='sew-ms-body';box.append(body);
- const search=document.createElement('input');search.type='search';search.placeholder='搜尋 / Search';search.value=oldQuery;body.append(search);
- const buttons=document.createElement('div');buttons.className='sew-ms-actions';body.append(buttons);
- const makeButton=(name,action)=>{const b=document.createElement('button');b.type='button';b.textContent=name;b.onclick=action;buttons.append(b);};
- makeButton('全部 / All',()=>{chosen.clear();items.forEach(v=>chosen.add(v.value));callback();});
- makeButton('清除 / Clear',()=>{chosen.clear();callback();});
- const list=document.createElement('div');list.className='sew-ms-list';body.append(list);
- function paint(){list.replaceChildren();const q=search.value.trim().toLowerCase();items.filter(x=>!q||x.label.toLowerCase().includes(q)).forEach(x=>{const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=chosen.has(x.value);c.onchange=()=>{c.checked?chosen.add(x.value):chosen.delete(x.value);callback();};l.append(c,document.createTextNode(x.label));list.append(l);});}search.oninput=paint;paint();box.open=wasOpen;
+ const old=document.getElementById('ms-'+id);if(old)old.remove();
+ orig.hidden=false;orig.style.removeProperty('display');orig.multiple=true;orig.dataset.vrtMulti='';orig.dataset.vrtKey='sew-'+id;orig.setAttribute('data-label',label||'全部');
+ const sig=JSON.stringify(items);if(orig._sewSig!==sig){orig._sewSig=sig;orig.replaceChildren(new Option(label||'全部',''));for(const x of items)orig.append(new Option(x.label,x.value))}
+ for(const o of orig.options)o.selected=chosen.has(o.value);
+ orig.onchange=()=>{chosen.clear();for(const o of orig.selectedOptions)if(o.value)chosen.add(o.value);callback()};
+ if(window.VRTMulti){VRTMulti.enhance(orig,{label});orig._vrtMfRepaint&&orig._vrtMfRepaint()}
  return [...chosen];
 };
 window.sewMatch=(arr,v)=>!arr.length||arr.includes(String(v??''));
@@ -568,10 +562,10 @@ window.sewWeekCompare=function(db,picks,key,linePick,secPick){
       </div>
     </div>
   </div>
-  <div id="effTableCard" class="card" style="display:none">
+  <div id="effTableCard" class="card" style="display:none"><div id="effSourceNote" class="al al-i"></div><div class="frow"><label>來源 / Source</label><select id="effSource" onchange="delete window.sewMultiState.effPeriodSel;delete window.sewMultiState.effSecSel;delete window.sewMultiState.effLineSel;renderEffTable()"><option value="auto">自動 / Auto</option><option value="import">原始匯入 / Imported</option><option value="daily">日報推算 / Daily calculated</option></select></div>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
       <div class="ct" style="margin-bottom:0">效率報表記錄</div>
-      <div style="display:flex;gap:8px">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;min-width:0">
         <select id="effPeriodSel" onchange="renderEffTable()" style="font-size:12px"></select>
         <select id="effSecSel" onchange="renderEffTable()" style="font-size:12px"><option value="">全部Section</option></select>
         <button class="btn btn-g" onclick="exportEffExcel()" style="background:#e0f2fe;color:#0369a1;border-color:#7dd3fc;font-size:12px;padding:5px 12px">⬇ 匯出</button>
@@ -683,6 +677,7 @@ window.sewWeekCompare=function(db,picks,key,linePick,secPick){
     <select id="rDate" onchange="renderRecs()"><option value="">所有日期</option></select>
     <select id="rSec" onchange="renderRecs()"><option value="">所有Section</option></select>
     <select id="rLine" onchange="renderRecs()"><option value="">所有線別</option></select>
+    <select id="rYear"></select><select id="rMonth"></select><select id="rWeek"></select><select id="rStyle"></select><select id="rPO"></select><select id="rColor"></select><select id="rCustomer"></select><button class="btn btn-g" onclick="sewResetRecords()">清除篩選 / Clear</button>
     <span id="rMeta" style="font-size:12px;color:#8b95b8;margin-left:auto"></span>
     <button class="btn btn-b" onclick="newSewRecord()">＋ 新增</button>
     <button class="btn btn-g" onclick="exportExcel('records')" style="background:#e0f2fe;color:#0369a1;border-color:#7dd3fc">⬇ 匯出 Excel</button>
@@ -4283,19 +4278,31 @@ async function confirmEffImport(){
 }
 function cancelEffImport(){ effPendingRecs=[]; document.getElementById("effPreviewArea").style.display="none"; }
 
+function sewDerivedEff(db){
+ const groups=new Map(),round=x=>Math.round(x*10)/10;
+ for(const r of db){const date=normalizeDate(r.date),line=normLineNo(r.lineNo||''),section=r.section||'';if(!date||!line)continue;const key=[date.slice(0,7),section,line].join('|');if(!groups.has(key))groups.set(key,{period:date.slice(0,7),section,lineNo:line,rows:[]});groups.get(key).rows.push(r)}
+ function measure(rows){const days=new Map();for(const r of rows){const d=normalizeDate(r.date);if(!days.has(d))days.set(d,[]);days.get(d).push(r)}let att=0,std=0,known=0,approx=0;
+ for(const a of days.values()){const exact=a.filter(r=>Number(r.attendedMinutes)>0&&r.producedMinutes!=null&&r.producedMinutes!==''&&Number.isFinite(Number(r.producedMinutes))&&Number(r.producedMinutes)>=0).sort((a,b)=>Number(b.attendedMinutes)-Number(a.attendedMinutes));if(exact.length){att+=Number(exact[0].attendedMinutes);std+=Number(exact[0].producedMinutes);known++;continue}
+ const p=a.filter(r=>Number(r.workers)>0&&Number(r.efficiency)>0);if(p.length){const den=p.reduce((s,r)=>s+Number(r.workers),0),w=Math.max(...p.map(r=>Number(r.workers))),e=p.reduce((s,r)=>s+Number(r.workers)*Number(r.efficiency),0)/den;att+=w*480;std+=e/100*w*480;known++;approx++}}
+ return {eff:att>0?round(std/att*100):null,known,total:days.size,approx}}
+ return [...groups.values()].map(g=>{const ws=new Map();for(const r of g.rows){const k=getWeekKey(r.date);if(!ws.has(k))ws.set(k,[]);ws.get(k).push(r)}const m=measure(g.rows);return {period:g.period,section:g.section,lineNo:g.lineNo,weeks:[...ws].sort((a,b)=>a[0].localeCompare(b[0])).map(([label,rows])=>({label,...measure(rows)})),monthlyEff:m.eff,coverage:m.known+'/'+m.total,approx:m.approx}}).filter(r=>r.monthlyEff!=null)
+}
 async function renderEffTable(){
- initEffDB();const card=document.getElementById("effTableCard");if(!EFF_DB.length){card.style.display="none";return;}card.style.display="block";
- const periods=[...new Set(EFF_DB.map(r=>r.period))].sort().reverse(),secs=[...new Set(EFF_DB.map(r=>r.section).filter(Boolean))],lines=[...new Set(EFF_DB.map(r=>r.lineNo).filter(Boolean))].sort();
+ initEffDB();const card=document.getElementById("effTableCard");card.style.display="block";
+ const mode=document.getElementById('effSource').value,useDaily=mode==='daily'||(mode==='auto'&&!EFF_DB.length),source=useDaily?sewDerivedEff(DB):EFF_DB;
+ window._sewEffSource=useDaily?'Daily calculated':'Imported';
+ document.getElementById('effSourceNote').textContent=useDaily?'依現有車縫日報計算，非原始匯入效率報表。優先使用產出／出勤分鐘；只有效率與人數時以8小時估算；缺資料日不計入，顯示覆蓋率。':'原始匯入週／月效率報表；沒有匯入資料時可切換日報計算。';
+ const periods=[...new Set(source.map(r=>r.period))].sort().reverse(),secs=[...new Set(source.map(r=>r.section).filter(Boolean))],lines=[...new Set(source.map(r=>r.lineNo).filter(Boolean))].sort();
  sewExtra("effSecSel","effLineSel");const pp=sewMulti("effPeriodSel",periods,renderEffTable,periods[0],"月份 Period"),ss=sewMulti("effSecSel",secs,renderEffTable,"","Section"),ll=sewMulti("effLineSel",lines,renderEffTable,"","組別 Line");
- const recs=EFF_DB.filter(r=>sewMatch(pp,r.period)&&sewMatch(ss,r.section)&&sewMatch(ll,r.lineNo)).sort((a,b)=>String(b.period).localeCompare(String(a.period))||String(a.lineNo).localeCompare(String(b.lineNo),undefined,{numeric:true}));
- window._sewEffFiltered=recs;const cols=[...new Set(recs.flatMap(r=>r.weeks.map(w=>String(w.label))))];window._sewEffCols=cols;
+ const recs=source.filter(r=>sewMatch(pp,r.period)&&sewMatch(ss,r.section)&&sewMatch(ll,r.lineNo)).sort((a,b)=>String(b.period).localeCompare(String(a.period))||String(a.lineNo).localeCompare(String(b.lineNo),undefined,{numeric:true}));
+ window._sewEffFiltered=recs;const cols=[...new Set(recs.flatMap(r=>(r.weeks||[]).map(w=>String(w.label))))];window._sewEffCols=cols;
  const esc=v=>String(v??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
  const badge=e=>e==null?"—":'<span class="b b'+(e>=45?"ok":e>=30?"wn":"bd")+'">'+esc(e)+'%</span>';
- document.getElementById("effTableWrap").innerHTML='<table><thead><tr><th>期間 Period</th><th>Section</th><th>組別 Line</th>'+cols.map(c=>'<th>'+esc(c)+'</th>').join("")+'<th>月效率</th></tr></thead><tbody>'+recs.map(r=>'<tr><td>'+esc(r.period)+'</td><td>'+esc(r.section)+'</td><td>'+esc(r.lineNo)+'</td>'+cols.map(c=>'<td>'+badge(r.weeks.find(w=>String(w.label)===c)?.eff)+'</td>').join("")+'<td>'+badge(r.monthlyEff)+'</td></tr>').join("")+'</tbody></table>';
+ document.getElementById("effTableWrap").innerHTML=!recs.length?'<div class="empty">沒有符合的效率資料 / No matching efficiency data</div>':'<table><thead><tr><th>期間 Period</th><th>Section</th><th>組別 Line</th>'+cols.map(c=>'<th>'+esc(c)+'</th>').join("")+'<th>月效率</th>'+(useDaily?'<th>有效日／總日</th><th>估算日</th>':'')+'</tr></thead><tbody>'+recs.map(r=>'<tr><td>'+esc(r.period)+'</td><td>'+esc(r.section)+'</td><td>'+esc(r.lineNo)+'</td>'+cols.map(c=>'<td>'+badge((r.weeks||[]).find(w=>String(w.label)===c)?.eff)+'</td>').join("")+'<td>'+badge(r.monthlyEff)+'</td>'+(useDaily?'<td>'+esc(r.coverage)+'</td><td>'+esc(r.approx)+'</td>':'')+'</tr>').join("")+'</tbody></table>';
 }
 async function exportEffExcel(){
  await renderEffTable();const recs=window._sewEffFiltered||[],cols=window._sewEffCols||[];if(!recs.length)return;
- const data=[["Period","Section","Line",...cols,"Monthly efficiency %"],...recs.map(r=>[r.period,r.section,r.lineNo,...cols.map(c=>r.weeks.find(w=>String(w.label)===c)?.eff??""),r.monthlyEff])];
+ const data=[["Source","Period","Section","Line",...cols,"Monthly efficiency %","Coverage","Estimated days"],...recs.map(r=>[window._sewEffSource,r.period,r.section,r.lineNo,...cols.map(c=>(r.weeks||[]).find(w=>String(w.label)===c)?.eff??""),r.monthlyEff,r.coverage??"",r.approx??""])];
  const ws=XLSX.utils.aoa_to_sheet(data),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Efficiency");XLSX.writeFile(wb,"sewing_eff_filtered.xlsx");
 }
 
@@ -4840,11 +4847,12 @@ async function loadCuttingData(){
 
 
 // ═══════════════════════ RECORDS ═════════════════════════════════════════════
+window.sewResetRecords=()=>{for(const k of ['rDate','rSec','rLine','rStyle','rPO','rYear','rMonth','rWeek','rColor','rCustomer'])window.sewMultiState[k]=new Set();renderRecs()};
 function renderRecs(){
  const dates=[...new Set(DB.map(r=>r.date))].sort().reverse(),secs=[...new Set(DB.map(r=>r.section).filter(Boolean))],lines=[...new Set(DB.map(r=>r.lineNo).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
  const dv=sewMulti("rDate",dates,renderRecs,"","日期 Date"),sv=sewMulti("rSec",secs,renderRecs,"","Section"),lv=sewMulti("rLine",lines,renderRecs,"","組別 Line");
- sewExtra("rLine","rStyle");sewExtra("rStyle","rPO");const st=sewMulti("rStyle",[...new Set(DB.map(r=>r.styleNo).filter(Boolean))].sort(),renderRecs,"","款式 Style"),po=sewMulti("rPO",[...new Set(DB.map(r=>r.po).filter(Boolean))].sort(),renderRecs,"","PO");
- let recs=DB.filter(r=>sewMatch(dv,r.date)&&sewMatch(sv,r.section)&&sewMatch(lv,r.lineNo)&&sewMatch(st,r.styleNo)&&sewMatch(po,r.po));
+ const vals=k=>[...new Set(DB.map(r=>r[k]).filter(Boolean))].sort();const st=sewMulti('rStyle',vals('styleNo'),renderRecs,'','款式 Style'),po=sewMulti('rPO',vals('po'),renderRecs,'','PO'),yy=sewMulti('rYear',[...new Set(dates.map(d=>d.slice(0,4)))],renderRecs,'','年份 Year'),mm=sewMulti('rMonth',[...new Set(dates.map(d=>d.slice(0,7)))],renderRecs,'','月份 Month'),ww=sewMulti('rWeek',sewWeekOptions(dates,getWeekKey),renderRecs,'','週 Week'),cc=sewMulti('rColor',vals('color'),renderRecs,'','顏色 Color'),cu=sewMulti('rCustomer',[...new Set(DB.map(r=>r.customer||r.cust).filter(Boolean))].sort(),renderRecs,'','客戶 Customer');
+ let recs=DB.filter(r=>sewMatch(dv,r.date)&&sewMatch(sv,r.section)&&sewMatch(lv,r.lineNo)&&sewMatch(st,r.styleNo)&&sewMatch(po,r.po)&&sewPrefix(yy,r.date)&&sewPrefix(mm,r.date)&&sewWeekMatch(ww,r.date,getWeekKey)&&sewMatch(cc,r.color)&&sewMatch(cu,r.customer||r.cust));
   recs.sort((a,b)=>b.date.localeCompare(a.date)||a.lineNo.localeCompare(b.lineNo,undefined,{numeric:true}));
   document.getElementById("rMeta").textContent=`${recs.length} 筆`;
   const PAGE_SIZE=100;
@@ -40522,5 +40530,5 @@ try{VRTTelegram.init({kind:"sewing",tool:"sewing",getData:()=>DB})}catch(e){cons
 <script src="vrt-inbox-v1.js?v=4.19.0"></script><script>/* v4.16 (修改指令 C) ☁ 待匯入 */try{VRTInbox.init({module:"sewing",autoConfirm:async()=>{const c=[...document.querySelectorAll('input[type=checkbox][id*="onflict"]')].find(x=>x.offsetParent&&!x.checked);if(c)return false;const pa=document.getElementById('previewArea');if(pa&&pa.style.display==='none')return false;if(typeof confirmImport!=='function')return false;await confirmImport();return true},label:"🧵 車縫",feed:f=>addFiles([f]),commit:()=>doImport(),multi:true})}catch(e){console.warn("VRTInbox init",e)}</script><script>/* 2026-12-01 按「確認存入」後告訴智慧匯入：這些檔真的匯入完成了 */try{if(typeof confirmImport==='function'){const _ci=confirmImport;window.confirmImport=confirmImport=async function(){const r=await _ci.apply(this,arguments);try{window.VRTSmartImport&&VRTSmartImport.markDone&&VRTSmartImport.markDone('sewing')}catch(e){}return r}}}catch(e){}</script>
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
 <script src="vrt-smart-import-v1.js?v=20261212.e47"></script>
-</body>
+<style>@media(max-width:760px){#effTableCard>div{max-width:100%;min-width:0;flex-wrap:wrap}#sec-records .frow{display:flex;flex-wrap:wrap;gap:6px}#sec-records .vrt-mf,#effTableCard .vrt-mf{flex:1 1 120px;min-width:0;max-width:100%}#effTableWrap{overflow-x:auto;max-width:100%}}</style></body>
 </html>
