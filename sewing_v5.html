@@ -174,18 +174,33 @@ select{background:#fff;border:1px solid #d0d5e8;color:#1e2640;padding:6px 10px;b
 /* Explicit checkbox filters: OR inside a field, AND between fields.
    Selection is independent of native select rebuilding and never changes DB. */
 window.sewMultiState=window.sewMultiState||Object.create(null);
+const sewGroups=[
+ {rDate:'date',rYear:'year',rMonth:'month',rWeek:'week',rSec:'section',rLine:'lineNo',rStyle:'styleNo',rPO:'po',rColor:'color',rCustomer:'customer'},
+ {effPeriodSel:'period',effSecSel:'section',effLineSel:'lineNo'},
+ {wsel:'week',wLine:'lineNo',wSection:'section'},
+ {dsec:'section',dLine:'lineNo'},
+ {pYears:'year',pMonths:'month',pLines:'lineNo',pSecs:'section'},
+ {coYear:'year',coMonth:'month',coLine:'lineNo',coSec:'section',coStyle:'styleNo'}
+];
+function sewGroup(id){return sewGroups.find(x=>Object.hasOwn(x,id))}
+function sewRelatedSource(id){if(id.startsWith('eff'))return window._sewEffRows||[];if(id==='dsec'||id==='dLine'){const d=document.getElementById('dsel')?.value;return d?DB.filter(r=>r.date===d):DB}return DB}
+function sewValueKeys(r,k){const d=String(r.date||'');if(k==='year')return[d.slice(0,4)];if(k==='month')return[d.slice(0,7)];if(k==='week'){if(!d)return[];const w=getWeekKey(d);return[w,w+'|'+d.slice(0,7)]}return[String(k==='customer'?(r.customer||r.cust||''):(r[k]??''))]}
+function sewAllowed(r,k,v){return !v?.size||sewValueKeys(r,k).some(x=>v.has(x))}
+function sewFacet(id,items){const group=sewGroup(id);if(!group)return items;const related=sewRelatedSource(id).filter(r=>Object.entries(group).every(([j,k])=>j===id||sewAllowed(r,k,window.sewMultiState[j])));const allowed=new Set(related.flatMap(r=>sewValueKeys(r,group[id]))),chosen=window.sewMultiState[id];return items.filter(x=>allowed.has(x.value)||chosen?.has(x.value))}
+function sewPrune(id){const group=sewGroup(id),chosen=window.sewMultiState[id];if(!group||!chosen?.size)return;let rows=sewRelatedSource(id).filter(r=>sewAllowed(r,group[id],chosen));for(const [j,k] of Object.entries(group)){const v=window.sewMultiState[j];if(j===id||!v?.size)continue;const allowed=new Set(rows.flatMap(r=>sewValueKeys(r,k)));for(const x of v)if(!allowed.has(x))v.delete(x);if(v.size)rows=rows.filter(r=>sewAllowed(r,k,v))}}
+
 window.sewMulti=function(id,values,callback,defaultValue,label){
  const orig=document.getElementById(id);if(!orig)return [];
  let items=values.map(v=>typeof v==='object'?{value:String(v.value),label:String(v.label)}:{value:String(v),label:String(v)}).filter(v=>v.value);
  items=[...new Map(items.map(v=>[v.value,v])).values()];
  const valid=new Set(items.map(v=>v.value));let chosen=window.sewMultiState[id];
  if(!chosen)chosen=window.sewMultiState[id]=new Set(defaultValue&&valid.has(String(defaultValue))?[String(defaultValue)]:[]);
- for(const x of chosen)if(!valid.has(x))chosen.delete(x);
+ for(const x of chosen)if(!valid.has(x))chosen.delete(x);items=sewFacet(id,items);
  const old=document.getElementById('ms-'+id);if(old)old.remove();
  orig.hidden=false;orig.style.removeProperty('display');orig.multiple=true;orig.dataset.vrtMulti='';orig.dataset.vrtKey='sew-'+id;orig.setAttribute('data-label',label||'全部');
  const sig=JSON.stringify(items);if(orig._sewSig!==sig){orig._sewSig=sig;orig.replaceChildren(new Option(label||'全部',''));for(const x of items)orig.append(new Option(x.label,x.value))}
  for(const o of orig.options)o.selected=chosen.has(o.value);
- orig.onchange=()=>{chosen.clear();for(const o of orig.selectedOptions)if(o.value)chosen.add(o.value);callback()};
+ orig.onchange=()=>{chosen.clear();for(const o of orig.selectedOptions)if(o.value)chosen.add(o.value);sewPrune(id);callback()};
  if(window.VRTMulti){VRTMulti.enhance(orig,{label});orig._vrtMfRepaint&&orig._vrtMfRepaint()}
  return [...chosen];
 };
@@ -4290,7 +4305,7 @@ function sewDerivedEff(db){
 async function renderEffTable(){
  initEffDB();const card=document.getElementById("effTableCard");card.style.display="block";
  const mode=document.getElementById('effSource').value,useDaily=mode==='daily'||(mode==='auto'&&!EFF_DB.length),source=useDaily?sewDerivedEff(DB):EFF_DB;
- window._sewEffSource=useDaily?'Daily calculated':'Imported';
+ window._sewEffRows=source;window._sewEffSource=useDaily?'Daily calculated':'Imported';
  document.getElementById('effSourceNote').textContent=useDaily?'依現有車縫日報計算，非原始匯入效率報表。優先使用產出／出勤分鐘；只有效率與人數時以8小時估算；缺資料日不計入，顯示覆蓋率。':'原始匯入週／月效率報表；沒有匯入資料時可切換日報計算。';
  const periods=[...new Set(source.map(r=>r.period))].sort().reverse(),secs=[...new Set(source.map(r=>r.section).filter(Boolean))],lines=[...new Set(source.map(r=>r.lineNo).filter(Boolean))].sort();
  sewExtra("effSecSel","effLineSel");const pp=sewMulti("effPeriodSel",periods,renderEffTable,periods[0],"月份 Period"),ss=sewMulti("effSecSel",secs,renderEffTable,"","Section"),ll=sewMulti("effLineSel",lines,renderEffTable,"","組別 Line");
