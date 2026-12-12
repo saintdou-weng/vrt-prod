@@ -43,7 +43,7 @@ function build(all,kpi,range,scope){const ev=[];const push=(r,src)=>(r.defects||
   return [...G].map(([k,a])=>{const nm=a[0].name,code=(a.find(x=>x.code)||{}).code||'';const inRange=a.filter(x=>x.src==='qc'&&match(x));const n=inRange.reduce((s,x)=>s+x.qty,0);
     const days=r0&&r1?Math.max(1,Math.round((new Date(r1)-new Date(r0))/864e5)+1):30;const p0=new Date(new Date(r0||Date.now())-days*864e5);const pd=p0.getFullYear()+'-'+String(p0.getMonth()+1).padStart(2,'0')+'-'+String(p0.getDate()).padStart(2,'0');
     const prev=scope&&scope.periods&&scope.periods.length?null:a.filter(x=>x.src==='qc'&&x.date>=pd&&x.date<r0).reduce((s,x)=>s+x.qty,0);
-    return {k,name:nm,code,a,n,prev,share:n/totR,r0,r1}}).sort((x,y)=>y.n-x.n||y.a.length-x.a.length)}
+    return {k,name:nm,code,a,current:a.filter(match),n,prev,share:n/totR,r0,r1}}).sort((x,y)=>y.n-x.n||y.a.length-x.a.length)}
 function hbars(items,color){const mx=Math.max(1,...items.map(x=>x.v));return items.length?items.map(x=>`<div class="qd-h"><span title="${E(x.l)}">${E(x.l)}</span><em><i style="width:${x.v/mx*100}%;background:${color||'#f59e0b'}"></i></em><b>${F(x.v)}</b></div>`).join(''):'<p style="color:#64748b;font-size:12px">沒有資料</p>'}
 function monthChart(a){const by=new Map();a.forEach(x=>{const m=String(x.date).slice(0,7);const o=by.get(m)||{qc:0,kpi:0};o[x.src]+=x.qty;by.set(m,o)});const ms=[...by.keys()].sort().slice(-12);if(!ms.length)return '';
   const mx=Math.max(1,...ms.map(m=>Math.max(by.get(m).qc,by.get(m).kpi))),W=Math.max(320,ms.length*48),H=170;const bw=(W-40)/ms.length;
@@ -55,10 +55,10 @@ function open(list,i){css();let k=i;const el=document.createElement('div');el.cl
   const go=d=>{const n=k+d;if(n<0||n>=list.length)return;k=n;paint()};
   /* v1.2（Paul 11/18）分頁：總覽／每月／線別／款式／每日／照片，換下一種瑕疵時停在同一個分頁；每日改成一天一列＋分頁顯示，不用一直往下滑 */
   const TABS=[['sum','📊 總覽'],['mon','📈 每月'],['line','🧵 線別'],['sty','👕 款式'],['day','📋 每日'],['ph','📷 照片']];let tab='sum',dayN=30;
-  function view(ix,tb){const d=list[ix],a=d.a,qc=a.filter(x=>x.src==='qc'),kp=a.filter(x=>x.src==='kpi');const lines=new Map(),sty=new Map();d.a.filter(x=>x.src==='qc'&&x.date>=d.r0&&x.date<=d.r1).forEach(x=>{lines.set(x.line,(lines.get(x.line)||0)+x.qty);x.styles.forEach(s=>sty.set(s,(sty.get(s)||0)+x.qty))});
+  function view(ix,tb){const d=list[ix],a=d.a,qc=a.filter(x=>x.src==='qc'),kp=a.filter(x=>x.src==='kpi');const lines=new Map(),sty=new Map();(d.current||d.a.filter(x=>x.date>=d.r0&&x.date<=d.r1)).filter(x=>x.src==='qc').forEach(x=>{lines.set(x.line,(lines.get(x.line)||0)+x.qty);x.styles.forEach(s=>sty.set(s,(sty.get(s)||0)+x.qty))});
     const ch=d.prev?(d.n-d.prev)/d.prev:null;const ps=g.VRTPhotos?g.VRTPhotos.summary('defect',d.k):null;
     const L=[...lines].map(([l,v])=>({l,v})).sort((x,y)=>y.v-x.v),S=[...sty].map(([l,v])=>({l,v})).sort((x,y)=>y.v-x.v);
-    const byDay=new Map();a.forEach(x=>{const o=byDay.get(x.date)||{qc:0,kpi:0,ln:new Map()};o[x.src]+=x.qty;o.ln.set(x.line,(o.ln.get(x.line)||0)+x.qty);byDay.set(x.date,o)});const days=[...byDay].sort((x,y)=>String(y[0]).localeCompare(String(x[0])));
+    const byDay=new Map();(d.current||a).forEach(x=>{const o=byDay.get(x.date)||{qc:0,kpi:0,ln:new Map()};o[x.src]+=x.qty;o.ln.set(x.line,(o.ln.get(x.line)||0)+x.qty);byDay.set(x.date,o)});const days=[...byDay].sort((x,y)=>String(y[0]).localeCompare(String(x[0])));
     const hero=`<div class="qd-hero"><div data-a="tph" class="qd-hph ${ps&&ps.cover?'':'none'}" style="${ps&&ps.cover?`background-image:url('${ps.cover}')`:''}" title="看照片 Photos">${ps&&ps.cover?(ps.total>1?`<i>📷 ${ps.total}</i>`:''):'📷<br>還沒有標準照<br><small>No photo yet</small>'}</div>
       <div class="qd-k"><div><b style="color:${d.n?'#d97706':'#059669'}">${F(d.n)}</b><span>這段期間 This period</span></div><div><b style="color:${ch==null?'#0f172a':ch>0?'#dc2626':'#059669'}">${ch==null?'—':(ch>0?'▲ ':'▼ ')+Math.abs(ch*100).toFixed(0)+'%'}</b><span>比前一段（${F(d.prev)}）vs prev.</span></div><div><b>${P(d.share)}</b><span>佔全部缺點 Share</span></div><div><b>${F(qc.reduce((s,x)=>s+x.qty,0))}</b><span>Final QC 全部 All</span></div>${kp.length?`<div><b>${F(kp.reduce((s,x)=>s+x.qty,0))}</b><span>車縫 KPI 全部</span></div>`:''}</div></div>`;
     const more=(n,t)=>n>0?`<button data-t="${t}" class="qd-more">看全部 ${n} 項 See all ▶</button>`:'';
@@ -108,9 +108,9 @@ function render(host,ctx){if(!host)return;css();const list=build(ctx.all||[],ctx
   draw();if(g.VRTPhotos){g.VRTPhotos.ready.then(()=>host.isConnected&&draw());g.VRTPhotos.pull().then(()=>host.isConnected&&draw()).catch(()=>{})}}
 /* v1.1（Paul 11/18）總覽／缺點分布／缺點占比裡的瑕疵名稱可點：開這種瑕疵的卡（數字＋圖表＋哪幾線＋照片）；名稱前面放標準照縮圖；
    照片對照表匯入時用這一頁的瑕疵清單對名稱 */
-function ctxAll(){const c=g.__qcCtx;return c?{all:c.all||[],kpi:c.kpi||[],range:c.range||[]}:null}
-function openName(name){const c=ctxAll();if(!c)return false;let list=build(c.all,c.kpi,c.range);let i=list.findIndex(x=>x.k===nk(name));
-  if(i<0){list=build(c.all,c.kpi,c.all);i=list.findIndex(x=>x.k===nk(name))}if(i<0)return false;open(list,i);return true}
+function ctxAll(){const c=g.__qcCtx;return c?{...c,all:c.all||[],kpi:c.kpi||[],range:c.range||[]}:null}
+function openName(name){const c=ctxAll();if(!c)return false;let list=build(c.all,c.kpi,c.range,c).filter(x=>!c.selectedDefects?.length||c.selectedDefects.includes(x.name));let i=list.findIndex(x=>x.k===nk(name));
+  if(i<0&&!c.dateMatch){list=build(c.all,c.kpi,c.all);i=list.findIndex(x=>x.k===nk(name))}if(i<0)return false;open(list,i);return true}
 function thumbs(root){if(!root||!g.VRTPhotos)return;root.querySelectorAll('[data-qd]').forEach(el=>{if(el.querySelector('.qd-mini'))return;const s=g.VRTPhotos.summary('defect',el.dataset.qd);if(!s||!s.cover)return;
   const t=el.querySelector('span')||el;t.insertAdjacentHTML('afterbegin',`<img class="qd-mini" src="${s.cover}" alt="" style="width:26px;height:26px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:6px;border:1px solid #e2e8f0">`)})}
 if(!g.VRTPhotoItems)g.VRTPhotoItems=async dom=>{if(dom!=='defect')return [];const c=ctxAll();if(!c)return [];return build(c.all,c.kpi,c.all).map(x=>({key:x.k,name:x.name,code:x.code||'',alt:''}))};
