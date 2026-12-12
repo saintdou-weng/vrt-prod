@@ -231,6 +231,7 @@ tbody tr:hover td{background:#f8fafc}
 <script src="vrt-smart-sync-v3.js?v=4.19.0"></script>
 <script src="vrt-auto-sync-v3.js?v=4.19.0"></script>
 <script src="vrt-theme-v1.js?v=4.61.0"></script>
+<script>function shVals(x){var el=typeof x==="string"?document.getElementById(x):x;return el?[...el.selectedOptions].map(function(o){return o.value}).filter(Boolean):[]}</script>
 </head>
 <body>
 
@@ -300,16 +301,16 @@ tbody tr:hover td{background:#f8fafc}
     <!-- FILTER BAR -->
     <div class="filter-bar">
       <span class="filter-label">客戶</span>
-      <select class="filter-sel" id="fCust" onchange="applyFilters()"><option value="">全部</option></select>
+      <select class="filter-sel" id="fCust" multiple data-vrt-multi onchange="applyFilters()"><option value="">全部</option></select>
       <span class="filter-label">年份</span>
       <select class="filter-sel" id="fYear" onchange="applyFilters()" style="min-width:90px"><option value="">全部</option></select>
       <span class="filter-label">月份</span>
       <select class="filter-sel" id="fMonth" onchange="applyFilters()" style="min-width:80px"><option value="">全部</option></select>
       <div class="filter-sep"></div>
       <span class="filter-label">款式</span>
-      <select class="filter-sel" id="fStyle" onchange="applyFilters()"><option value="">全部</option></select>
+      <select class="filter-sel" id="fStyle" multiple data-vrt-multi onchange="applyFilters()"><option value="">全部</option></select>
       <span class="filter-label">布種</span>
-      <select class="filter-sel" id="fFabric" onchange="applyFilters()"><option value="">全部</option></select>
+      <select class="filter-sel" id="fFabric" multiple data-vrt-multi onchange="applyFilters()"><option value="">全部</option></select>
       <div class="filter-sep"></div>
       <input class="filter-input" id="fSearch" placeholder="搜尋 PO / 顏色 / 尺寸 / 備註…" oninput="applyFilters()">
       <button class="btn btn-ghost" onclick="resetFilters()">✕ 重置</button>
@@ -626,30 +627,31 @@ function buildFilters(){
 function fill(id,opts){
   const el=document.getElementById(id);
   const first=el.querySelector('option[value=""]')?.textContent||'全部';
-  const cur=el.value;
-  el.innerHTML=`<option value="">${first}</option>`+opts.map(o=>`<option value="${o}"${o==cur?'selected':''}>${o}</option>`).join('');
+  const cur=el.multiple?shVals(el):[el.value];
+  el.innerHTML=`<option value="">${first}</option>`+opts.map(o=>`<option value="${o}"${cur.includes(String(o))?' selected':''}>${o}</option>`).join('');
+  el._vrtMfRepaint&&el._vrtMfRepaint();
 }
 
 function resetFilters(){
-  ['fCust','fYear','fMonth','fStyle','fFabric'].forEach(id=>document.getElementById(id).value='');
+  ['fCust','fYear','fMonth','fStyle','fFabric'].forEach(id=>{const el=document.getElementById(id);if(el.multiple){[...el.options].forEach(o=>o.selected=false);el._vrtMfRepaint&&el._vrtMfRepaint();}else el.value='';});
   document.getElementById('fSearch').value='';
   applyFilters();
 }
 
 function applyFilters(){
-  const cust=document.getElementById('fCust').value;
+  const cust=shVals('fCust');
   const year=document.getElementById('fYear').value;
   const month=parseInt(document.getElementById('fMonth').value)||0;
-  const style=document.getElementById('fStyle').value;
-  const fab=document.getElementById('fFabric').value;
+  const style=shVals('fStyle');
+  const fab=shVals('fFabric');
   const q=(document.getElementById('fSearch').value||'').toLowerCase();
 
   FILTERED=ALL.filter(r=>{
-    if(cust&&r.cust!==cust)return false;
+    if(cust.length&&!cust.includes(r.cust))return false;
     if(year&&r.etdYear!==year)return false;
     if(month&&r.etdMonth!==month)return false;
-    if(style&&r.style!==style)return false;
-    if(fab&&r.fabGroup!==fab)return false;
+    if(style.length&&!style.includes(r.style))return false;
+    if(fab.length&&!fab.includes(r.fabGroup))return false;
     if(q&&![r.cust,r.po,r.style,r.color,r.size,r.remark,r.desc,r.fabType].some(v=>v&&String(v).toLowerCase().includes(q)))return false;
     return true;
   });
@@ -799,9 +801,9 @@ function shipResolvedDate50(r){
 function shipTrendDate50(r){return shipResolvedDate50(r).date}
 
 function shipTrendBase48(){
-  const cust=document.getElementById('fCust')?.value||'',style=document.getElementById('fStyle')?.value||'',fab=document.getElementById('fFabric')?.value||'',q=(document.getElementById('fSearch')?.value||'').toLowerCase();
+  const cust=shVals('fCust'),style=shVals('fStyle'),fab=shVals('fFabric'),q=(document.getElementById('fSearch')?.value||'').toLowerCase();
   return ALL.filter(r=>{
-    if(cust&&r.cust!==cust)return false;if(style&&r.style!==style)return false;if(fab&&r.fabGroup!==fab)return false;
+    if(cust.length&&!cust.includes(r.cust))return false;if(style.length&&!style.includes(r.style))return false;if(fab.length&&!fab.includes(r.fabGroup))return false;
     if(q&&![r.cust,r.po,r.style,r.color,r.size,r.remark,r.desc,r.fabType].some(v=>v&&String(v).toLowerCase().includes(q)))return false;
     return true;
   });
@@ -1280,5 +1282,6 @@ try{VRTTelegram.init({kind:"shipping",tool:"shipping",getData:()=>ALL})}catch(e)
 <script src="vrt-inbox-v1.js?v=4.19.0"></script><script>/* v4.16 (修改指令 C) ☁ 待匯入 */try{VRTInbox.init({module:"shipping",label:"🚚 出貨排程",feed:f=>loadFile(f),autoDone:true})}catch(e){console.warn("VRTInbox init",e)}</script>
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
 <script src="vrt-smart-import-v1.js?v=20261212.e47"></script>
+<script src="../ac-ga-exp/shared/vrt-multi-filter.js?v=20261212.d58d"></script><script>window.VRTMulti&&VRTMulti.auto()</script>
 </body>
 </html>

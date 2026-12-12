@@ -179,6 +179,7 @@ body{background:var(--bg);color:var(--t1);font-family:var(--ui);min-height:100vh
 <!-- VRT SMART SYNC 3.2 persistent incremental baseline -->
 <script src="vrt-data-core-v39.js?v=4.19.0"></script>
 <script src="vrt-theme-v1.js?v=20261209.3"></script>
+<script>function pvVals(id){var el=document.getElementById(id);return el?[...el.selectedOptions].map(function(o){return o.value}).filter(Boolean):[]}</script>
 </head>
 <body>
 
@@ -223,8 +224,8 @@ body{background:var(--bg);color:var(--t1);font-family:var(--ui);min-height:100vh
   <div id="vrtVisualProduction" aria-label="生產視覺總覽"></div>
   <div class="krow" id="krow"></div>
   <div class="fbar">
-    <select id="f-cu" onchange="renderProgress()"><option value="">全部客戶</option></select>
-    <select id="f-st" onchange="renderProgress()">
+    <select id="f-cu" multiple data-vrt-multi onchange="renderProgress()"><option value="">全部客戶</option></select>
+    <select id="f-st" multiple data-vrt-multi onchange="renderProgress()">
       <option value="">全部狀態</option>
       <option value="none">⬜ 未開始</option>
       <option value="cut">✂️ 裁剪中</option>
@@ -872,7 +873,7 @@ function renderKrow(){
 // ══════════════════════════════════════════════════
 function populateFilters(){
   const custs=[...new Set(STYLES.flatMap(r=>[...r.custs]).filter(Boolean))].sort();
-  document.getElementById('f-cu').innerHTML='<option value="">全部客戶</option>'+custs.map(c=>`<option>${esc(c)}</option>`).join('');
+  const fcu=document.getElementById('f-cu'),prev=pvVals('f-cu');fcu.innerHTML='<option value="">全部客戶</option>'+custs.map(c=>`<option value="${esc(c)}"${prev.includes(c)?' selected':''}>${esc(c)}</option>`).join('');fcu._vrtMfRepaint&&fcu._vrtMfRepaint();
 }
 
 function overviewPriorityScore(r){
@@ -886,14 +887,14 @@ function overviewPriorityLabel(r){
   return{c:'p4',t:'一般'};
 }
 function filteredStyles(){
-  const fCu=document.getElementById('f-cu').value;
-  const fSt=document.getElementById('f-st').value;
+  const fCu=pvVals('f-cu');
+  const fSt=pvVals('f-st');
   const fSec=document.getElementById('f-sec').value;
   const fSort=document.getElementById('f-sort').value;
   const fQ=(document.getElementById('f-q').value||'').toLowerCase();
   let rows=[...STYLES];
-  if(fCu)  rows=rows.filter(r=>[...r.custs].includes(fCu));
-  if(fSt)  rows=rows.filter(r=>r.status===fSt);
+  if(fCu.length)rows=rows.filter(r=>[...r.custs].some(c=>fCu.includes(c)));
+  if(fSt.length)rows=rows.filter(r=>fSt.includes(r.status));
   if(fSec) rows=rows.filter(r=>r.secs.has(fSec));
   if(fQ)   rows=rows.filter(r=>r.sk.toLowerCase().includes(fQ)||r.customer.toLowerCase().includes(fQ)||[...r.pos].some(p=>p.toLowerCase().includes(fQ)));
   const priScore=overviewPriorityScore;
@@ -948,7 +949,7 @@ function renderProgress(){
   }).join('')||`<tr><td colspan="15" style="text-align:center;padding:30px;color:var(--muted)">無符合條件的款號</td></tr>`;
   window.VRTVisualPlus?.production(rows,TODAY);
 }
-window.vrtVisualFilterStatus=function(status){const filter=document.getElementById('f-st');filter.value=status;renderProgress();document.querySelector('#pane-progress .fbar').scrollIntoView({behavior:window.VRTMotion&&VRTMotion.enabled?'smooth':'auto',block:'start'});};
+window.vrtVisualFilterStatus=function(status){const filter=document.getElementById('f-st');[...filter.options].forEach(o=>o.selected=!!status&&o.value===status);filter._vrtMfRepaint&&filter._vrtMfRepaint();renderProgress();document.querySelector('#pane-progress .fbar').scrollIntoView({behavior:window.VRTMotion&&VRTMotion.enabled?'smooth':'auto',block:'start'});};
 
 // ══════════════════════════════════════════════════
 //  GANTT
@@ -1543,5 +1544,6 @@ window.addEventListener('load',function(){setTimeout(function(){try{if(window.VR
 </script>
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
 <script src="vrt-smart-import-v1.js?v=20261212.e47"></script>
+<script src="../ac-ga-exp/shared/vrt-multi-filter.js?v=20261212.d58d"></script><script>window.VRTMulti&&VRTMulti.auto()</script>
 </body>
 </html>
