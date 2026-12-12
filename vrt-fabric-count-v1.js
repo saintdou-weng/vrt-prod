@@ -84,8 +84,10 @@ async function scanFiles(files){
   render();await push();render();
  }catch(e){msg('辨識失敗：'+e.message,'warn')}finally{busy=false;const fi=$('fcFile');if(fi)fi.value=''}}
 
-function snapSource(kind,date){const src=kind==='fabric'?(g.DB&&g.DB.current||[]):(g.DB&&g.DB.accessory||[]);return src.filter(r=>r.snapshotDate===date)}
-function snapDates(kind){const src=kind==='fabric'?(g.DB&&g.DB.current||[]):(g.DB&&g.DB.accessory||[]);return[...new Set(src.map(r=>r.snapshotDate).filter(Boolean))].sort().reverse()}
+/* 頁面的 DB 是最上層 let，不在 window 上，用全域間接取值 */
+function pageDB(){if(g.DB)return g.DB;try{return(0,eval)('typeof DB!=="undefined"?DB:null')}catch(_){return null}}
+function snapSource(kind,date){const D=pageDB();const src=kind==='fabric'?(D&&D.current||[]):(D&&D.accessory||[]);return src.filter(r=>r.snapshotDate===date)}
+function snapDates(kind){const D=pageDB();const src=kind==='fabric'?(D&&D.current||[]):(D&&D.accessory||[]);return[...new Set(src.map(r=>r.snapshotDate).filter(Boolean))].sort().reverse()}
 
 function compare(){
  const bs=batches().filter(b=>sel.has(b.id)&&!b.voided);if(!bs.length)return null;
