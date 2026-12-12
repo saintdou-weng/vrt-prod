@@ -270,7 +270,7 @@ tr:hover td{background:#eff6ff}
       <option value="">全部 Section</option>
       <option>Apron</option><option>Garment</option><option>Cutting</option>
     </select>
-    <select id="st-filter" onchange="renderStyleTab()">
+    <select id="st-filter" multiple data-vrt-multi onchange="renderStyleTab()">
       <option value="">全部</option>
       <option value="changed">有異動</option>
       <option value="missing">缺少 SMV（在車縫記錄有但 SMV 無）</option>
@@ -401,7 +401,7 @@ tr:hover td{background:#eff6ff}
   <div class="card">
     <div class="fb">
       <input id="bom-link-q" type="text" placeholder="🔍 款式 / 客戶..." oninput="renderBomLink()" style="width:180px">
-      <select id="bom-link-filter" onchange="renderBomLink()"><option value="">全部</option><option value="matched">已匹配 BOM</option><option value="diff">SMV 有差異</option><option value="nocost">尚未建立成本</option><option value="nobom">找不到 BOM</option></select>
+      <select id="bom-link-filter" multiple data-vrt-multi onchange="renderBomLink()"><option value="">全部</option><option value="matched">已匹配 BOM</option><option value="diff">SMV 有差異</option><option value="nocost">尚未建立成本</option><option value="nobom">找不到 BOM</option></select>
       <span id="bom-link-source" style="font-size:11px;color:var(--mut);margin-left:auto"></span>
     </div>
     <div class="tw"><table>
@@ -418,9 +418,9 @@ tr:hover td{background:#eff6ff}
     <div class="ct">📚 已儲存的 SMV 版本</div>
     <div class="fb">
       <label>年</label>
-      <select id="hy-year" onchange="renderHistory()"><option value="">全部</option></select>
+      <select id="hy-year" multiple data-vrt-multi onchange="renderHistory()"><option value="">全部</option></select>
       <label>月</label>
-      <select id="hy-month" onchange="renderHistory()">
+      <select id="hy-month" multiple data-vrt-multi onchange="renderHistory()">
         <option value="">全部</option>
         <option value="1">1月</option><option value="2">2月</option><option value="3">3月</option>
         <option value="4">4月</option><option value="5">5月</option><option value="6">6月</option>
@@ -443,7 +443,7 @@ tr:hover td{background:#eff6ff}
     </div>
     <div class="fb">
       <input type="text" id="hd-q" placeholder="搜尋款式..." oninput="filterHist()" style="width:120px">
-      <select id="hd-type" onchange="filterHist()">
+      <select id="hd-type" multiple data-vrt-multi onchange="filterHist()">
         <option value="">全部類型</option>
         <option>APRON</option><option>GARMENT</option><option>NAPKIN</option><option>SKIRT</option><option>TOP</option>
       </select>
@@ -973,7 +973,7 @@ async function saveOfficialSmvEdit(snapId,itemIndex){const snap=allSnaps.find(x=
 function renderStyleTab(){
   const q=document.getElementById('st-q').value.trim().toUpperCase();
   const sec=smvMv('st-sec');
-  const filt=document.getElementById('st-filter').value;
+  const filt=smvMv('st-filter');
 
   if(!allSnaps.length){document.getElementById('style-list').innerHTML='<div class="empty">尚無 SMV 資料，請先匯入</div>';return;}
 
@@ -1006,12 +1006,12 @@ function renderStyleTab(){
   let styles=Object.values(styleMap);
   if(sec.length)styles=styles.filter(s=>sec.includes(s.section)||s.snapshots.some(ss=>sec.includes(ss.section)));
   if(q)styles=styles.filter(s=>s.style.toUpperCase().includes(q)||s.cust.toUpperCase().includes(q));
-  if(filt==='changed')styles=styles.filter(s=>{
+  const hasChange=s=>{
     const snaps=s.snapshots;if(snaps.length<2)return false;
     for(let i=1;i<snaps.length;i++){if(snaps[i].curSMV!=null&&snaps[i-1].curSMV!=null&&Math.abs(snaps[i].curSMV-snaps[i-1].curSMV)>0.00001)return true;}
     return false;
-  });
-  if(filt==='missing')styles=styles.filter(s=>sewMap[s.style.toUpperCase()]&&!s.snapshots.length);
+  };
+  if(filt.length)styles=styles.filter(s=>(filt.includes('changed')&&hasChange(s))||(filt.includes('missing')&&sewMap[s.style.toUpperCase()]&&!s.snapshots.length));
 
   styles.sort((a,b)=>a.style.localeCompare(b.style));
   document.getElementById('st-count').textContent=`共 ${styles.length} 款`;
@@ -1292,18 +1292,18 @@ let viewSnap=null;
 async function buildYearSel(){
   allSnaps=await dbAll();allSnaps.sort((a,b)=>new Date(b.reportDate)-new Date(a.reportDate));
   const years=[...new Set(allSnaps.map(s=>new Date(s.reportDate).getFullYear()))].sort((a,b)=>b-a);
-  const sel=document.getElementById('hy-year'),cur=sel.value;
+  const sel=document.getElementById('hy-year'),cur=new Set(smvMv('hy-year'));
   sel.innerHTML='<option value="">全部</option>';
-  years.forEach(y=>{const o=document.createElement('option');o.value=y;o.textContent=y+'年';sel.appendChild(o);});
-  sel.value=cur;
+  years.forEach(y=>{const o=document.createElement('option');o.value=y;o.textContent=y+'年';o.selected=cur.has(String(y));sel.appendChild(o);});
+  sel._vrtMfRepaint&&sel._vrtMfRepaint();
 }
 async function renderHistory(){
   allSnaps=await dbAll();allSnaps.sort((a,b)=>new Date(b.reportDate)-new Date(a.reportDate));
-  const fy=document.getElementById('hy-year').value,fm=document.getElementById('hy-month').value,fs=smvMv('hy-section');
+  const fy=smvMv('hy-year'),fm=smvMv('hy-month'),fs=smvMv('hy-section');
   const filtered=allSnaps.filter(s=>{
     const d=new Date(s.reportDate);
-    if(fy&&d.getFullYear()!==parseInt(fy))return false;
-    if(fm&&(d.getMonth()+1)!==parseInt(fm))return false;
+    if(fy.length&&!fy.some(y=>Number(y)===d.getFullYear()))return false;
+    if(fm.length&&!fm.some(m=>Number(m)===d.getMonth()+1))return false;
     if(fs.length&&!fs.includes(s.section))return false;
     return true;
   });
@@ -1325,8 +1325,8 @@ function openSnap(id){viewSnap=allSnaps.find(s=>String(s.id)===String(id));if(!v
 function closeHist(){viewSnap=null;document.getElementById('hist-detail').style.display='none';renderHistory();}
 function filterHist(){
   if(!viewSnap)return;
-  const q=document.getElementById('hd-q').value.trim().toUpperCase(),type=document.getElementById('hd-type').value.toUpperCase();
-  const items=viewSnap.items.filter(i=>(!type||i.type===type)&&(!q||i.style.toUpperCase().includes(q)||i.cust.toUpperCase().includes(q)));
+  const q=document.getElementById('hd-q').value.trim().toUpperCase(),type=smvMv('hd-type').map(x=>x.toUpperCase());
+  const items=viewSnap.items.filter(i=>(!type.length||type.includes(String(i.type).toUpperCase()))&&(!q||i.style.toUpperCase().includes(q)||i.cust.toUpperCase().includes(q)));
   document.getElementById('hd-tbody').innerHTML=items.map((i,n)=>`<tr><td>${n+1}</td><td class="bold">${i.style}</td><td>${i.cust}</td><td>${i.type}</td>
     <td class="mono" style="color:var(--mut)">${f4(i.origSMV)}</td><td class="mono" style="color:var(--pri);font-weight:700">${f4(i.curSMV)}</td>
     <td class="mono" style="color:var(--grn)">${f4(i.newSMV)}</td><td>${i.pcsBox??'–'}</td><td style="font-size:11px;color:var(--mut)">${i.remark||''}</td></tr>`).join('')||'<tr><td colspan="9" class="empty">無資料</td></tr>';
@@ -1408,8 +1408,8 @@ function renderBomKpis(){
   el.innerHTML=`<div class="kpi bl"><div class="kpi-v">${r.length}</div><div class="kpi-l">正式 SMV 款式</div></div><div class="kpi gn"><div class="kpi-v">${matched}</div><div class="kpi-l">匹配 BOM</div></div><div class="kpi am"><div class="kpi-v">${cost}</div><div class="kpi-l">已有成本版本</div></div><div class="kpi rd"><div class="kpi-v">${diff}</div><div class="kpi-l">Production SMV 差異</div></div><div class="kpi gy"><div class="kpi-v">${no}</div><div class="kpi-l">未匹配 BOM</div></div>`;
 }
 function renderBomLink(){
-  const body=document.getElementById('bom-link-tbody');if(!body)return;renderBomKpis();const q=_norm(document.getElementById('bom-link-q')?.value),f=document.getElementById('bom-link-filter')?.value||'';
-  let rows=BOM_LINK_ROWS.filter(x=>{if(q&&![_norm(x.o.style),_norm(x.o.cust),_norm(x.b?.styleNo),_norm(x.b?.customerCode)].some(v=>v.includes(q)))return false;if(f==='matched'&&!x.b)return false;if(f==='diff'&&!(x.b&&x.diff))return false;if(f==='nocost'&&!(x.b&&!x.cost))return false;if(f==='nobom'&&x.b)return false;return true});
+  const body=document.getElementById('bom-link-tbody');if(!body)return;renderBomKpis();const q=_norm(document.getElementById('bom-link-q')?.value),f=smvMv('bom-link-filter');
+  let rows=BOM_LINK_ROWS.filter(x=>{if(q&&![_norm(x.o.style),_norm(x.o.cust),_norm(x.b?.styleNo),_norm(x.b?.customerCode)].some(v=>v.includes(q)))return false;if(f.length&&!f.some(k=>k==='matched'?!!x.b:k==='diff'?!!(x.b&&x.diff):k==='nocost'?!!(x.b&&!x.cost):k==='nobom'?!x.b:false))return false;return true});
   const src=document.getElementById('bom-link-source');if(src)src.textContent=BOM_LINK_DB?`BOM ${BOM_LINK_DB.styles?.length||0} 款 · 顯示 ${rows.length}`:'';
   body.innerHTML=rows.map(x=>{const ridx=BOM_LINK_ROWS.indexOf(x),o=x.o,b=x.b,p=x.prod,base=x.base,sum=x.sum;let st=!b?_status('找不到 BOM','bom-bad'):!x.cost?_status('已匹配／未建成本','bom-warn'):x.diff?_status('Production SMV 不同','bom-warn'):_status('已同步','bom-ok');const ptxt=p==null?'—':Number(p).toFixed(4),btxt=base==null?'—':Number(base).toFixed(4),costtxt=sum?`USD ${Number(sum.unitCost||0).toFixed(4)}<br><small>GM ${(Number(sum.gm||0)*100).toFixed(1)}%</small>`:'—';return `<tr><td><b>${_esc(o.style)}</b></td><td>${_esc(o.cust||'—')}<br><small>${_esc(o.section||'')}</small></td><td class="mono bold" style="color:var(--pri)">${o.smv.toFixed(4)}</td><td>${_esc(o.date||'—')}</td><td>${b?`<b>${_esc(b.styleNo)}</b><br><small>${_esc(b.customerCode||'')}</small>`:'—'}</td><td class="mono">${ptxt}</td><td class="mono">${btxt}</td><td>${costtxt}</td><td>${st}</td><td><div class="bom-actions">${b?`<button class="btn btn-b btn-sm" onclick="applyOneBomSmvIdx(${ridx})">套用 SMV</button><button class="btn btn-y btn-sm" onclick="openBomCostingIdx(${ridx})">開啟報價</button>`:`<button class="btn btn-g btn-sm" onclick="openBomManager()">開啟 BOM</button>`}</div></td></tr>`}).join('')||'<tr><td colspan="10" class="empty">沒有符合資料</td></tr>';
 }
