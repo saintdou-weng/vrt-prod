@@ -243,6 +243,7 @@ select{cursor:pointer}
 <script src="vrt-smart-sync-v3.js?v=4.19.0"></script>
 <script src="vrt-auto-sync-v3.js?v=4.19.0"></script>
 <script src="vrt-theme-v1.js?v=4.61.0"></script>
+<script>function fgVals(x){var el=typeof x==="string"?document.getElementById(x):x;return el?[...el.selectedOptions].map(function(o){return o.value}).filter(Boolean):[]}</script>
 </head>
 <body>
 
@@ -420,8 +421,8 @@ select{cursor:pointer}
       <input type="date" id="inbFrom" onchange="renderInbound()" title="起始入庫日">
       <span style="color:#9ca3af">→</span>
       <input type="date" id="inbTo" onchange="renderInbound()" title="結束入庫日">
-      <select id="inbCust" onchange="renderInbound()"></select>
-      <select id="inbType" onchange="renderInbound()"></select>
+      <select id="inbCust" multiple data-vrt-multi data-vrt-key="fg-inbCust" onchange="renderInbound()"></select>
+      <select id="inbType" multiple data-vrt-multi data-vrt-key="fg-inbType" onchange="renderInbound()"></select>
       <input type="text" id="inbSearch" placeholder="🔎 PO / 自編單號 / 款式 / 顏色..." style="min-width:220px" oninput="renderInbound()">
       <button class="btn btn-g" onclick="inbReset()" data-zh="重設" data-en="Reset" data-km="កំណត់ឡើងវិញ">重設</button>
     </div>
@@ -499,7 +500,7 @@ select{cursor:pointer}
   <div class="card">
     <div class="ct" data-zh="📦 FG 庫存（Customer → PO → Style → Color/Size/SKU，可展開）" data-en="📦 FG Inventory (Expandable Groups)" data-km="📦 ស្តុក FG">📦 FG 庫存</div>
     <div class="frow">
-      <select id="invCust" onchange="renderInventory()"></select>
+      <select id="invCust" multiple data-vrt-multi data-vrt-key="fg-invCust" onchange="renderInventory()"></select>
       <input type="text" id="invSearch" placeholder="🔎 PO / Style / SKU..." oninput="renderInventory()">
       <label style="font-size:12px;color:#6b7a9e"><input type="checkbox" id="invShowZero" onchange="renderInventory()"> <span data-zh="顯示零庫存" data-en="Show zero balance">顯示零庫存</span></label>
     </div>
@@ -527,7 +528,7 @@ select{cursor:pointer}
   <div class="card">
     <div class="ct" data-zh="🚢 出貨追蹤（ETD / ETA / Container）" data-en="🚢 Shipment Tracking" data-km="🚢 តាមដានដឹកជញ្ជូន">🚢 出貨追蹤</div>
     <div class="frow">
-      <select id="shipStatusSel" onchange="renderShipment()">
+      <select id="shipStatusSel" multiple data-vrt-multi data-vrt-key="fg-shipStatusSel" onchange="renderShipment()">
         <option value="">全部狀態 All Status</option>
         <option value="READY">Ready</option><option value="LOADING">Loading</option>
         <option value="SHIPPED">Shipped</option><option value="COMPLETED">Completed</option>
@@ -1789,16 +1790,15 @@ function renderDashInbound(){
 let _inbFiltInit=false;
 function populateInbFilters(){
   const cs=document.getElementById('inbCust'), ts=document.getElementById('inbType');
-  const cCur=cs.value, tCur=ts.value;
+  const cCur=fgVals(cs), tCur=fgVals(ts);
   const custs=[...new Set(inboundRecs().map(r=>r.customer).filter(Boolean))].sort();
   const types=[...new Set(inboundRecs().map(r=>r.garmentType).filter(Boolean))].sort();
-  cs.innerHTML=`<option value="">全部客戶 All Customers</option>`+custs.map(c=>`<option value="${escAttr(c)}">${escAttr(c)}</option>`).join('');
-  ts.innerHTML=`<option value="">全部類型 All Types</option>`+types.map(g=>`<option value="${escAttr(g)}">${escAttr(g)}</option>`).join('');
-  if(custs.includes(cCur))cs.value=cCur;
-  if(types.includes(tCur))ts.value=tCur;
+  cs.innerHTML=`<option value="">全部客戶 All Customers</option>`+custs.map(c=>`<option value="${escAttr(c)}"${cCur.includes(c)?' selected':''}>${escAttr(c)}</option>`).join('');
+  ts.innerHTML=`<option value="">全部類型 All Types</option>`+types.map(g=>`<option value="${escAttr(g)}"${tCur.includes(g)?' selected':''}>${escAttr(g)}</option>`).join('');
+  cs._vrtMfRepaint&&cs._vrtMfRepaint(); ts._vrtMfRepaint&&ts._vrtMfRepaint();
 }
 window.inbReset=function(){
-  ['inbCust','inbType'].forEach(id=>document.getElementById(id).value='');
+  ['inbCust','inbType'].forEach(id=>{const el=document.getElementById(id);[...el.options].forEach(o=>o.selected=false);el._vrtMfRepaint&&el._vrtMfRepaint();});
   document.getElementById('inbSearch').value='';
   const inb=inboundRecs().filter(r=>r.receiveDate).map(r=>r.receiveDate).sort();
   document.getElementById('inbFrom').value=inb.length?inb[0]:'';
@@ -1813,15 +1813,15 @@ function renderInbound(){
   const fEl=document.getElementById('inbFrom'), tEl=document.getElementById('inbTo');
   if(!_inbFiltInit && dates.length){ fEl.value=dates[0]; tEl.value=dates[dates.length-1]; _inbFiltInit=true; }
   const from=fEl.value, to=tEl.value;
-  const cust=document.getElementById('inbCust').value;
-  const type=document.getElementById('inbType').value;
+  const cust=fgVals('inbCust');
+  const type=fgVals('inbType');
   const q=document.getElementById('inbSearch').value.trim().toUpperCase();
 
   let list=inb.filter(r=>{
     if(from && (!r.receiveDate||r.receiveDate<from)) return false;
     if(to && (!r.receiveDate||r.receiveDate>to)) return false;
-    if(cust && r.customer!==cust) return false;
-    if(type && r.garmentType!==type) return false;
+    if(cust.length && !cust.includes(r.customer)) return false;
+    if(type.length && !type.includes(r.garmentType)) return false;
     if(q){ const hay=((r.po||'')+(r.orderNo||'')+(r.styleNo||'')+(r.styleName||'')+(r.color||'')).toUpperCase(); if(!hay.includes(q)) return false; }
     return true;
   });
@@ -1978,18 +1978,18 @@ function renderMonthly(){
 
 // ── 5) FG Inventory（Customer→PO→Style 展開群組） ──────────────────────────
 function populateInvCust(){
-  const sel=document.getElementById('invCust'); const cur=sel.value;
+  const sel=document.getElementById('invCust'); const cur=fgVals(sel);
   const custs=[...new Set(FG.map(r=>r.customer).filter(Boolean))].sort();
-  sel.innerHTML=`<option value="">全部客戶 All Customers</option>`+custs.map(c=>`<option value="${escAttr(c)}">${escAttr(c)}</option>`).join('');
-  if(custs.includes(cur)) sel.value=cur;
+  sel.innerHTML=`<option value="">全部客戶 All Customers</option>`+custs.map(c=>`<option value="${escAttr(c)}"${cur.includes(c)?' selected':''}>${escAttr(c)}</option>`).join('');
+  sel._vrtMfRepaint&&sel._vrtMfRepaint();
 }
 window.toggleGrp=function(el){ el.parentElement.classList.toggle('open'); };
 function renderInventory(){
-  const cust=document.getElementById('invCust').value;
+  const cust=fgVals('invCust');
   const q=document.getElementById('invSearch').value.trim().toUpperCase();
   const showZero=document.getElementById('invShowZero').checked;
   let rows=showZero?FG.slice():unshipped();
-  if(cust) rows=rows.filter(r=>r.customer===cust);
+  if(cust.length) rows=rows.filter(r=>cust.includes(r.customer));
   if(q) rows=rows.filter(r=>(r.po+r.styleNo+r.sku+r.location+r.carton).toUpperCase().includes(q));
   if(!rows.length){ document.getElementById('invWrap').innerHTML=`<div class="empty">${t('noData')}</div>`; return; }
   // 三層群組：Customer → PO → Style，明細列 Color/Size/SKU/Location/Carton
@@ -2050,7 +2050,7 @@ function shipStatus(r){
 }
 const SHIP_CLS={READY:'bok',LOADING:'bin',SHIPPED:'bpu',COMPLETED:'bgy',DELAYED:'bbd'};
 function renderShipment(){
-  const filter=document.getElementById('shipStatusSel').value;
+  const filter=fgVals('shipStatusSel');
   const rows=FG.filter(r=>r.etd||r.eta||r.containerNo||r.shipmentDate);
   const cnt={READY:0,LOADING:0,SHIPPED:0,COMPLETED:0,DELAYED:0};
   rows.forEach(r=>cnt[shipStatus(r)]+=r.pcs);
@@ -2058,7 +2058,7 @@ function renderShipment(){
     kpiCell(v,k,k==='DELAYED'?'#dc2626':k==='READY'?'#059669':'#1e2640','pcs')).join('');
   // 依 Container / ETD 群組
   const grp={};
-  rows.filter(r=>!filter||shipStatus(r)===filter).forEach(r=>{
+  rows.filter(r=>!filter.length||filter.includes(shipStatus(r))).forEach(r=>{
     const k=[r.containerNo||'(無櫃號)',r.etd||'',r.customer||''].join('|');
     (grp[k]=grp[k]||[]).push(r);
   });
@@ -2587,5 +2587,6 @@ window.addEventListener('load',function(){setTimeout(function(){try{if(window.VR
 <script>(function(){const _g=goTab;goTab=function(n,el){_g(n,el);if(n==='staff'&&window.VRTDeptStaff)VRTDeptStaff.render(document.getElementById('fgStaff'),'fg')}})();</script>
 
 <div class="vrt-forecast-ref" style="margin:14px auto;padding:10px 12px;max-width:1280px;text-align:center;position:relative;clear:both"><a href="https://saintdou-weng.github.io/ac-admin/apps/admin/forecast_variance.html?scope=prod" target="_blank" rel="noopener" style="display:inline-block;padding:8px 14px;border:1px solid #64748b;border-radius:9px;background:#f8fafc;color:#0f172a;font-weight:700;text-decoration:none">📈 智能推算與差異分析 · Forecast &amp; Variance ↗</a></div>
+<script src="../ac-ga-exp/shared/vrt-multi-filter.js?v=20261212.d58d"></script><script>window.VRTMulti&&VRTMulti.auto()</script>
 </body>
 </html>
