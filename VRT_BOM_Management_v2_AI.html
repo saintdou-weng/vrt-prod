@@ -349,6 +349,7 @@ textarea.inp{height:auto;padding:9px 11px;resize:vertical;min-height:62px;width:
 <script src="vrt-smart-sync-v3.js?v=4.19.0"></script>
 <script src="vrt-auto-sync-v3.js?v=4.19.0"></script>
 <script src="vrt-theme-v1.js?v=4.61.0"></script>
+<script>function bomIn(v,x){return !v||(Array.isArray(v)?(!v.length||v.includes(x)):v===x)}function bomHas(v,x){return Array.isArray(v)?v.includes(x):v===x}function bomVals(el){return [...el.selectedOptions].map(o=>o.value).filter(Boolean)}</script>
 </head>
 <body>
 
@@ -972,13 +973,12 @@ function versionSelected(){ if(!SELECTED_ID){ toast('請先選取一列 BOM','wa
 
 function renderBoms(){
   const custs=DB.customers.slice().sort((a,b)=>a.code.localeCompare(b.code));
-  const custOpts=`<option value="">${t('common.all')}</option>`+custs.map(c=>`<option value="${c.code}" ${FILTER.cust===c.code?'selected':''}>${esc(c.code)}</option>`).join('');
+  const custOpts=`<option value="">${t('common.all')}</option>`+custs.map(c=>`<option value="${c.code}" ${bomHas(FILTER.cust,c.code)?'selected':''}>${esc(c.code)}</option>`).join('');
   const statuses=['Active','Develop','Pending','Hold'];
-  const stOpts=`<option value="">${t('common.all')}</option>`+statuses.map(s=>`<option value="${s}" ${FILTER.status===s?'selected':''}>${s}</option>`).join('');
+  const stOpts=`<option value="">${t('common.all')}</option>`+statuses.map(s=>`<option value="${s}" ${bomHas(FILTER.status,s)?'selected':''}>${s}</option>`).join('');
 
   let list=DB.styles.slice();
-  if(FILTER.cust) list=list.filter(s=>s.customerCode===FILTER.cust);
-  if(FILTER.status) list=list.filter(s=>s.status===FILTER.status);
+  list=list.filter(s=>bomIn(FILTER.cust,s.customerCode)&&bomIn(FILTER.status,s.status));
   if(FILTER.q){ const q=FILTER.q.toLowerCase();
     list=list.filter(s=>(s.styleNo+' '+(s.variantLabel||'')+' '+s.styleName+' '+s.description+' '+s.customerCode).toLowerCase().includes(q)
       || (s.items||[]).some(i=>(i.itemName+' '+i.description).toLowerCase().includes(q))); }
@@ -1013,8 +1013,8 @@ function renderBoms(){
      <button class="btn" onclick="openCustomers()"><i class="bi bi-people"></i> 客戶管理</button>
      <button class="btn dark" onclick="openBomEditor()"><i class="bi bi-plus-lg"></i> ${t('boms.new')}</button></div>
    <div class="filterbar">
-     <div class="field"><label>${t('col.customer')}</label><select class="inp" onchange="FILTER.cust=this.value;renderBoms()">${custOpts}</select></div>
-     <div class="field"><label>${t('col.status')}</label><select class="inp" onchange="FILTER.status=this.value;renderBoms()">${stOpts}</select></div>
+     <div class="field"><label>${t('col.customer')}</label><select class="inp" multiple data-vrt-multi data-vrt-key="bom-cust" onchange="FILTER.cust=bomVals(this);renderBoms()">${custOpts}</select></div>
+     <div class="field"><label>${t('col.status')}</label><select class="inp" multiple data-vrt-multi data-vrt-key="bom-status" onchange="FILTER.status=bomVals(this);renderBoms()">${stOpts}</select></div>
      <div class="field" style="flex:1;min-width:200px"><label>${t('common.search')}</label>
        <input class="inp" style="width:100%" value="${esc(FILTER.q)}" placeholder="款號 / 物料 / 描述…"
          oninput="FILTER.q=this.value;clearTimeout(window._bft);window._bft=setTimeout(renderBoms,200)"></div>
@@ -1239,8 +1239,7 @@ function clearMatFilter(){ MATFILTER={cust:'',cat:'',q:''}; MATPAGE=0; renderMat
 
 function renderMaterial(){
   let mats=allMaterials();
-  if(MATFILTER.cust) mats=mats.filter(m=>m._cust===MATFILTER.cust);
-  if(MATFILTER.cat) mats=mats.filter(m=>m.category===MATFILTER.cat);
+  mats=mats.filter(m=>bomIn(MATFILTER.cust,m._cust)&&bomIn(MATFILTER.cat,m.category));
   if(MATFILTER.q){ const q=MATFILTER.q.toLowerCase();
     mats=mats.filter(m=>(m.itemName+' '+m.description+' '+m.color+' '+m.supplier+' '+m._style).toLowerCase().includes(q)); }
   const total=mats.length, pages=Math.max(1,Math.ceil(total/MATPER));
@@ -1248,8 +1247,8 @@ function renderMaterial(){
   const slice=mats.slice(MATPAGE*MATPER,MATPAGE*MATPER+MATPER);
 
   const custs=DB.customers.slice().sort((a,b)=>a.code.localeCompare(b.code));
-  const custOpts=`<option value="">${t('common.all')}</option>`+custs.map(c=>`<option value="${c.code}" ${MATFILTER.cust===c.code?'selected':''}>${esc(c.code)}</option>`).join('');
-  const catOpts=`<option value="">${t('common.all')}</option>`+CATS.map(c=>`<option value="${c}" ${MATFILTER.cat===c?'selected':''}>${esc(catLabel(c))}</option>`).join('');
+  const custOpts=`<option value="">${t('common.all')}</option>`+custs.map(c=>`<option value="${c.code}" ${bomHas(MATFILTER.cust,c.code)?'selected':''}>${esc(c.code)}</option>`).join('');
+  const catOpts=`<option value="">${t('common.all')}</option>`+CATS.map(c=>`<option value="${c}" ${bomHas(MATFILTER.cat,c)?'selected':''}>${esc(catLabel(c))}</option>`).join('');
 
   const rows=slice.map(m=>`<tr>
     <td>${catTag(m.category)}</td>
@@ -1271,8 +1270,8 @@ function renderMaterial(){
   MAIN().innerHTML=`
    <div class="phead"><div><h1>${t('mat.title')}</h1><div class="sub">${t('mat.sub')} · ${fmt(total)} 筆</div></div></div>
    <div class="filterbar">
-     <div class="field"><label>${t('col.customer')}</label><select class="inp" onchange="MATFILTER.cust=this.value;MATPAGE=0;renderMaterial()">${custOpts}</select></div>
-     <div class="field"><label>${t('col.cat')}</label><select class="inp" onchange="MATFILTER.cat=this.value;MATPAGE=0;renderMaterial()">${catOpts}</select></div>
+     <div class="field"><label>${t('col.customer')}</label><select class="inp" multiple data-vrt-multi data-vrt-key="mat-cust" onchange="MATFILTER.cust=bomVals(this);MATPAGE=0;renderMaterial()">${custOpts}</select></div>
+     <div class="field"><label>${t('col.cat')}</label><select class="inp" multiple data-vrt-multi data-vrt-key="mat-cat" onchange="MATFILTER.cat=bomVals(this);MATPAGE=0;renderMaterial()">${catOpts}</select></div>
      <div class="field" style="flex:1;min-width:200px"><label>${t('common.search')}</label>
        <input class="inp" style="width:100%" value="${esc(MATFILTER.q)}" placeholder="物料 / 描述 / 顏色 / 供應商…"
          oninput="MATFILTER.q=this.value;MATPAGE=0;clearTimeout(window._mft);window._mft=setTimeout(renderMaterial,200)"></div>
@@ -1961,7 +1960,7 @@ function exportAll(kind){
   XLSX.writeFile(wb,'VRT_BOM_'+localDate()+'.xlsx'); toast(t('msg.exported'),'good');
 }
 function exportMaterials(){ let mats=allMaterials();
-  if(MATFILTER.cust)mats=mats.filter(m=>m._cust===MATFILTER.cust); if(MATFILTER.cat)mats=mats.filter(m=>m.category===MATFILTER.cat);
+  mats=mats.filter(m=>bomIn(MATFILTER.cust,m._cust)&&bomIn(MATFILTER.cat,m.category));
   const wb=XLSX.utils.book_new(); const aoa=[['Category','Style','Customer','Material','Description','Color','Width','Qty/PCS','Unit','Waste%']];
   mats.forEach(m=>aoa.push([m.category,m._style,m._cust,m.itemName,m.description,m.color,m.width,m.qtyPcs,m.unit,m.wastePct]));
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),'Materials'); XLSX.writeFile(wb,'VRT_Materials_'+localDate()+'.xlsx'); toast(t('msg.exported'),'good'); }
@@ -2287,5 +2286,6 @@ window.addEventListener('load',function(){setTimeout(function(){try{if(window.VR
 <script>/* v4.19 智慧匯入：本頁收哪些檔、交給哪個匯入器 */try{VRTSmartImport.init({module:'bom',feedAll:fs=>{const p=fs.filter(f=>/\.pdf$/i.test(f.name)),x=fs.filter(f=>!/\.pdf$/i.test(f.name));if(x.length)importExcelFiles(x);if(p.length)return handlePdfFiles(p)}})}catch(e){console.warn('VRTSmartImport init',e)}</script>
 <script>/* v4.70 Paul 12/09：SMV／BOM 頁直接到款式卡片（每款工序幾道、BOM 幾項、實拍／線稿照片，日週月年＋篩選） */
 (function(){try{const a=document.createElement('a');a.href='vrt_hub_v1.html#style';a.target='_top';a.textContent='📐 款式卡片（工序／BOM／照片）';a.style.cssText='position:fixed;right:12px;bottom:64px;z-index:9990;background:#1565C0;color:#fff;border-radius:999px;padding:8px 12px;font:600 12px system-ui;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.25)';document.body.appendChild(a)}catch(_){}})();</script>
+<script src="../ac-ga-exp/shared/vrt-multi-filter.js?v=20261212.d58d"></script><script>window.VRTMulti&&VRTMulti.auto()</script>
 </body>
 </html>
