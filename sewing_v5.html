@@ -3654,21 +3654,8 @@ function renderDaily(){
     return;
   }
   const date=document.getElementById("dsel").value;
-  const secF=document.getElementById("dsec").value;
-  let day=DB.filter(r=>r.date===date);
-  if(secF){
-    const filtered=day.filter(r=>r.section===secF);
-    // If selected section has no data for this date, fall back to all sections
-    if(!filtered.length && day.length){
-      document.getElementById("dsec").value="";
-      const ssel=document.getElementById("dsec");
-      // Add info message
-      const meta=document.getElementById("dmeta");
-      meta.textContent=(meta.textContent||"")+" ⚠️ 該日無「"+secF+"」資料，已改為全部";
-    } else {
-      day=filtered;
-    }
-  }
+  const sections=sewMulti("dsec",[...new Set(DB.map(r=>r.section).filter(Boolean))].sort(),renderDaily,"","Section");sewExtra("dsec","dLine");const groups=sewMulti("dLine",[...new Set(DB.map(r=>r.lineNo).filter(Boolean))].sort(),renderDaily,"","組別 Line");
+  let day=DB.filter(r=>r.date===date&&sewMatch(sections,r.section)&&sewMatch(groups,r.lineNo));window._sewDailyFiltered=day;
   const lines=buildLineMap(day);
   const active=lines.filter(l=>l.totalPcs>0||l.workers>0||l.attendedMinutes>0);
 
@@ -3845,7 +3832,7 @@ function renderWeekly(){
   sewExtra("wsel","wLine");sewExtra("wLine","wSection");
   const linePick=sewMulti("wLine",[...new Set(DB.map(r=>r.lineNo).filter(Boolean))].sort(),renderWeekly,"","組別 Line"),secPick=sewMulti("wSection",[...new Set(DB.map(r=>r.section).filter(Boolean))].sort(),renderWeekly,"","Section");
   const wRecs=DB.filter(r=>sewWeekMatch(picks,r.date,getWeekKey)&&sewMatch(linePick,r.lineNo)&&sewMatch(secPick,r.section));
-  const wDates=[...new Set(wRecs.map(r=>r.date))].sort();
+  const wDates=[...new Set(wRecs.map(r=>r.date))].sort();window._sewWeeklyFiltered=wRecs;
   const lines=buildLineMap(wRecs);
   const active=lines.filter(l=>l.totalPcs>0||l.workers>0||l.attendedMinutes>0);
 
@@ -3937,10 +3924,13 @@ function getPKey(date){ return curPeriod==="yearly"?date.slice(0,4):date.slice(0
 function renderPeriod(){
   document.getElementById("ptitle").textContent=curPeriod==="yearly"?"年別報表":"月別報表";
   if(!DB.length){ const pb=document.getElementById("pBody"); pb.innerHTML=""; pb.innerHTML=`<tr><td colspan="12" style="text-align:center;padding:30px;color:#8b95b8">尚未有資料</td></tr>`; return; }
+  sewExtra("btnYr","pYears");sewExtra("pYears","pMonths");sewExtra("pMonths","pLines");sewExtra("pLines","pSecs");
+ const yy=sewMulti("pYears",[...new Set(DB.map(r=>r.date.slice(0,4)))].sort().reverse(),renderPeriod,"","年份 Year"),mm=sewMulti("pMonths",[...new Set(DB.map(r=>r.date.slice(0,7)))].sort().reverse(),renderPeriod,"","月份 Month"),ll=sewMulti("pLines",[...new Set(DB.map(r=>r.lineNo).filter(Boolean))].sort(),renderPeriod,"","組別 Line"),ss=sewMulti("pSecs",[...new Set(DB.map(r=>r.section).filter(Boolean))].sort(),renderPeriod,"","Section");
+ const source=DB.filter(r=>sewPrefix(yy,r.date)&&sewPrefix(mm,r.date)&&sewMatch(ll,r.lineNo)&&sewMatch(ss,r.section));window._sewPeriodFiltered=source;
   const map={};
   // ★ period|date|line → {norm,tgt}，同日同線同時有日報與目標報表時只計日報件數；g/a 為成衣/Apron 分流
   const pcsDL={};
-  DB.forEach(r=>{
+  source.forEach(r=>{
     const k=getPKey(r.date);
     if(!map[k]) map[k]={dates:new Set(),lines:new Set(),workers:0,pieces:0,gPcs:0,aPcs:0,effs:[],cartons:0};
     map[k].dates.add(r.date); map[k].lines.add(r.lineNo);
@@ -3965,7 +3955,7 @@ function renderPeriod(){
   const pBody=document.getElementById("pBody"); pBody.innerHTML="";
   pBody.innerHTML=periods.map(p=>{
     const d=map[p];
-    const pr=DB.filter(r=>getPKey(r.date)===p),pm=calcFactoryEff(pr);
+    const pr=source.filter(r=>getPKey(r.date)===p),pm=calcFactoryEff(pr);
     const avgE=Math.round(pm.eff*10)/10;
     const persons=Math.round(pm.personDays*100)/100;
     const pp=persons>0?(d.pieces/persons).toFixed(1):"-";
@@ -3998,8 +3988,7 @@ function exportExcel(mode){
     const date=document.getElementById("dsel").value;
     const secF=document.getElementById("dsec").value;
     if(!date){ alert("請先選擇日期"); return; }
-    let recs=[...DB].filter(r=>r.date===date);
-    if(secF) recs=recs.filter(r=>r.section===secF);
+    renderDaily();let recs=[...(window._sewDailyFiltered||[])];
     recs.sort((a,b)=>a.lineNo.localeCompare(b.lineNo,undefined,{numeric:true}));
     const lines=buildLineMap(recs);
     const header=["線別","Section","人數","目標Target","件數Actual","達成率%","效率%","人均件數","箱數","款式數","Issue","備註Remarks"];
@@ -4023,8 +4012,8 @@ function exportExcel(mode){
   // ── Weekly export ──
   if(mode==="weekly"){
     const wk=document.getElementById("wsel").value;
-    const wDates=getWeekDates(wk);
-    const wRecs=DB.filter(r=>getWeekKey(r.date)===wk);
+    renderWeekly();const wRecs=window._sewWeeklyFiltered||[];
+    const wDates=[...new Set(wRecs.map(r=>r.date))].sort();
     const lines=buildLineMap(wRecs);
     // Summary sheet
     const sumHeader=["線別","Section","合計人次","合計件數","效率%","人均件數","箱數"];
@@ -4034,7 +4023,7 @@ function exportExcel(mode){
     // Daily breakdown sheet
     const dayHeader=["日期","線別數","合計人數","合計件數","平均效率%","人均件數","箱數"];
     const dayData=[dayHeader,...wDates.map(d=>{
-      const dr=DB.filter(r=>r.date===d);
+      const dr=wRecs.filter(r=>r.date===d);
       const dl=buildLineMap(dr).filter(l=>l.totalPcs>0||l.workers>0||l.attendedMinutes>0);
       const dm=calcFactoryEff(dr);
       const dW=Math.round(dm.personDays*100)/100,dP=dl.reduce((s,l)=>s+l.totalPcs,0);
@@ -4045,20 +4034,14 @@ function exportExcel(mode){
     const wb2=XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb2,XLSX.utils.aoa_to_sheet(sumData),"線別匯總");
     XLSX.utils.book_append_sheet(wb2,XLSX.utils.aoa_to_sheet(dayData),"每日明細");
-    XLSX.writeFile(wb2,`sewing_weekly_${wk}.xlsx`); return;
+    XLSX.writeFile(wb2,`sewing_weekly_filtered.xlsx`); return;
   }
 // ── Period/records export (original) ──
   const wb = XLSX.utils.book_new();
   let rows, sheetName, filename;
 
   if(mode==="records"){
-    const dv=document.getElementById("rDate").value;
-    const sv=document.getElementById("rSec").value;
-    const lv=document.getElementById("rLine").value;
-    let recs=[...DB];
-    if(dv) recs=recs.filter(r=>r.date===dv);
-    if(sv) recs=recs.filter(r=>r.section===sv);
-    if(lv) recs=recs.filter(r=>r.lineNo===lv);
+    renderRecs();let recs=[...(window._recsAll||[])];
     recs.sort((a,b)=>b.date.localeCompare(a.date)||a.lineNo.localeCompare(b.lineNo,undefined,{numeric:true}));
     rows=[["日期","Section","線別","款號","件數","人數","效率%","箱數"],
       ...recs.map(r=>[r.date,r.section||"",r.lineNo||"",r.styleNo||"",
@@ -4067,7 +4050,7 @@ function exportExcel(mode){
   } else {
     // period report
     const map={}; const pcsDL={};
-    DB.forEach(r=>{
+    renderPeriod();const source=window._sewPeriodFiltered||[];source.forEach(r=>{
       const k=getPKey(r.date);
       if(!map[k]) map[k]={dates:new Set(),lines:new Set(),workers:0,pieces:0,gPcs:0,aPcs:0,effs:[],cartons:0};
       map[k].dates.add(r.date); map[k].lines.add(r.lineNo);
@@ -4088,12 +4071,12 @@ function exportExcel(mode){
     rows=[["期間","工作天","線別數","合計人數","合計件數","成衣 Garment","成衣佔比%","Apron","Apron佔比%","平均效率%","人均件數","箱數"],
       ...periods.map(p=>{
         const d=map[p];
-        const avgE=d.effs.length?Math.round(d.effs.reduce((s,v)=>s+v,0)/d.effs.length):0;
+        const pm=calcFactoryEff(source.filter(r=>getPKey(r.date)===p)),avgE=Math.round(pm.eff*10)/10,persons=Math.round(pm.personDays*100)/100;
         const gP=Math.round(d.gPcs), aP=Math.round(d.aPcs);
-        return [p,d.dates.size,d.lines.size,d.workers,d.pieces,
+        return [p,d.dates.size,d.lines.size,persons,d.pieces,
           gP||"",d.pieces>0&&gP>0?Math.round(gP/d.pieces*1000)/10:"",
           aP||"",d.pieces>0&&aP>0?Math.round(aP/d.pieces*1000)/10:"",
-          avgE||"",d.workers>0?Math.round(d.pieces/d.workers*10)/10:"",Math.round(d.cartons*10)/10||""];
+          avgE||"",persons>0?Math.round(d.pieces/persons*10)/10:"",Math.round(d.cartons*10)/10||""];
       })];
     sheetName=curPeriod==="yearly"?"年別報表":"月別報表";
     filename=`sewing_${curPeriod}_${new Date().toISOString().slice(0,10)}.xlsx`;
@@ -5175,7 +5158,11 @@ function renderPpohPeriod(){
   }
 
   const sec=document.getElementById("smvSec").value;
-  const periodRecs=DB.filter(r=>r.date>=startD&&r.date<=endD&&r.pieces>0&&(!sec||r.section===sec)&&(ppohChosenLines===null||ppohChosenLines.has(r.lineNo)));
+  let filterDate=r=>r.date>=startD&&r.date<=endD;
+  sewExtra("ppohBtnM","ppohWeeks");sewExtra("ppohWeeks","ppohMonths");sewExtra("ppohMonths","ppohYears");
+  const wk=sewMulti("ppohWeeks",sewWeekOptions(DB.map(r=>r.date),getWeekKey),renderPpohPeriod,"","週別 Week"),mo=sewMulti("ppohMonths",[...new Set(DB.map(r=>r.date.slice(0,7)))].sort().reverse(),renderPpohPeriod,"","月份 Month"),yr=sewMulti("ppohYears",[...new Set(DB.map(r=>r.date.slice(0,4)))].sort().reverse(),renderPpohPeriod,"","年份 Year");
+  if(wk.length||mo.length||yr.length){filterDate=r=>sewWeekMatch(wk,r.date,getWeekKey)&&sewPrefix(mo,r.date)&&sewPrefix(yr,r.date);periodLabel=[...wk,...mo,...yr].join(", ");}
+  const periodRecs=DB.filter(r=>filterDate(r)&&r.pieces>0&&(!sec||r.section===sec)&&(ppohChosenLines===null||ppohChosenLines.has(r.lineNo)));
   if(!periodRecs.length){tbody.innerHTML=`<tr><td colspan="9" style="text-align:center;padding:30px;color:#8b95b8">此期間無資料</td></tr>`;return;}
 
   // Aggregate per line
@@ -6434,7 +6421,7 @@ function renderTargetTab(){
   const pi=pk.length===1?ps.indexOf(pk[0]):-1;
   const prevP=pi>0?ps[pi-1]:null;
 
-  const cur=tgtPeriodStats(chosenDates);if(!cur)return;
+  const cur=tgtPeriodStats(chosenDates);if(!cur){document.getElementById("tgtKpi").innerHTML="";cards.forEach(id=>document.getElementById(id).style.display="none");document.getElementById("tgtMeta").textContent="No matching dates / 無符合日期";return;}
   const prev=prevP?tgtPeriodStats(tgtPeriodDates(prevP)):null;
   window._ctxHasTgt=true;
 
