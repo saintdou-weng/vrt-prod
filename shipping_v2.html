@@ -308,16 +308,16 @@ tbody tr:hover td{background:#f8fafc}
     <!-- FILTER BAR -->
     <div class="filter-bar">
       <span class="filter-label">客戶</span>
-      <select class="filter-sel" id="fCust" multiple data-vrt-multi onchange="applyFilters()"><option value="">全部</option></select>
+      <select class="filter-sel" id="fCust" multiple data-vrt-multi onchange="applyFilters('fCust')"><option value="">全部</option></select>
       <span class="filter-label">年份</span>
-      <select class="filter-sel" id="fYear" multiple data-vrt-multi onchange="applyFilters()" style="min-width:90px"><option value="">全部</option></select>
+      <select class="filter-sel" id="fYear" multiple data-vrt-multi onchange="applyFilters('fYear')" style="min-width:90px"><option value="">全部</option></select>
       <span class="filter-label">月份</span>
-      <select class="filter-sel" id="fMonth" multiple data-vrt-multi onchange="applyFilters()" style="min-width:80px"><option value="">全部</option></select>
+      <select class="filter-sel" id="fMonth" multiple data-vrt-multi onchange="applyFilters('fMonth')" style="min-width:80px"><option value="">全部</option></select>
       <div class="filter-sep"></div>
       <span class="filter-label">款式</span>
-      <select class="filter-sel" id="fStyle" multiple data-vrt-multi onchange="applyFilters()"><option value="">全部</option></select>
+      <select class="filter-sel" id="fStyle" multiple data-vrt-multi onchange="applyFilters('fStyle')"><option value="">全部</option></select>
       <span class="filter-label">布種</span>
-      <select class="filter-sel" id="fFabric" multiple data-vrt-multi onchange="applyFilters()"><option value="">全部</option></select>
+      <select class="filter-sel" id="fFabric" multiple data-vrt-multi onchange="applyFilters('fFabric')"><option value="">全部</option></select>
       <div class="filter-sep"></div>
       <input class="filter-input" id="fSearch" placeholder="搜尋 PO / 顏色 / 尺寸 / 備註…" oninput="applyFilters()">
       <button class="btn btn-ghost" onclick="resetFilters()">✕ 重置</button>
@@ -647,7 +647,15 @@ function resetFilters(){
   applyFilters();
 }
 
-function applyFilters(){
+const SH_FIELDS={fCust:'cust',fYear:'etdYear',fMonth:'etdMonth',fStyle:'style',fFabric:'fabGroup'};
+function shKey(r,id){return String(r[SH_FIELDS[id]]??'')}
+function shRelated(r,picks,except){return Object.keys(SH_FIELDS).every(id=>id===except||!picks[id].length||picks[id].includes(shKey(r,id)))}
+function shCascade(changed){const picks=Object.fromEntries(Object.keys(SH_FIELDS).map(id=>[id,shVals(id)]));if(changed&&picks[changed]?.length){const scope=ALL.filter(r=>picks[changed].includes(shKey(r,changed)));for(const id of Object.keys(SH_FIELDS)){if(id===changed)continue;const allowed=new Set(scope.map(r=>shKey(r,id)));picks[id]=picks[id].filter(v=>allowed.has(v))}}
+ for(const id of Object.keys(SH_FIELDS)){const el=document.getElementById(id),allowed=ALL.filter(r=>shRelated(r,picks,id)).map(r=>shKey(r,id));const opts=[...new Set([...allowed,...picks[id]].filter(Boolean))].sort((a,b)=>id==='fYear'?b.localeCompare(a):a.localeCompare(b,undefined,{numeric:true}));const label=id==='fMonth'?'全部月份':'全部';const sig=JSON.stringify(opts);if(el._shSig!==sig){el._shSig=sig;el.replaceChildren(new Option(label,''));for(const v of opts)el.append(new Option(id==='fMonth'?(MONTHS[Number(v)]||v):v,v))}for(const o of el.options)o.selected=picks[id].includes(o.value);el._vrtMfRepaint&&el._vrtMfRepaint()}
+}
+
+function applyFilters(changed){
+  shCascade(changed);
   const cust=shVals('fCust');
   const year=shVals('fYear');
   const month=shVals('fMonth');
@@ -809,14 +817,7 @@ function shipResolvedDate50(r){
 }
 function shipTrendDate50(r){return shipResolvedDate50(r).date}
 
-function shipTrendBase48(){
-  const cust=shVals('fCust'),style=shVals('fStyle'),fab=shVals('fFabric'),q=(document.getElementById('fSearch')?.value||'').toLowerCase();
-  return ALL.filter(r=>{
-    if(cust.length&&!cust.includes(r.cust))return false;if(style.length&&!style.includes(r.style))return false;if(fab.length&&!fab.includes(r.fabGroup))return false;
-    if(q&&![r.cust,r.po,r.style,r.color,r.size,r.remark,r.desc,r.fabType].some(v=>v&&String(v).toLowerCase().includes(q)))return false;
-    return true;
-  });
-}
+function shipTrendBase48(){return FILTERED.slice()}
 function shipTrendYears48(){
   const ys=[...new Set(shipTrendBase48().map(r=>shipTrendDate50(r).slice(0,4)).filter(y=>/^\d{4}$/.test(y)))].sort();
   return ys.length?ys:[String(new Date().getFullYear())];
