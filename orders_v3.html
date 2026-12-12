@@ -373,7 +373,7 @@ body{background:var(--bg);color:var(--tx);font-family:var(--ui);font-size:13px;m
 <!-- ══════════════════════ PDF / WEEKLY RECONCILIATION ══════════════════════ -->
 <div id="pnl-reconcile" class="pnl">
   <div class="info-box" style="margin-bottom:12px"><strong>🔎 用途＝檢查 PDF 是否漏送／漏讀</strong>：Weekly Summary 仍是開放訂單基準；PDF 是客戶原始下單證據。本頁用客戶層級比較數量。<br><strong>限制：</strong>若 Weekly Summary 本身沒有 PO Number，就只能指出「哪個客戶、差多少數量」，不能憑空判斷缺的是哪一張 PO；點客戶可看到目前已讀到的 PDF PO 清單。</div>
-  <div class="fb"><span style="font-size:11px;font-weight:700">週報日期</span><select id="rec-week" onchange="renderReconcile()"></select><select id="rec-customer" onchange="renderReconcile()"><option value="">全部客戶</option></select></div>
+  <div class="fb"><span style="font-size:11px;font-weight:700">週報日期</span><select id="rec-week" onchange="renderReconcile()"></select><select id="rec-customer" multiple data-vrt-multi onchange="renderReconcile()"><option value="">全部客戶</option></select></div>
   <div class="rec-kpis" id="rec-kpis"></div>
   <div class="sec"><div class="sh"><span class="st">Weekly vs PDF 覆蓋核對</span><span id="rec-count" style="font-size:10px;color:var(--mu)"></span></div>
     <div class="tw"><table class="dt rec-table"><thead><tr><th>客戶</th><th class="num">Weekly Open pcs</th><th class="num">已讀 PDF pcs</th><th class="num">差異 Weekly-PDF</th><th class="num">PDF PO</th><th>狀態</th></tr></thead><tbody id="rec-body"></tbody></table></div>
@@ -584,7 +584,7 @@ body{background:var(--bg);color:var(--tx);font-family:var(--ui);font-size:13px;m
     <select id="ctn-type" onchange="renderCarton()">
       <option value="">全部產品</option><option value="garment">成衣</option><option value="apron">圍裙</option><option value="topNapkin">上衣/餐巾</option>
     </select>
-    <select id="ctn-customer" onchange="renderCarton()"><option value="">全部客戶</option></select>
+    <select id="ctn-customer" multiple data-vrt-multi onchange="renderCarton()"><option value="">全部客戶</option></select>
     <select id="ctn-metric" onchange="renderCarton()">
       <option value="producedCtns">已生產箱</option><option value="unproducedCtns">未生產箱</option>
       <option value="totalOpenCtns">開放箱</option><option value="openPcs">Open PCS</option>
@@ -644,7 +644,7 @@ body{background:var(--bg);color:var(--tx);font-family:var(--ui);font-size:13px;m
     <br>需同時開啟並使用 <code style="color:var(--acc)">sewing_v5.html</code> 和 <code style="color:var(--acc)">cutting_v2.html</code>，共用 FactoryDB。
   </div>
   <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center">
-    <select id="lk-c" onchange="renderLink()" style="background:var(--sur2);border:1px solid var(--bor);color:var(--tx);border-radius:4px;padding:5px 8px;font-size:11px">
+    <select id="lk-c" multiple data-vrt-multi onchange="renderLink()" style="background:var(--sur2);border:1px solid var(--bor);color:var(--tx);border-radius:4px;padding:5px 8px;font-size:11px">
       <option value="">全部客戶</option>
     </select>
     <div class="pts">
@@ -2418,7 +2418,7 @@ function recData(asOf){
   const pdf={};pdfExpectedAt(asOf).forEach(o=>{const k=canonicalCustomer(o.customer),x=pdf[k]||(pdf[k]={key:k,names:new Set(),qty:0,pos:new Set(),lines:[]});x.names.add(o.customer);x.qty+=Number(o.qty)||0;x.pos.add(o.po_number||('ROW'+o.id));x.lines.push(o)});
   const keys=new Set([...Object.keys(wk),...Object.keys(pdf)]);return [...keys].map(k=>{const a=wk[k]||{weekly:0,names:new Set()},b=pdf[k]||{qty:0,pos:new Set(),names:new Set(),lines:[]},gap=a.weekly-b.qty,tol=Math.max(50,a.weekly*.05);let status=a.weekly>0&&b.qty===0?'缺 PDF':Math.abs(gap)<=tol?'接近':gap>0?'PDF 少於週報':'PDF 多於週報';return{key:k,w:a,p:b,gap,status}}).sort((a,b)=>Math.abs(b.gap)-Math.abs(a.gap));
 }
-function renderReconcile(){const ws=document.getElementById('rec-week');if(!ws)return;const ds=weeklyDates(),keep=ws.value;ws.innerHTML=ds.map(d=>`<option ${d===keep?'selected':''}>${d}</option>`).join('')||'<option>—</option>';if(keep&&ds.includes(keep))ws.value=keep;else if(ds.length)ws.value=ds[ds.length-1];const asOf=ws.value,all=recData(asOf),cs=document.getElementById('rec-customer'),cv=cs.value,names=all.map(x=>x.key).sort();cs.innerHTML='<option value="">全部客戶</option>'+names.map(n=>`<option ${n===cv?'selected':''}>${n}</option>`).join('');let rows=cv?all.filter(x=>x.key===cv):all;const wtot=rows.reduce((s,x)=>s+x.w.weekly,0),ptot=rows.reduce((s,x)=>s+x.p.qty,0),g=wtot-ptot,bad=rows.filter(x=>x.status==='缺 PDF'||x.status==='PDF 少於週報').length,match=rows.filter(x=>x.status==='接近').length;document.getElementById('rec-kpis').innerHTML=`<div class="kc ac"><div class="kl">Weekly Open</div><div class="kv">${wtot.toLocaleString()}</div></div><div class="kc"><div class="kl">PDF 對應量</div><div class="kv">${ptot.toLocaleString()}</div></div><div class="kc ${g>0?'yl':'gr'}"><div class="kl">差異 Weekly-PDF</div><div class="kv">${g>=0?'+':''}${g.toLocaleString()}</div></div><div class="kc gr"><div class="kl">接近</div><div class="kv">${match}</div></div><div class="kc rd"><div class="kl">可能缺 PDF</div><div class="kv">${bad}</div></div>`;document.getElementById('rec-count').textContent=`${rows.length} 客戶 · as of ${asOf}`;document.getElementById('rec-body').innerHTML=rows.map(x=>{const cls=x.status==='接近'?'rec-ok':x.status==='PDF 多於週報'?'rec-warn':'rec-bad';return`<tr class="rowclick" onclick="openRecDetail(${JSON.stringify(x.key)},${JSON.stringify(asOf)})"><td><b>${x.key}</b><div class="subtxt">Weekly: ${[...x.w.names||[]].join(', ')||'-'}<br>PDF: ${[...x.p.names||[]].join(', ')||'-'}</div></td><td class="num">${x.w.weekly.toLocaleString()}</td><td class="num">${x.p.qty.toLocaleString()}</td><td class="num ${x.gap>0?'rec-bad':x.gap<0?'rec-warn':'rec-ok'}">${x.gap>=0?'+':''}${x.gap.toLocaleString()}</td><td class="num">${x.p.pos?.size||0}</td><td class="${cls}">${x.status}</td></tr>`}).join('')||'<tr><td colspan="6">無可比較資料</td></tr>'}
+function renderReconcile(){const ws=document.getElementById('rec-week');if(!ws)return;const ds=weeklyDates(),keep=ws.value;ws.innerHTML=ds.map(d=>`<option ${d===keep?'selected':''}>${d}</option>`).join('')||'<option>—</option>';if(keep&&ds.includes(keep))ws.value=keep;else if(ds.length)ws.value=ds[ds.length-1];const asOf=ws.value,all=recData(asOf),cs=document.getElementById('rec-customer'),cv=mselVals('rec-customer'),names=all.map(x=>x.key).sort();cs.innerHTML='<option value="">全部客戶</option>'+names.map(n=>`<option ${cv.includes(n)?'selected':''}>${n}</option>`).join('');cs._vrtMfRepaint&&cs._vrtMfRepaint();let rows=cv.length?all.filter(x=>cv.includes(x.key)):all;const wtot=rows.reduce((s,x)=>s+x.w.weekly,0),ptot=rows.reduce((s,x)=>s+x.p.qty,0),g=wtot-ptot,bad=rows.filter(x=>x.status==='缺 PDF'||x.status==='PDF 少於週報').length,match=rows.filter(x=>x.status==='接近').length;document.getElementById('rec-kpis').innerHTML=`<div class="kc ac"><div class="kl">Weekly Open</div><div class="kv">${wtot.toLocaleString()}</div></div><div class="kc"><div class="kl">PDF 對應量</div><div class="kv">${ptot.toLocaleString()}</div></div><div class="kc ${g>0?'yl':'gr'}"><div class="kl">差異 Weekly-PDF</div><div class="kv">${g>=0?'+':''}${g.toLocaleString()}</div></div><div class="kc gr"><div class="kl">接近</div><div class="kv">${match}</div></div><div class="kc rd"><div class="kl">可能缺 PDF</div><div class="kv">${bad}</div></div>`;document.getElementById('rec-count').textContent=`${rows.length} 客戶 · as of ${asOf}`;document.getElementById('rec-body').innerHTML=rows.map(x=>{const cls=x.status==='接近'?'rec-ok':x.status==='PDF 多於週報'?'rec-warn':'rec-bad';return`<tr class="rowclick" onclick="openRecDetail(${JSON.stringify(x.key)},${JSON.stringify(asOf)})"><td><b>${x.key}</b><div class="subtxt">Weekly: ${[...x.w.names||[]].join(', ')||'-'}<br>PDF: ${[...x.p.names||[]].join(', ')||'-'}</div></td><td class="num">${x.w.weekly.toLocaleString()}</td><td class="num">${x.p.qty.toLocaleString()}</td><td class="num ${x.gap>0?'rec-bad':x.gap<0?'rec-warn':'rec-ok'}">${x.gap>=0?'+':''}${x.gap.toLocaleString()}</td><td class="num">${x.p.pos?.size||0}</td><td class="${cls}">${x.status}</td></tr>`}).join('')||'<tr><td colspan="6">無可比較資料</td></tr>'}
 function openRecDetail(key,asOf){const x=recData(asOf).find(r=>r.key===key);if(!x)return;const gs=pdfGroups().filter(g=>canonicalCustomer(g.customer)===key);openOrderModal(`🔎 ${key} · ${asOf}`,`<div class="krow"><div class="kc ac"><div class="kl">Weekly Open</div><div class="kv">${x.w.weekly.toLocaleString()}</div></div><div class="kc"><div class="kl">Garment / Apron / Top</div><div class="kv" style="font-size:14px">${(x.w.garment||0).toLocaleString()} / ${(x.w.apron||0).toLocaleString()} / ${(x.w.top||0).toLocaleString()}</div></div><div class="kc"><div class="kl">PDF 對應量</div><div class="kv">${x.p.qty.toLocaleString()}</div></div></div><div class="info-box" style="margin:10px 0">Weekly 沒有 PO Number 時，系統只能判斷此客戶「數量覆蓋是否足夠」。下面列出目前已匯入的 PDF PO，供人工確認哪張未收到或解析不完整。</div><div class="tw"><table class="dt"><thead><tr><th>PO</th><th>下單日</th><th>出貨日</th><th class="num">Qty</th><th>PDF</th></tr></thead><tbody>${gs.map(g=>`<tr><td class="mono">${g.po||'-'}</td><td>${g.orderDate||'-'}</td><td>${g.shipDate||'-'}</td><td class="num">${g.qty.toLocaleString()}</td><td>${g.source}</td></tr>`).join('')||'<tr><td colspan="5">尚無此客戶 PDF</td></tr>'}</tbody></table></div>`)}
 function openWeeklyCustomer(customer,asOf){const w=validWeeklySnapshots().find(x=>x.customer===customer&&x.as_of_date===normalizeWeeklyDate(asOf,''));if(!w)return;const gs=pdfGroups().filter(g=>canonicalCustomer(g.customer)===canonicalCustomer(customer));openOrderModal(`📊 ${customer} · Weekly ${asOf}`,`<div class="krow"><div class="kc"><div class="kl">Garment</div><div class="kv">${(w.garment||0).toLocaleString()}</div></div><div class="kc"><div class="kl">Apron</div><div class="kv">${(w.apron||0).toLocaleString()}</div></div><div class="kc"><div class="kl">Top/Napkin</div><div class="kv">${(w.topNapkin||0).toLocaleString()}</div></div><div class="kc yl"><div class="kl">未生產箱</div><div class="kv">${(w.unproducedCtns||0).toLocaleString()}</div></div></div><div class="info-box" style="margin:10px 0">本卡上方全部來自 Weekly Summary；下方 PDF PO 只是核對資料，不會加回 Weekly 數量。</div><div class="tw"><table class="dt"><thead><tr><th>PDF PO</th><th>下單日</th><th>出貨日</th><th class="num">Qty</th><th>來源</th></tr></thead><tbody>${gs.map(g=>`<tr><td>${g.po||'-'}</td><td>${g.orderDate||'-'}</td><td>${g.shipDate||'-'}</td><td class="num">${g.qty.toLocaleString()}</td><td>${g.source}</td></tr>`).join('')||'<tr><td colspan="5">尚無 PDF PO</td></tr>'}</tbody></table></div>`)}
 window.setPdfGran=setPdfGran;window.pdfBasisChange=pdfBasisChange;window.pdfPeriodNav=pdfPeriodNav;window.pdfLatest=pdfLatest;window.openPdfGroup=openPdfGroup;window.renderPdfOrders=renderPdfOrders;window.renderReconcile=renderReconcile;window.openRecDetail=openRecDetail;window.openWeeklyCustomer=openWeeklyCustomer;
@@ -2817,9 +2817,9 @@ function cartonLatest(){const el=document.getElementById('ctn-period');if(el&&el
 function cartonOpenPcs(r){return Number(r.garment||0)+Number(r.apron||0)+Number(r.topNapkin||0)}
 function cartonFilteredRows(date){
   let rows=date?validWeeklySnapshots().filter(w=>w.as_of_date===date):[];
-  const typ=document.getElementById('ctn-type')?.value||'',cu=document.getElementById('ctn-customer')?.value||'';
+  const typ=document.getElementById('ctn-type')?.value||'',cu=mselVals('ctn-customer');
   if(typ)rows=rows.filter(r=>Number(r[typ]||0)>0);
-  if(cu)rows=rows.filter(r=>r.customer===cu);
+  if(cu.length)rows=rows.filter(r=>cu.includes(r.customer));
   return rows;
 }
 function renderCarton(){
@@ -2832,9 +2832,9 @@ function renderCarton(){
   const latest=cartonSnapshotDate(APP.cartonPeriod);
   const allAtDate=latest?validWeeklySnapshots().filter(w=>w.as_of_date===latest):[];
   const csel=document.getElementById('ctn-customer');if(csel){
-    const old=csel.value,custs=[...new Set(allAtDate.map(r=>r.customer))].sort();
-    csel.innerHTML='<option value="">全部客戶</option>'+custs.map(c=>`<option value="${c}">${c}</option>`).join('');
-    if(old&&custs.includes(old))csel.value=old;
+    const old=mselVals('ctn-customer'),custs=[...new Set(allAtDate.map(r=>r.customer))].sort();
+    csel.innerHTML='<option value="">全部客戶</option>'+custs.map(c=>`<option value="${c}" ${old.includes(c)?'selected':''}>${c}</option>`).join('');
+    csel._vrtMfRepaint&&csel._vrtMfRepaint();
   }
   const rows=cartonFilteredRows(latest);
   const note=document.getElementById('ctn-date-note');if(note)note.textContent=latest?`採用期末 Weekly：${latest}`:'無 Weekly';
@@ -2875,10 +2875,10 @@ function renderLink(){
   const dates=weeklyDates().slice().sort(weeklyDateSort).reverse();
   const latest=dates[0]||'';
   const wRows=latest?validWeeklySnapshots().filter(w=>w.as_of_date===latest):[];
-  const fC=document.getElementById('lk-c').value;
+  const fC=mselVals('lk-c');
   // Fill customer filter
-  const custs=[...new Set(wRows.map(r=>r.customer))].sort();const lsel=document.getElementById('lk-c');const lc=lsel.value;
-  lsel.innerHTML='<option value="">全部客戶</option>'+custs.map(c=>`<option value="${c}" ${c===lc?'selected':''}>${c}</option>`).join('');
+  const custs=[...new Set(wRows.map(r=>r.customer))].sort();const lsel=document.getElementById('lk-c');const lc=mselVals('lk-c');
+  lsel.innerHTML='<option value="">全部客戶</option>'+custs.map(c=>`<option value="${c}" ${lc.includes(c)?'selected':''}>${c}</option>`).join('');lsel._vrtMfRepaint&&lsel._vrtMfRepaint();
   
   // Link status
   document.getElementById('lk-sew-v').textContent=APP.sewing.length>0?APP.sewing.length:'—';
@@ -2888,7 +2888,7 @@ function renderLink(){
   document.getElementById('lk-cut-s').textContent=APP.cutting.length>0?'已連接 (筆)':'未連接';
   document.getElementById('lk-cut-v').style.color=APP.cutting.length>0?'var(--grn)':'var(--mu)';
 
-  let rows=wRows;if(fC)rows=rows.filter(r=>r.customer===fC);
+  let rows=wRows;if(fC.length)rows=rows.filter(r=>fC.includes(r.customer));
   const tbody=document.getElementById('lk-tbody');
   tbody.innerHTML=rows.map(r=>{
     const orderQty=(r.garment||0)+(r.apron||0)+(r.topNapkin||0);
