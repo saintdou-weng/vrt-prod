@@ -176,7 +176,7 @@ html,body{overflow-x:clip!important}
 .sh-cont-hd .tx,.sh-hero .tx{min-width:0!important;overflow-wrap:anywhere}
 .sh-cont-hd b{font-size:16px!important}.sh-body .sh-more{white-space:normal!important}
 }
-</style></head>
+</style><style>.sty-qr{margin-top:5px;white-space:nowrap;padding:4px 8px;font-size:12px}.sty-tx{min-width:0;overflow-wrap:anywhere}.sty-v{flex-shrink:0}.sty-f{min-width:0;max-width:100%;flex-wrap:wrap}.sty-q,.sty-s{min-width:0;max-width:100%}.sty-cu{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}.tblw{max-width:100%;overflow-x:auto}.tblw .dt th:first-child,.tblw .dt td:first-child{position:sticky;left:0;background:var(--card,var(--bg,#fff));z-index:2;box-shadow:2px 0 3px #0002}.tblw td[colspan]{position:static!important;box-shadow:none!important}[data-qr-item][hidden]{display:none!important}</style></head>
 <body>
 <div class="hdr">
   <a class="home" href="portal_v2.html?v=4.25.0" title="回生產平台入口">🏭</a>
@@ -327,10 +327,10 @@ async function loadTool(tool,keep){
     /* v4.61 雲端目錄一次 5–10 秒 → 15 分鐘內用這台存的；過期才重抓，>12 秒沒回就先用上次的 */
     let mc=await idb.get('mf#'+tool).catch(()=>null);let d;
     if(mc&&mc.d&&Date.now()-mc.at<15*60e3)d=mc.d;else{const f=fetch(G+'?action=smartManifest&tool='+tool+'&t='+Date.now(),{redirect:'follow',cache:'no-store'}).then(r=>r.json()).then(m=>{const x=m.data||m;if(x&&x.hashes)idb.set('mf#'+tool,{at:Date.now(),d:{hashes:x.hashes,updatedAt:x.updatedAt,summary:x.summary}}).catch(()=>{});return x});
-     d=mc&&mc.d?await Promise.race([f,new Promise(r=>setTimeout(()=>r(mc.d),12000))]).catch(()=>mc.d):await f}const H=d.hashes||{};let want=Object.keys(H).filter(k=>!keep||keep(k));let ch=false;
+     d=mc&&mc.d?await Promise.race([f,new Promise(r=>setTimeout(()=>r(mc.d),12000))]).catch(()=>mc.d):await Promise.race([f,new Promise((_,rej)=>setTimeout(()=>rej(Error('雲端目錄讀取逾時 / Cloud manifest timeout')),15000))])}if(!d||!d.hashes)throw Error('雲端目錄未回傳有效資料 / Invalid cloud manifest');const H=d.hashes;let want=Object.keys(H).filter(k=>!keep||keep(k));let ch=false;
     for(let i=0;i<want.length;i+=4)await Promise.all(want.slice(i,i+4).map(async k=>{if(IX.h[k]===H[k]){const v=await idb.get('tb#'+tool+'#'+k);if(Array.isArray(v)){c.b[k]=v;return}}
       const b=await fetch(G+'?action=smartBucket&tool='+tool+'&bucket='+encodeURIComponent(k)+'&hash='+encodeURIComponent(H[k]),{redirect:'follow'}).then(r=>r.json());
-      c.b[k]=((b.data&&b.data.records)||[]).map(r=>r._vrtValue||r);if(await idb.set('tb#'+tool+'#'+k,c.b[k])!==null){IX.h[k]=H[k];ch=true}}));
+      if(!b.data||!Array.isArray(b.data.records))throw Error('雲端資料讀取失敗 / Invalid cloud bucket: '+tool+' '+k);c.b[k]=b.data.records.map(r=>r._vrtValue||r);if(await idb.set('tb#'+tool+'#'+k,c.b[k])!==null){IX.h[k]=H[k];ch=true}}));
     if(ch){const IX2=(await idb.get('tix#'+tool))||{h:{}};Object.assign(IX2.h,IX.h);idb.set('tix#'+tool,IX2).catch(()=>{})}
     return {rows:want.flatMap(k=>c.b[k]||[]),updatedAt:d.updatedAt,summary:d.summary||{}}})().catch(e=>{delete memo[mk];throw e});
 }
@@ -1204,7 +1204,7 @@ function styleListUI(p){
    <div class="sty-f sty-per"></div><div class="sty-cu"></div><div class="sty-cu sty-has"></div><div class="sty-n note"></div><div class="sty-list"></div><div class="more sty-more"></div></div>`;
   const $q=p.querySelector('.sty-q'),$s=p.querySelector('.sty-s'),$per=p.querySelector('.sty-per'),$cu=p.querySelector('.sty-cu'),$n=p.querySelector('.sty-n'),$has=p.querySelector('.sty-has'),$l=p.querySelector('.sty-list'),$m=p.querySelector('.sty-more');
   $s.innerHTML=SORTS.map((x,i)=>`<option value="${i}" ${i===st.sort?'selected':''}>排序：${x[0]}</option>`).join('');
-  let all=[],shown=0,cur=[];
+  let all=[],shown=0,cur=[],loading=true,loadError='';
   const range=()=>{const a=st.anc;if(st.mode==='d')return [a,a];if(st.mode==='w'){const s=monday(a);return [s,addD(s,6)]}if(st.mode==='m'){const s=a.slice(0,7)+'-01';const e=addD(addD(s,32).slice(0,7)+'-01',-1);return [s,e]}if(st.mode==='y')return [a.slice(0,4)+'-01-01',a.slice(0,4)+'-12-31'];return null};
   const shift=d=>{const a=st.anc;if(st.mode==='d')st.anc=addD(a,d);else if(st.mode==='w')st.anc=addD(a,7*d);else if(st.mode==='m'){const x=new Date(a.slice(0,7)+'-15T00:00:00');x.setMonth(x.getMonth()+d);st.anc=x.toISOString().slice(0,10)}else if(st.mode==='y')st.anc=(+a.slice(0,4)+d)+a.slice(4)};
   const label=()=>{const r=range();if(!r)return '全部期間 All';if(st.mode==='d')return r[0];if(st.mode==='m')return r[0].slice(0,7);if(st.mode==='y')return r[0].slice(0,4);return r[0].slice(5)+'～'+r[1].slice(5)};
@@ -1227,18 +1227,18 @@ function styleListUI(p){
     a=a.slice().sort(k==='title'?(x,y)=>x.title.localeCompare(y.title,'en',{numeric:true}):k==='smv'?(x,y)=>(y.smv||0)-(x.smv||0):k==='pcs'?(x,y)=>y.pcs-x.pcs:k==='cost'?(x,y)=>(y.unit||0)-(x.unit||0):(x,y)=>String(y.last).localeCompare(String(x.last)));return a};
   const row=(g,i)=>{const s=phS(g);const r=window.VRTPhotos&&VRTPhotos.rows?VRTPhotos.rows('style',g.key).filter(x=>x.slot==='ref'):[];const sk=r.find(x=>/sketch|款式圖|OBD/i.test(x.caption))||r[0];
     const sub2=[g.lastSew?'車縫 '+g.lastSew.slice(5):'',g.pcs6?F(g.pcs6)+' 件':'',g.unit?'成本 $'+F(g.unit,2):'',g.planNow&&(g.planNow.endDate||g.planNow.startDate||'')>=ymdToday()?'📅 '+String(g.planNow.startDate||'').slice(5)+' '+(g.planNow.line||'').replace(/^Line\s*/i,'L'):''].filter(Boolean).join(' · ');
-    return `<div class="sty-it" data-i="${i}"><div class="sty-th ${sk?'':'none'}" style="${sk?`background-image:url('${sk.thumb}')`:''}">${sk?'':'📐'}</div><div class="sty-tx"><b>${E(g.title)}${g.cust?` <em>${E(g.cust)}</em>`:''}</b><span>${E(g.name||'—')}</span><span class="s2">${E(sub2)}</span><span class="s2">${(()=>{const i=info(g);const c=(on,t)=>`<em style="font-style:normal;margin-right:6px;${on?'':'opacity:.45'}">${t}</em>`;return c(i.ops,'🧵 工序 '+(i.ops||0)+' 道')+c(i.bom,'📋 BOM '+(i.bom||0)+' 項')+c(i.ph,i.real?'📸 實拍 '+i.real+(i.sk?' ✏️ '+i.sk:''):i.sk?'✏️ 線稿 '+i.sk:'⬜ 沒照片')+c(i.sew,'🏭 車縫 '+i.sew+' 筆')+c(i.plan,'📅 排單 '+i.plan)+c(i.cut,'✂️ 裁剪 '+i.cut)+(i.via?`<em style="font-style:normal;opacity:.7">（工序／BOM／照片沿用 ${E(i.via)}）</em>`:'')})()}</span></div><div class="sty-v"><b>${g.smv?F(g.smv,2):'—'}</b><small>SMV</small></div></div>`};
-  const more=()=>{const nx=cur.slice(shown,shown+30);if(nx.length){$l.insertAdjacentHTML('beforeend',nx.map((g,k)=>row(g,shown+k)).join(''));shown+=nx.length}$m.textContent=cur.length?(shown<cur.length?'往下滑載入更多…':'共 '+cur.length+' 款，到底了'):'沒有符合的款式（換個期間或客戶看看）'};
+    return `<div class="sty-it" data-i="${i}"><div class="sty-th ${sk?'':'none'}" style="${sk?`background-image:url('${sk.thumb}')`:''}">${sk?'':'📐'}</div><div class="sty-tx"><b>${E(g.title)}${g.cust?` <em>${E(g.cust)}</em>`:''}</b><span>${E(g.name||'—')}</span><span class="s2">${E(sub2)}</span><span class="s2">${(()=>{const i=info(g);const c=(on,t)=>`<em style="font-style:normal;margin-right:6px;${on?'':'opacity:.45'}">${t}</em>`;return c(i.ops,'🧵 工序 '+(i.ops||0)+' 道')+c(i.bom,'📋 BOM '+(i.bom||0)+' 項')+c(i.ph,i.real?'📸 實拍 '+i.real+(i.sk?' ✏️ '+i.sk:''):i.sk?'✏️ 線稿 '+i.sk:'⬜ 沒照片')+c(i.sew,'🏭 車縫 '+i.sew+' 筆')+c(i.plan,'📅 排單 '+i.plan)+c(i.cut,'✂️ 裁剪 '+i.cut)+(i.via?`<em style="font-style:normal;opacity:.7">（工序／BOM／照片沿用 ${E(i.via)}）</em>`:'')})()}</span></div><div class="sty-v"><b>${g.smv?F(g.smv,2):'—'}</b><small>SMV</small><button type="button" class="btn sty-qr" data-style-qr="${i}" title="QR Code">▦ QR</button></div></div>`};
+  const more=()=>{if(loading||loadError)return;const nx=cur.slice(shown,shown+30);if(nx.length){$l.insertAdjacentHTML('beforeend',nx.map((g,k)=>row(g,shown+k)).join(''));shown+=nx.length}$m.textContent=cur.length?(shown<cur.length?'往下滑載入更多…':'共 '+cur.length+' 款，到底了'):'沒有符合的款式（換個期間或客戶看看）'};
   const draw=()=>{drawPer();drawCu();cur=filt();$n.textContent=`${cur.length} 款`+(st.mode!=='all'?`（${label()} 有車縫、排單或 IE 測時）`:'')+' · 點一列看款式圖、SMV、BOM、成本、生產';$l.innerHTML='';shown=0;more()};
   let tm;$q.oninput=()=>{clearTimeout(tm);tm=setTimeout(()=>{st.q=$q.value.trim();draw()},200)};$s.onchange=()=>{st.sort=+$s.value;save();draw()};
   $per.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.m){st.mode=b.dataset.m;st.anc=ymdToday();save()}else if(b.dataset.sh)shift(+b.dataset.sh);else if(b.dataset.ph)st.noPh=!st.noPh;draw()};
   $cu.onclick=e=>{const b=e.target.closest('button');if(!b)return;st.cust=b.dataset.c;save();draw()};
   $has.onclick=e=>{const b=e.target.closest('button');if(!b)return;e.stopPropagation();st.has=b.dataset.h;draw()};
-  $l.onclick=e=>{const it=e.target.closest('.sty-it');if(it)SHEET.open(cur,+it.dataset.i)};
+  $l.onclick=e=>{const q=e.target.closest('[data-style-qr]');if(q){e.stopPropagation();hubQRShow(cur[+q.dataset.styleQr]);return}const it=e.target.closest('.sty-it');if(it)SHEET.open(cur,+it.dataset.i)};
   new IntersectionObserver(es=>{if(es.some(x=>x.isIntersecting))more()},{root:p,rootMargin:'400px'}).observe($m);
   try{window.VRTPhotos&&VRTPhotos.on&&VRTPhotos.on(()=>{clearTimeout(p.__pt);p.__pt=setTimeout(()=>{if(p.isConnected&&all.length){const y=p.scrollTop;draw();p.scrollTop=y}},600)})}catch(_){}
   $m.textContent='⏳ 讀取款式資料（IE、BOM、車縫、排單）…第一次比較久';
-  styleMaster().then(async l=>{all=l;draw();let ch=false;for(const g of l){const o=stylePhotos(g.key).obd;if(o&&!SKC.get(o)){await SKC.ask(o);ch=true}}if(ch&&st.noPh){const y=p.scrollTop;draw();p.scrollTop=y}}).catch(e=>{$m.innerHTML='⚠️ '+E(e.message||e)})}
+  styleMaster().then(async l=>{all=l;loading=false;loadError='';if(!l.length){$m.textContent='尚未取得款式資料，請確認雲端同步／連線';return}draw();let ch=false;for(const g of l){const o=stylePhotos(g.key).obd;if(o&&!SKC.get(o)){await SKC.ask(o);ch=true}}if(ch&&st.noPh){const y=p.scrollTop;draw();p.scrollTop=y}}).catch(e=>{loading=false;loadError=String(e.message||e);$m.textContent='⚠️ '+loadError})}
 SPECS.style.custom=styleListUI;
 /* v4.72 總覽：照片＋SMV 狀況一頁看完（每類 4 格＋縮圖＋沒照片名字；SMV／OBD 缺哪些款） */
 SPECS.overview={custom:p=>{p.innerHTML='<div class="wrap" style="padding:12px"><div id="ovSmv"></div><div id="ovPh"></div></div>';if(window.VRTPhotoCoverage){VRTPhotoCoverage.mountSmv(p.querySelector('#ovSmv'),REF);VRTPhotoCoverage.mountPanel(p.querySelector('#ovPh'),REF,['style','fabric','accessory','parts','machine','defect','needle'],{max:12})}}};
