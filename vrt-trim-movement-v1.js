@@ -170,8 +170,8 @@ async function readFiles(files){if(busy)return;files=[...files];if(!files.length
   $('tmPreview').innerHTML=`<div class="al al-i"><b>匯入預覽（尚未寫入）</b><br>${res.map(p=>`${E(p.file)}：${p.kind?MV[p.kind]:'❌ 看不出是收料或發料格式'}・${p.sheets} 個分頁・可入帳 ${p.rows.length} 筆・待確認 ${p.bad.length} 筆`).join('<br>')}
    <br>新增 <b>${add.length}</b> 筆・已存在或檔內重複列（同日同料同量同單號，只算一次）<b>${dup}</b> 筆・其中無料號 ${add.filter(r=>r.noCode).length} 筆（以品名入帳，無法連照片）
    ${res.some(p=>p.bad.length)?`<details><summary>待確認 ${res.reduce((t,p)=>t+p.bad.length,0)} 筆（不入帳）</summary><div class="tm-tw"><table><tr><th>檔案</th><th>分頁</th><th>列</th><th>料號</th><th>品名</th><th>原因</th></tr>${res.flatMap(p=>p.bad.map(b=>`<tr><td>${E(p.file)}</td><td>${E(b.sheet)}</td><td>${b.row}</td><td>${E(b.item)}</td><td>${E(b.desc)}</td><td>${E(b.why)}</td></tr>`)).join('')}</table></div></details>`:''}
-   <div style="margin-top:8px"><button class="btn btn-y" id="tmOk"${add.length?'':' disabled'}>✔ 確認匯入 ${add.length} 筆</button> <button class="btn btn-g" id="tmCancel">取消</button></div></div>`;
-  $('tmOk').onclick=commit;$('tmCancel').onclick=()=>{pending=null;$('tmPreview').innerHTML='';msg('已取消，沒有寫入。')};
+   <div style="margin-top:8px"><button class="btn btn-y" id="tmSyncOk" title="只寫入輔料收發帳 sync"${add.length?'':' disabled'}>✔ 確認匯入 ${add.length} 筆</button> <button class="btn btn-g" id="tmCancel">取消</button></div></div>`;
+  $('tmSyncOk').onclick=commit;$('tmCancel').onclick=()=>{pending=null;$('tmPreview').innerHTML='';msg('已取消，沒有寫入。')};
   msg(unk.length?'有檔案看不出格式，該檔不會匯入。':'請核對預覽後按確認。',unk.length?'warn':'')}
  catch(e){msg('讀取失敗：'+e.message,'warn')}finally{busy=false}}
 async function commit(){if(!pending)return;const at=new Date().toISOString();pending.add.forEach(r=>{r.createdAt=at;r.updatedAt=at});
