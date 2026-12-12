@@ -396,20 +396,25 @@ const BI=(()=>{const T=[
   x=x.replace(/\s+/g,' ').replace(/\(\s+/g,'(').trim();const r=CJ.test(x)?'':x.replace(/^[^\w(]+/u,m=>m.replace(/[㐀-鿿]/g,''));memo.set(t,r);return r}
  function apply(root){root.querySelectorAll('h4,.kpi .l,th').forEach(n=>{if(n.querySelector('.bi-en')||/[A-Za-z]{3,}/.test(n.textContent))return;const raw=n.textContent.replace(/^[\p{Extended_Pictographic}️\s]+/u,'');const e=en(raw);if(e)n.insertAdjacentHTML('beforeend',` <small class="bi-en">${E(e)}</small>`)})}
  return {en,apply}})();
+const QR_TYPES={'款式':'style','布料':'fabric','輔料':'accessory','零件':'parts','機台零件':'parts'};
+const QR_KINDS=new Set(['style','fabric','accessory','parts','machine']);
+const QR_SCAN=location.hash.startsWith('#qr=');let QR_LOADER;
+function hubQRKind(g){const k=g?.photo?.domain||QR_TYPES[g?.kind];return QR_KINDS.has(k)?k:''}
+function hubQRShow(g){const kind=hubQRKind(g);if(!kind||g.key==null)return;const load=window.VRTObjectQR?Promise.resolve():QR_LOADER||(QR_LOADER=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://saintdou-weng.github.io/ac-admin/shared/vrt-object-qr-v1.js?v=20261212.1';s.onload=res;s.onerror=()=>{QR_LOADER=null;rej(Error('QR load failed'))};document.head.appendChild(s)}));load.then(()=>VRTObjectQR.show(VRTObjectQR.url(kind,String(g.key)),String(g.key))).catch(e=>alert(e.message))}
 const SHEET=(()=>{let list=[],i=0,tabI=1,el,stack=[];
  const split=html=>{const p=String(html).split(/<h4[^>]*>([\s\S]*?)<\/h4>/);const secs=[];for(let k=1;k<p.length;k+=2)secs.push([p[k],p[k+1]||'']);return {pre:p[0]||'',secs}};
  const PH='📷 照片 Photos';
  function ensure(){if(el)return;el=document.createElement('div');el.className='sheet';
-  el.innerHTML=`<div class="sh-box"><div class="sh-hd"><button class="btn sh-back" data-a="back" title="回上一層">↩</button><button class="btn" data-a="prev" title="上一個（←）">◀</button><div class="sh-cv"></div><div class="sh-t"><b></b><span></span></div><span class="sh-pos"></span><button class="btn" data-a="next" title="下一個（→）">▶</button><button class="btn" data-a="close" title="關閉（Esc）">✕</button></div><div class="sh-tabs"></div><div class="sh-body"></div><div class="sh-rel"></div></div>`;
+  el.innerHTML=`<div class="sh-box"><div class="sh-hd"><button class="btn sh-back" data-a="back" title="回上一層">↩</button><button class="btn" data-a="prev" title="上一個（←）">◀</button><div class="sh-cv"></div><div class="sh-t"><b></b><span></span></div><span class="sh-pos"></span><button class="btn" data-a="next" title="下一個（→）">▶</button><button type="button" class="btn" data-qr-item hidden title="QR Code">QR</button><button class="btn" data-a="close" title="關閉（Esc）">✕</button></div><div class="sh-tabs"></div><div class="sh-body"></div><div class="sh-rel"></div></div>`;
   document.body.appendChild(el);
-  el.addEventListener('click',e=>{if(e.target===el)return close();const a=e.target.closest('[data-a]');if(a){({prev:()=>go(-1),next:()=>go(1),close,back,photo:()=>{tabI=-1;draw()},cont:()=>{try{localStorage.setItem(CK,contOn()?'0':'1')}catch(e){}a.classList.toggle('on',contOn());draw()}})[a.dataset.a]();return}
-   const o=e.target.closest('[data-open]');if(o){const [kind,key]=String(o.dataset.open).split('|');openRef(kind,key);return}
+  el.addEventListener('click',e=>{if(e.target.closest('[data-qr-item]')){hubQRShow(list[i]);return}if(e.target===el)return close();const a=e.target.closest('[data-a]');if(a){({prev:()=>go(-1),next:()=>go(1),close,back,photo:()=>{tabI=-1;draw()},cont:()=>{try{localStorage.setItem(CK,contOn()?'0':'1')}catch(e){}a.classList.toggle('on',contOn());draw()}})[a.dataset.a]();return}
+   const o=e.target.closest('[data-open]');if(o){if(QR_SCAN){e.preventDefault();return}const [kind,key]=String(o.dataset.open).split('|');openRef(kind,key);return}
    const t=e.target.closest('[data-tab]');if(t){tabI=+t.dataset.tab;draw();return}const j=e.target.closest('[data-jump]');if(j){i=+j.dataset.jump;draw()}});
   document.addEventListener('keydown',e=>{if(!el.classList.contains('on')||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||document.querySelector('.vp-lb'))return;if(e.key==='Escape')(stack.length?back():close());if(e.key==='ArrowLeft')go(-1);if(e.key==='ArrowRight')go(1)});
   let sx=0,sy=0;el.addEventListener('touchstart',e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY},{passive:true});
   el.addEventListener('touchend',e=>{if(e.target.closest('.tblw,.gscroll,.sh-rel,.sh-tabs,svg,.vp-grid,input'))return;const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;if(Math.abs(dx)>80&&Math.abs(dy)<50)go(dx<0?1:-1)},{passive:true})}
  function go(d){const n=i+d;if(n<0||n>=list.length)return;i=n;draw()}
- function close(){el.classList.remove('on');stack=[]}
+ function close(){el.classList.remove('on');stack=[];if(QR_SCAN&&location.hash.startsWith('#qr='))location.hash=HUBS[0].id}
  function back(){const s=stack.pop();if(!s)return close();list=s.list;i=s.i;tabI=s.tabI;draw()}
  /* 點表格裡的料號／瑕疵／客戶… → 開那一個的物品頁（可再左右切換同類），↩ 回上一層 */
  async function openRef(kind,key,sib){const body=el.querySelector('.sh-body');const old=body.innerHTML;body.insertAdjacentHTML('afterbegin','<p class="note" id="shWait">⏳ 開啟中… '+E(key)+'</p>');
@@ -439,12 +444,12 @@ const SHEET=(()=>{let list=[],i=0,tabI=1,el,stack=[];
   label();more.onclick=()=>add();
   if(window.IntersectionObserver){CIO=new IntersectionObserver(es=>{if(!more.isConnected){CIO&&CIO.disconnect();return}if(es.some(x=>x.isIntersecting))fill()},{root:B,rootMargin:'0px 0px 500px 0px'});CIO.observe(more)}
   let tk=0;B.onscroll=()=>{if(tk)return;tk=setTimeout(()=>{tk=0;if(!more.isConnected)return;fill();let cur=base;for(const x of B.querySelectorAll('.sh-cont')){if(x.offsetTop<=B.scrollTop+80)cur=+x.dataset.i;else break}if(cur!==i){i=cur;head(list[i])}},90)}}
- function head(g){const ps=photoTab(g)?VRTPhotos.summary(g.photo.domain,g.photo.key):null;
+ function head(g){el.querySelector('[data-qr-item]').hidden=!hubQRKind(g);const ps=photoTab(g)?VRTPhotos.summary(g.photo.domain,g.photo.key):null;
   el.querySelector('.sh-cv').innerHTML=ps&&ps.cover?`<img src="${ps.cover}" alt="" data-a="photo" title="看照片">`:'';
   el.querySelector('.sh-t b').textContent=g.title;el.querySelector('.sh-t span').innerHTML=(g.sub||'')+(g.badge?' '+g.badge:'')+(ps&&ps.total?` <span class="tag">📷 ${ps.total}${ps.thisMonth?` · 本月異常 ${ps.thisMonth}`:''}</span>`:'');
   el.querySelector('.sh-pos').textContent=(i+1)+' / '+list.length;el.querySelector('[data-a=prev]').disabled=i===0;el.querySelector('[data-a=next]').disabled=i===list.length-1;
   el.querySelectorAll('.sh-rel [data-jump]').forEach(b=>b.classList.toggle('on',+b.dataset.jump===i))}
- function draw(){const g=list[i];const {pre,secs}=split(g.detail());const tabs=[['📑 全部',null]].concat(secs);const hasPh=photoTab(g);if(tabI>=tabs.length)tabI=tabs.length>1?1:0;
+ function draw(){const g=list[i];el.querySelector('[data-qr-item]').hidden=!hubQRKind(g);const {pre,secs}=split(g.detail());const tabs=[['📑 全部',null]].concat(secs);const hasPh=photoTab(g);if(tabI>=tabs.length)tabI=tabs.length>1?1:0;
   const ps=hasPh?VRTPhotos.summary(g.photo.domain,g.photo.key):null;
   el.querySelector('.sh-back').style.display=stack.length?'inline-block':'none';
   el.querySelector('.sh-cv').innerHTML=ps&&ps.cover?`<img src="${ps.cover}" alt="" data-a="photo" title="看照片">`:'';
@@ -1253,8 +1258,7 @@ window.VRTPhotoItems=d=>REF[d]?REF[d]().then(l=>l.map(x=>({key:(x.photo&&x.photo
 setTheme(themeNow());applyBg();
 try{window.VRTPhotos&&VRTPhotos.seed&&VRTPhotos.seed('photo_seed_fabric_20261117.json').then(r=>{if(r&&r.added)SHEET.redraw()})}catch(_){}
 {const m=(location.hash||'').match(/^#open=(.+)$/);if(m){const [k,...v]=decodeURIComponent(m[1]).split('|');location.replace('#'+HUBS[0].id);setTimeout(()=>SHEET.openRef(k,v.join('|')),300)}}
-if(!location.hash)location.replace('#'+HUBS[0].id);
-render();
+if(QR_SCAN){(async()=>{try{const raw=location.hash.slice(4).split('|');if(raw.length!==2)throw Error('Invalid QR');const k=decodeURIComponent(raw[0]),id=decodeURIComponent(raw[1]);if(!QR_KINDS.has(k)||!id||id.length>180||!REF[k])throw Error('Invalid QR');const rows=await REF[k]();const matches=rows.filter(x=>String(x.key)===id);if(matches.length!==1)throw Error('找不到唯一物品 / No unique matching record: '+id);SHEET.open([matches[0]],0)}catch(e){const st=$('#stage');st.textContent='⚠ '+e.message;const a=document.createElement('a');a.href='#'+HUBS[0].id;a.textContent='　返回 / Return';st.appendChild(a)}})()}else{if(!location.hash)location.replace('#'+HUBS[0].id);render();}
 })();
 </script>
 </body>
