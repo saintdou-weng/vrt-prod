@@ -972,9 +972,9 @@ function dupSelected(){ if(!SELECTED_ID){ toast('請先選取一列 BOM','warn')
 function versionSelected(){ if(!SELECTED_ID){ toast('請先選取一列 BOM','warn'); return; } showHistory(SELECTED_ID); }
 
 function renderBoms(){
-  const custs=DB.customers.slice().sort((a,b)=>a.code.localeCompare(b.code));
-  const custOpts=`<option value="">${t('common.all')}</option>`+custs.map(c=>`<option value="${c.code}" ${bomHas(FILTER.cust,c.code)?'selected':''}>${esc(c.code)}</option>`).join('');
-  const statuses=['Active','Develop','Pending','Hold'];
+  const custs=[...new Set(bqRelated('list','cust').map(s=>s.customerCode).filter(Boolean))].sort().map(code=>({code}));
+  const custOpts=`<option value="">${t('common.all')}</option>`+custs.map(c=>`<option value="${esc(c.code)}" ${bomHas(FILTER.cust,c.code)?'selected':''}>${esc(c.code)}</option>`).join('');
+  const statuses=[...new Set(bqRelated('list','status').map(s=>s.status).filter(Boolean))].sort();
   const stOpts=`<option value="">${t('common.all')}</option>`+statuses.map(s=>`<option value="${s}" ${bomHas(FILTER.status,s)?'selected':''}>${s}</option>`).join('');
 
   let list=bomQueryRows('list');
@@ -1014,8 +1014,8 @@ function renderBoms(){
      <button class="btn dark" onclick="openBomEditor()"><i class="bi bi-plus-lg"></i> ${t('boms.new')}</button></div>
    ${bomQueryMarkup('list')}
    <div class="filterbar">
-     <div class="field"><label>${t('col.customer')}</label><select class="inp" multiple data-vrt-multi data-vrt-key="bom-cust" onchange="FILTER.cust=bomVals(this);renderBoms()">${custOpts}</select></div>
-     <div class="field"><label>${t('col.status')}</label><select class="inp" multiple data-vrt-multi data-vrt-key="bom-status" onchange="FILTER.status=bomVals(this);renderBoms()">${stOpts}</select></div>
+     <div class="field"><label>${t('col.customer')}</label><select class="inp" multiple data-vrt-multi data-vrt-key="bom-cust" onchange="bomListChange('cust',this)">${custOpts}</select></div>
+     <div class="field"><label>${t('col.status')}</label><select class="inp" multiple data-vrt-multi data-vrt-key="bom-status" onchange="bomListChange('status',this)">${stOpts}</select></div>
      <div class="field" style="flex:1;min-width:200px"><label>${t('common.search')}</label>
        <input class="inp" style="width:100%" value="${esc(FILTER.q)}" placeholder="款號 / 物料 / 描述…"
          oninput="FILTER.q=this.value;clearTimeout(window._bft);window._bft=setTimeout(renderBoms,200)"></div>
@@ -1238,6 +1238,8 @@ function delCust(id){ const c=DB.customers.find(x=>x.id===id); if(!c)return;
 let MATPAGE=0; const MATPER=200;
 function clearMatFilter(){ MATFILTER={cust:'',cat:'',q:''}; MATPAGE=0; renderMaterial(); }
 
+function matRelated(except){return allMaterials().filter(m=>(except==='cust'||bomIn(MATFILTER.cust,m._cust))&&(except==='cat'||bomIn(MATFILTER.cat,m.category)))}
+function matCascade(k,el){MATFILTER[k]=bomVals(el);const j=k==='cust'?'cat':'cust',allowed=new Set(matRelated(j).map(m=>j==='cust'?m._cust:m.category));const old=Array.isArray(MATFILTER[j])?MATFILTER[j]:MATFILTER[j]?[MATFILTER[j]]:[];MATFILTER[j]=old.filter(x=>allowed.has(x));MATPAGE=0;renderMaterial()}
 function renderMaterial(){
   let mats=allMaterials();
   mats=mats.filter(m=>bomIn(MATFILTER.cust,m._cust)&&bomIn(MATFILTER.cat,m.category));
@@ -1247,9 +1249,9 @@ function renderMaterial(){
   if(MATPAGE>=pages)MATPAGE=pages-1;
   const slice=mats.slice(MATPAGE*MATPER,MATPAGE*MATPER+MATPER);
 
-  const custs=DB.customers.slice().sort((a,b)=>a.code.localeCompare(b.code));
-  const custOpts=`<option value="">${t('common.all')}</option>`+custs.map(c=>`<option value="${c.code}" ${bomHas(MATFILTER.cust,c.code)?'selected':''}>${esc(c.code)}</option>`).join('');
-  const catOpts=`<option value="">${t('common.all')}</option>`+CATS.map(c=>`<option value="${c}" ${bomHas(MATFILTER.cat,c)?'selected':''}>${esc(catLabel(c))}</option>`).join('');
+  const custs=[...new Set(matRelated('cust').map(m=>m._cust).filter(Boolean))].sort().map(code=>({code}));
+  const custOpts=`<option value="">${t('common.all')}</option>`+custs.map(c=>`<option value="${esc(c.code)}" ${bomHas(MATFILTER.cust,c.code)?'selected':''}>${esc(c.code)}</option>`).join('');
+  const catOpts=`<option value="">${t('common.all')}</option>`+[...new Set(matRelated('cat').map(m=>m.category).filter(Boolean))].sort().map(c=>`<option value="${c}" ${bomHas(MATFILTER.cat,c)?'selected':''}>${esc(catLabel(c))}</option>`).join('');
 
   const rows=slice.map(m=>`<tr>
     <td>${catTag(m.category)}</td>
@@ -1271,8 +1273,8 @@ function renderMaterial(){
   MAIN().innerHTML=`
    <div class="phead"><div><h1>${t('mat.title')}</h1><div class="sub">${t('mat.sub')} · ${fmt(total)} 筆</div></div></div>
    <div class="filterbar">
-     <div class="field"><label>${t('col.customer')}</label><select class="inp" multiple data-vrt-multi data-vrt-key="mat-cust" onchange="MATFILTER.cust=bomVals(this);MATPAGE=0;renderMaterial()">${custOpts}</select></div>
-     <div class="field"><label>${t('col.cat')}</label><select class="inp" multiple data-vrt-multi data-vrt-key="mat-cat" onchange="MATFILTER.cat=bomVals(this);MATPAGE=0;renderMaterial()">${catOpts}</select></div>
+     <div class="field"><label>${t('col.customer')}</label><select class="inp" multiple data-vrt-multi data-vrt-key="mat-cust" onchange="matCascade('cust',this)">${custOpts}</select></div>
+     <div class="field"><label>${t('col.cat')}</label><select class="inp" multiple data-vrt-multi data-vrt-key="mat-cat" onchange="matCascade('cat',this)">${catOpts}</select></div>
      <div class="field" style="flex:1;min-width:200px"><label>${t('common.search')}</label>
        <input class="inp" style="width:100%" value="${esc(MATFILTER.q)}" placeholder="物料 / 描述 / 顏色 / 供應商…"
          oninput="MATFILTER.q=this.value;MATPAGE=0;clearTimeout(window._mft);window._mft=setTimeout(renderMaterial,200)"></div>
@@ -1290,12 +1292,17 @@ function renderMaterial(){
    ==================================================================== */
 const BOM_QUERY={analysis:{gran:'month',period:[],cust:[],style:[]},costing:{gran:'month',period:[],cust:[],style:[]},list:{gran:'month',period:[],cust:[],style:[]}};
 function bomPeriodKey(s,gran){const raw=s.updatedAt;if(!raw)return '';const d=new Date(raw);if(!Number.isFinite(d.getTime()))return '';const date=new Date(d.getTime()+7*3600000),day=date.toISOString().slice(0,10);if(gran==='year')return day.slice(0,4);if(gran==='month')return day.slice(0,7);if(gran==='week'){const w=new Date(day+'T00:00:00Z');w.setUTCDate(w.getUTCDate()-(w.getUTCDay()+6)%7);return w.toISOString().slice(0,10)}return day;}
-function bomQueryRows(key){const f=BOM_QUERY[key];return DB.styles.filter(s=>bomIn(f.cust,s.customerCode)&&bomIn(f.style,s.styleNo)&&bomIn(f.period,bomPeriodKey(s,f.gran)));}
+function bqValue(s,k,f){return k==='cust'?s.customerCode:k==='style'?s.styleNo:k==='status'?s.status:bomPeriodKey(s,f.gran)}
+function bqState(key){const f=BOM_QUERY[key];return key==='list'?{...f,cust:Array.isArray(FILTER.cust)?FILTER.cust: FILTER.cust?[FILTER.cust]:[],status:Array.isArray(FILTER.status)?FILTER.status:FILTER.status?[FILTER.status]:[]}:f}
+function bqRelated(key,except){const f=bqState(key);return DB.styles.filter(s=>['cust','style','period','status'].every(k=>k===except||bomIn(f[k]||[],bqValue(s,k,f))))}
+function bomQueryRows(key){return bqRelated(key)}
+function bqPrune(key,changed){const f=bqState(key),pick=f[changed]||[];if(!pick.length)return;let rows=DB.styles.filter(s=>pick.includes(bqValue(s,changed,f)));for(const k of ['cust','style','period','status']){if(k===changed||!f[k]?.length)continue;const allowed=new Set(rows.map(s=>bqValue(s,k,f))),v=f[k].filter(x=>allowed.has(x));if(key==='list'&&(k==='cust'||k==='status'))FILTER[k]=v;else BOM_QUERY[key][k]=v;if(v.length)rows=rows.filter(s=>v.includes(bqValue(s,k,f)))}}
+function bomListChange(k,el){FILTER[k]=bomVals(el);bqPrune('list',k);renderBoms()}
 function bomQueryMarkup(key){const f=BOM_QUERY[key],tr=(zh,en,km)=>LANG==='en'?en:LANG==='km'?km:zh;
-const option=(k,label,values)=>'<div class="field"><label>'+label+'</label><select class="inp" multiple data-vrt-multi data-vrt-key="bq-'+key+'-'+k+'" onchange="bomQueryChange(\''+key+'\',\''+k+'\',this)"><option value="">'+t('common.all')+'</option>'+values.map(v=>'<option value="'+esc(v)+'" '+(f[k].includes(v)?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select></div>';
+const option=(k,label,values)=>{values=[...new Set([...bqRelated(key,k).map(s=>bqValue(s,k,f)),...f[k]].filter(Boolean))].sort();if(k==='period')values.reverse();return '<div class="field"><label>'+label+'</label><select class="inp" multiple data-vrt-multi data-vrt-key="bq-'+key+'-'+k+'" onchange="bomQueryChange(\''+key+'\',\''+k+'\',this)"><option value="">'+t('common.all')+'</option>'+values.map(v=>'<option value="'+esc(v)+'" '+(f[k].includes(v)?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select></div>'};
 const uniq=a=>[...new Set(a.filter(Boolean))].sort();
 return '<div class="filterbar bom-query-bar" style="margin:8px 0"><div class="field"><label>'+tr('BOM 更新日','BOM update date','ថ្ងៃកែប្រែ BOM')+'</label><select class="inp" onchange="bomQueryChange(\''+key+'\',\'gran\',this)">'+[['day',tr('日','Day','ថ្ងៃ')],['week',tr('週（週一）','Week (Mon)','សប្ដាហ៍')],['month',tr('月','Month','ខែ')],['year',tr('年','Year','ឆ្នាំ')]].map(([v,l])=>'<option value="'+v+'" '+(v===f.gran?'selected':'')+'>'+l+'</option>').join('')+'</select></div>'+option('period',tr('期間（可多選）','Periods','រយៈពេល'),uniq(DB.styles.map(s=>bomPeriodKey(s,f.gran))).reverse())+(key==='list'?'':option('cust',t('col.customer'),uniq(DB.styles.map(s=>s.customerCode))))+option('style',t('col.style'),uniq(DB.styles.map(s=>s.styleNo)))+'<div class="field"><label>&nbsp;</label><button class="btn" onclick="bomQueryReset(\''+key+'\')">'+t('common.clear')+'</button></div><div class="muted" style="width:100%;font-size:11px">'+tr('依現存 BOM 最後更新日篩選；非生產日期、非歷史版本。','Current BOM last-update date; not production dates or historical versions.','កាលបរិច្ឆេទកែប្រែ BOM ចុងក្រោយ')+'</div></div>';}
-function bomQueryChange(key,k,el){const f=BOM_QUERY[key];if(k==='gran'){f.gran=el.value;f.period=[];}else f[k]=bomVals(el);bomQueryRefresh(key,k==='gran');}
+function bomQueryChange(key,k,el){const f=BOM_QUERY[key];if(k==='gran'){f.gran=el.value;f.period=[];}else{f[k]=bomVals(el);bqPrune(key,k)}bomQueryRefresh(key,true);}
 function bomQueryReset(key){BOM_QUERY[key]={gran:'month',period:[],cust:[],style:[]};bomQueryRefresh(key,true);}
 function bomQueryRefresh(key,redraw){if(key==='analysis')renderAnalysis();else if(key==='list')renderBoms();else{if(redraw){const e=document.getElementById('costingQuery');if(e)e.innerHTML=bomQueryMarkup(key);}refreshCostingChoices();}}
 function costingChoiceOptions(rows){return rows.slice().sort((a,b)=>(a.customerCode+' '+a.styleNo).localeCompare(b.customerCode+' '+b.styleNo)).map(x=>'<option value="'+esc(x.id)+'" '+(x.id===COSTING_STYLE_ID?'selected':'')+'>'+esc(x.customerCode)+' · '+esc(x.styleNo)+(x.variantLabel?' · '+esc(x.variantLabel):'')+(x.costing?' · ✓':'')+'</option>').join('');}
@@ -2371,7 +2378,7 @@ window.addEventListener('load',function(){setTimeout(function(){try{if(window.VR
 </script>
 <script src="vrt-cost-sheet-v44.js?v=4.19.0"></script>
 <script src="vrt-bom-import-v39.js?v=4.19.0"></script>
-<script src="vrt-bom-costing-ui-v44.js?v=4.19.0"></script><script src="vrt-bom-card-v1.js?v=20261212.multi2"></script>
+<script src="vrt-bom-costing-ui-v44.js?v=4.19.0"></script><script src="vrt-bom-card-v1.js?v=20261212.cascade"></script>
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
 <script src="vrt-smart-import-v1.js?v=20261212.e47"></script>
 <script>/* v4.19 智慧匯入：本頁收哪些檔、交給哪個匯入器 */try{VRTSmartImport.init({module:'bom',feedAll:fs=>{const p=fs.filter(f=>/\.pdf$/i.test(f.name)),x=fs.filter(f=>!/\.pdf$/i.test(f.name));if(x.length)importExcelFiles(x);if(p.length)return handlePdfFiles(p)}})}catch(e){console.warn('VRTSmartImport init',e)}</script>
