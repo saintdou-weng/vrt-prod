@@ -924,7 +924,7 @@ function dedupFG(list){
    · 欄位自動辨識（HM 表頭字典，中英混用皆可）
 ═══════════════════════════════════════════════════════════════════════════ */
 let pendingRecs=[], pendingFiles=[];
-let pendingOrderRef=[], pendingInStats=null, pendingSummarySheets=[];   // v1.1：入庫解析暫存
+let pendingOrderRef=[], pendingInStats=null, pendingSummarySheets=[], pendingSkipped=[], pendingSumTotal=null;   // J53：舊副本分頁/過期交期表略過、Summary 總數核對   // v1.1：入庫解析暫存
 
 // 表頭辨識字典（比對時轉小寫去空白）
 const HM={
@@ -934,9 +934,9 @@ const HM={
   color:['color','colour','顏色','色'],
   size:['size','尺碼','尺寸','sz'],
   sku:['sku','sku no','barcode','條碼','upc','article'],
-  carton:['carton','ctn','ctns','箱數','carton qty','箱','cartons','ctn qty'],
+  carton:['carton','ctn','ctns','箱數','carton qty','箱','cartons','ctn qty','boxes','total ctns'],
   pcs:['pcs','qty','quantity','件數','數量','pieces','total pcs','qty pcs','total qty'],
-  receiveDate:['receive date','received','入庫日','收貨日','in date','receiving date','recv date','入倉日','receive'],
+  receiveDate:['storage date','stock date','入庫日期','receive date','received','入庫日','收貨日','in date','receiving date','recv date','入倉日','receive'],
   packingDate:['packing date','裝箱日','pack date','packed'],
   inspectionDate:['inspection date','驗貨日','inspect date','qc date','inspection','final inspection'],
   shipmentDate:['shipment date','出貨日','ship date','shipped','delivery date','出倉日','shipping date'],
@@ -1228,6 +1228,22 @@ function isSummarySheetName(name){
   return /summary|產量|產值|彙總|summary_/i.test(String(name||''));
 }
 
+// J53：ERP 匯出的「列表日期:2023/05/29」
+function fgListDate(aoa){
+  for(let i=0;i<Math.min(6,aoa.length);i++){ const t=(aoa[i]||[]).map(c=>String(c==null?'':c)).join(' ');
+    const m=t.match(/列表日期\s*[:：]?\s*(\d{4})[\/.-](\d{1,2})[\/.-](\d{1,2})/); if(m) return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0'); }
+  return '';
+}
+// J53：Summary 分頁的「AS OF …」與 Grand Total（件數）→ 和匯入件數核對；多個 Summary 取最新的 AS OF
+function fgSumTotal(aoa, tag){
+  let asof='', tot=null;
+  for(let i=0;i<aoa.length;i++){ const row=aoa[i]||[]; const t=row.map(c=>String(c==null?'':c)).join(' ');
+    if(!asof){ const m=t.match(/as of\s+(.+)$/i); if(m){ const d=new Date(m[1].replace(/-/g,' ')); if(!isNaN(d)) asof=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); } }
+    if(tot==null && /grand total/i.test(t)){ const n=row.map(Number).find(v=>!isNaN(v)&&v>0&&String(v)!==''); if(n!=null) tot=n; } }
+  if(tot==null) return;
+  if(!pendingSumTotal || (asof && asof>(pendingSumTotal.asof||''))) pendingSumTotal={asof, tot, name:tag};
+}
+
 // 分頁路由：Summary 略過 / 入庫明細→FG / 工作表1→order_ref / 其他→通用解析
 function parseWorkbook(wb, srcName){
   let all=[];
@@ -1235,7 +1251,11 @@ function parseWorkbook(wb, srcName){
     const ws=wb.Sheets[sn];
     const aoa=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''});
     const tag=srcName+' › '+sn;
-    if(isSummarySheetName(sn)){ pendingSummarySheets.push({name:tag, rows:aoa.length}); return; }   // Summary：只驗證
+    if(isSummarySheetName(sn)){ pendingSummarySheets.push({name:tag, rows:aoa.length}); fgSumTotal(aoa, tag); return; }   // Summary：只驗證
+    const base=String(sn).replace(/\s*\(\d+\)\s*$/,'');                                                   // J53：「WPL STOCK (2)」這類舊副本，有同名正本就不匯入（Summary 也不算它）
+    if(base!==sn && wb.SheetNames.includes(base)){ pendingSkipped.push({name:tag, why:'副本分頁（已有「'+base+'」）'}); return; }
+    const ld=fgListDate(aoa);                                                                        // J53：ERP 列表日期超過一年 → 不當交期參考
+    if(ld && detectOrderRefSheet(aoa) && (Date.now()-new Date(ld+'T00:00:00'))>365*864e5){ pendingSkipped.push({name:tag, why:'列表日期 '+ld+'，超過一年，不更新交期參考'}); return; }
     const det=detectFGInboundSheet(aoa);
     if(det){                                                                                        // 成品入庫明細 → FG
       const {records,stats}=parseFGInboundAOA(aoa, tag);
@@ -1301,7 +1321,7 @@ window.dzSelect=e=>handleFiles([...e.target.files]);
 
 async function handleFiles(files){
   pendingRecs=[]; pendingFiles=[];
-  pendingOrderRef=[]; pendingInStats=null; pendingSummarySheets=[];   // v1.1 重置
+  pendingOrderRef=[]; pendingInStats=null; pendingSummarySheets=[]; pendingSkipped=[]; pendingSumTotal=null;   // v1.1 重置
   const listEl=document.getElementById('fileList');
   listEl.innerHTML='';
   for(const f of files){
@@ -1345,6 +1365,9 @@ function renderPreview(){
       </div>` : '';
   const refLine = pendingOrderRef.length ? `<div style="font-size:12px;color:#0369a1;margin-top:4px">📑 工作表1（交期參考）：<b>${fmt(pendingOrderRef.length)}</b> 筆訂單 → 將寫入 PO 交期比對（不計入 FG 庫存）</div>` : '';
   const sumLine = pendingSummarySheets.length ? `<div style="font-size:12px;color:#6b7a9e;margin-top:4px">📊 Summary 分頁 ${pendingSummarySheets.length} 個 → 僅供驗證，不匯入</div>` : '';
+  const skipLine = pendingSkipped.length ? `<div style="font-size:12px;color:#92400e;margin-top:4px">⏭ 略過 ${pendingSkipped.length} 個分頁（不匯入）：${pendingSkipped.map(x=>escAttr(x.name.split(' › ').pop())+'＝'+escAttr(x.why)).join('；')}</div>` : '';
+  const chkLine = pendingSumTotal ? (()=>{ const stk=pendingRecs.filter(r=>!isInbound(r)).reduce((s,r)=>s+num(r.pcs),0); const ok=Math.round(stk)===Math.round(pendingSumTotal.tot);
+    return `<div style="font-size:12px;margin-top:4px;color:${ok?'#065f46':'#991b1b'}">${ok?'✅':'❌'} 和 Summary${pendingSumTotal.asof?'（AS OF '+pendingSumTotal.asof+'）':''} 核對：明細 ${fmt(stk)} PCS ／ Summary ${fmt(pendingSumTotal.tot)} PCS${ok?'':' → 數字不符，請先確認再存入'}</div>` })() : '';
   el.innerHTML=`
     <div class="preview-file">
       ${pendingFiles.map(f=>`<div style="font-size:12px">📄 <b>${escAttr(f.name)}</b> → ${f.count} 筆</div>`).join('')}
@@ -1356,7 +1379,7 @@ function renderPreview(){
         <span class="preview-line">${pos.length} PO</span>
         <span class="preview-line">${dates.length?dates[0]+' ~ '+dates[dates.length-1]:'無日期'}</span>
       </div>
-      ${errLines}${refLine}${sumLine}
+      ${errLines}${refLine}${sumLine}${skipLine}${chkLine}
     </div>
     <button class="btn btn-y" onclick="confirmImport()">✅ 確認存入（自動去重）</button>
     <button class="btn btn-g" onclick="pendingRecs=[];pendingOrderRef=[];pendingInStats=null;pendingSummarySheets=[];document.getElementById('previewArea').innerHTML='';document.getElementById('fileList').innerHTML=''">取消</button>`;
