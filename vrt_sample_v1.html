@@ -102,7 +102,7 @@ const toRow=r=>[r.date,(S.KIND[r.kind]||S.KIND.other)[2],r.cust,r.style,r.color,
 let SG='month';
 const SFAMS=[['support','🏭 支援車縫','🏭 Production support'],['sample','🧪 客戶打樣','🧪 Customer samples'],['dev','💡 開發樣','💡 Development'],['marker','📐 馬克排版','📐 Markers']];
 const sFam=r=>{try{if(window.VRTSampleWorkflow&&VRTSampleWorkflow.family)return VRTSampleWorkflow.family(r)}catch(_){}return r.kind==='prod'?'support':isMk(r)?'marker':'sample'};
-function sJump(p){FM=p;FK='';KF='all';VIEW='day';render();window.scrollTo(0,0);const hit=q=>{const e=document.querySelector('[data-bucket="'+q+'"]');if(e){e.click();return true}return false};if(hit(p))return;const a=document.querySelector('[data-unit=all]');if(a){a.click();if(hit(p))return;if(p.length===7&&hit(p.slice(0,4)))hit(p)}}
+function sJump(p){FM=p;FK='';KF='all';VIEW='day';render();window.scrollTo(0,0);const hit=q=>{const e=document.querySelector('[data-bucket="'+q+'"]');if(e&&e.onclick){e.onclick();return true}return false};if(hit(p))return;const a=document.querySelector('[data-unit=all]');if(a&&a.onclick){a.onclick();if(hit(p))return;if(p.length===7&&hit(p.slice(0,4)))hit(p)}}
 function sumView(){const all=rows(),len=SG==='year'?4:7,B=new Map();let nod=0;
   all.forEach(r=>{const d=String(r.date||'');if(!/^\d{4}-\d{2}/.test(d)){nod++;return}const k=d.slice(0,len);let b=B.get(k);if(!b)B.set(k,b={n:0,q:0,mk:0,k:{},days:new Set()});b.n++;b.q+=(+r.qty||0);if(isMk(r))b.mk++;const fm=sFam(r);b.k[fm]=(b.k[fm]||0)+1;b.days.add(d.slice(0,10))});
   const keys=[...B.keys()].sort().reverse(),used=SFAMS.filter(k=>keys.some(p=>B.get(p).k[k[0]]));
