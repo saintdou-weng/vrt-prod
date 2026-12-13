@@ -14,4 +14,12 @@ const got=scan.pictures.map(p=>{const rows=X.utils.sheet_to_json(wb.Sheets[wb.Sh
 assert.deepStrictEqual(got.map(x=>x.slice(0,3)),[['ACC',4,'ACC-001'],['ACC',5,'ACC-002'],['ACC',6,'BTN-17'],['ACC',7,'ZIP-5A'],['ACC',8,'LBL-900'],['ACC',9,'ACC-001'],['ACC',11,''],['Sheet2',2,'SEC-01']]);
 assert.strictEqual(got[0][3],got[5][3],'same photo on same code is an identical image (dedupe key)');
 assert.notStrictEqual(got[0][3],got[2][3],'different rows keep their own photo');
-console.log('photo-import-legacy-xls: ok');
+/* v1.12: every drawing comes back from readLegacyXls; a picture on a row with no data is kept (unmatched), never dropped */
+(async()=>{const s2=src.indexOf('function legacyPictures('),e2=src.indexOf('\n',src.indexOf("log(file.name+'\uff1aBIFF8"))+3;
+  const read=new Function('g','script',src.slice(s2,e2)+';return readLegacyXls;')({XLSX:X},async()=>{});const logs=[];
+  const out=await read({name:'t.xls',arrayBuffer:async()=>buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.length)},m=>logs.push(m));
+  assert.strictEqual(out.length,scan.pictures.length,'no picture dropped');
+  assert(out.every(o=>o.blob&&o.src&&Array.isArray(o.texts)),'each entry has blob, src, texts');
+  assert(/drawings 8 \//.test(logs[logs.length-1]),'summary log');
+  console.log('photo-import-legacy-xls: ok');})().catch(e=>{console.error(e);process.exit(1)});
+

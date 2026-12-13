@@ -128,17 +128,18 @@ async function readLegacyXls(file,log){
   if(!g.XLSX?.CFB)await script('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
   const X=g.XLSX,buf=new Uint8Array(await file.arrayBuffer()),cfb=X.CFB.read(buf,{type:'array'}),entry=X.CFB.find(cfb,'Workbook')||X.CFB.find(cfb,'Book');
   if(!entry?.content)throw Error('Cannot locate BIFF8 Workbook stream / 找不到舊版 Excel 活頁簿');
-  const wb=X.read(buf,{type:'array'}),scan=legacyPictures(new Uint8Array(entry.content)),out=[];
+  const wb=X.read(buf,{type:'array'}),scan=legacyPictures(new Uint8Array(entry.content)),out=[],sheetRows={};let empty=0;
   for(const im of scan.pictures){
     const name=wb.SheetNames[im.sheet];if(!name){log('Unmatched drawing sheet / 圖片工作表未配對');continue;}
-    const rows=X.utils.sheet_to_json(wb.Sheets[name],{header:1,defval:'',raw:false,range:0,blankrows:true});
+    const rows=sheetRows[name]||(sheetRows[name]=X.utils.sheet_to_json(wb.Sheets[name],{header:1,defval:'',raw:false,range:0,blankrows:true}));
     const row=rows[im.row]||[];let head=[],best=0;
     for(let i=0;i<Math.min(im.row,25);i++){const h=rows[i]||[],score=h.filter(x=>/code|item|name|description|picture|photo|fabric|料號|名稱|照片|accessor/i.test(String(x))).length;if(score>best){best=score;head=h;}}
     const cells=row.map((x,col)=>({col,text:String(x??'').trim(),head:String(head[col]||'')})).filter(x=>x.col!==im.col&&x.text);
-    if(!cells.length){log(name+' row '+(im.row+1)+': no item data / 無料號資料');continue;}
+    /* v1.12 錨點落在沒資料的列（另存舊檔偶爾位移）：照片不丟，列為未配對讓人手動指定 */
+    if(!cells.length){empty++;log(name+' row '+(im.row+1)+': no item data, kept as unmatched / 無料號資料，列入未配對');}
     out.push({blob:new Blob([im.bytes],{type:im.mime}),texts:cells.map(c=>c.text),cells,head:head.join(' | '),src:file.name+' · '+name+' 第 '+(im.row+1)+' 列'});
   }
-  log(file.name+'：BIFF8 drawings '+scan.pictures.length+' / matched rows '+out.length+' / unsupported '+scan.unsupported);return out;
+  log(file.name+'：BIFF8 drawings '+scan.pictures.length+' / rows with data '+(out.length-empty)+' / no data '+empty+' / unsupported '+scan.unsupported);return out;
 }
 
 /* ── 圖片表格：找表格線 → 每一列切出照片 ── */
@@ -363,5 +364,5 @@ function open(opt){opt=opt||{};const P=g.VRTPhotos;if(!P)return;const DOMS=P.DOM
       rows.forEach(r=>{const k=r.match?r.match.key:r.newName;if(r.render&&k&&P.summary&&P.summary(dom,k).ref>0){r.on=false;r.hadRef=true}});
       {const seen=new Map();rows.forEach(r=>{const k=r.match?r.match.key:r.newName;if(!k)return;if(seen.has(k)){r.dupRow=seen.get(k)}else seen.set(k,r.src)});}log('✅ 共 '+rows.length+' 列，自動對到 '+rows.filter(r=>r.match).length+' 列，請核對後按匯入');paint()}
   paint();loadItems().then(()=>{if(opt.files&&opt.files.length)handle(opt.files)})}
-g.VRTPhotoImport={version:'1.11.0',exactItem,importReviewed,legacyPictures,readLegacyXls,unzip,codeOfName,open,readXlsx,readPdf,readDocx,expandFiles,gridCut,parseRow,score};
+g.VRTPhotoImport={version:'1.12.0',exactItem,importReviewed,legacyPictures,readLegacyXls,unzip,codeOfName,open,readXlsx,readPdf,readDocx,expandFiles,gridCut,parseRow,score};
 })(window);
