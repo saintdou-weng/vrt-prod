@@ -89,3 +89,6 @@ function init(){css();
 if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',init);else init();
 g.VRTUiFx={version:'1.0.0',toTop,refresh:tick};
 })(window);
+
+/* Shared one-time page entry; existing chart replay and platform preferences stay unchanged. */
+(function(w,d){if(w.VRTPageEntrance||d.querySelector('script[data-vrt-page-entrance]'))return;var s=d.createElement('script');s.src='https://saintdou-weng.github.io/ac-admin/shared/vrt-page-entrance-v1.js?v=20261214.1';s.defer=true;s.setAttribute('data-vrt-page-entrance','1');(d.head||d.documentElement).appendChild(s)})(window,document);
