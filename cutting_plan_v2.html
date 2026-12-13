@@ -319,7 +319,7 @@ select{cursor:pointer}
   <div class="frow">
     <button class="btn btn-g" onclick="navDay(-1)" style="padding:6px 10px;font-size:16px">◀</button>
     <label style="font-size:13px;color:#5b6b94" data-zh="日期" data-en="Date" data-km="ថ្ងៃ">日期</label>
-    <select id="dsel" onchange="renderDaily()"></select>
+    <select id="dsel" onchange="populateDailySel(); renderDaily()"></select>
     <button class="btn btn-g" onclick="navDay(1)" style="padding:6px 10px;font-size:16px">▶</button>
     <label style="font-size:13px;color:#5b6b94;margin-left:6px">PO</label>
     <select id="dpo" multiple data-vrt-multi data-vrt-key="cutplan-dpo" aria-label="PO" onchange="renderDaily()"><option value="">全部</option></select>
@@ -524,7 +524,7 @@ select{cursor:pointer}
 <div class="sec" id="sec-records">
   <div class="frow">
     <label style="font-size:13px;color:#5b6b94" data-zh="日期" data-en="Date" data-km="ថ្ងៃ">日期</label>
-    <select id="rDate" onchange="renderRecs()"><option value="" data-zh="全部" data-en="All" data-km="ទាំងអស់">全部</option></select>
+    <select id="rDate" onchange="populateRecSel(); renderRecs()"><option value="" data-zh="全部" data-en="All" data-km="ទាំងអស់">全部</option></select>
     <select id="rPO" multiple data-vrt-multi data-vrt-key="cutplan-rPO" aria-label="PO" onchange="renderRecs()"><option value="">PO 全部</option></select>
     <input type="text" id="rSearch" placeholder="🔍 款號/顏色/布種/操作員" oninput="renderRecs()" style="width:200px">
     <button class="btn btn-b" onclick="addRecord()" style="font-size:12px;padding:5px 12px">➕ <span data-zh="新增" data-en="Add" data-km="បន្ថែម">新增</span></button>
@@ -1481,7 +1481,7 @@ function populateRecSel(){
   const dates=uniqDates(); const pd=ds.value, pp=cpVals(dp);
   ds.innerHTML=`<option value="">${ts('all')}</option>`+dates.slice().reverse().map(d=>`<option value="${d}">${d}</option>`).join("");
   if(pd&&dates.includes(pd)) ds.value=pd;
-  const pos=[...new Set(DB.map(r=>r.po))].filter(Boolean).sort();
+  const pos=[...new Set(DB.filter(r=>!ds.value||normalizeDate(r.date)===ds.value).map(r=>r.po))].filter(Boolean).sort();
   dp.innerHTML=`<option value="">PO ${ts('all')}</option>`+pos.map(p=>`<option value="${p}">${p}</option>`).join("");
   cpKeep(dp,pp);
 }
