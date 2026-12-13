@@ -6,7 +6,7 @@
 'use strict';
 if(g.VRTAiReview)return;
 const E=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const SCAN_SRC='../ac-ga-exp/shared/vrt-log-scan.js?v=20261212.a48';
+const SCAN_SRC='../ac-ga-exp/shared/vrt-log-scan.js?v=20261213.t180';
 const PDF_SRC='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
 const loaded={};
 function script(u,ok){if(ok())return Promise.resolve();return loaded[u]||(loaded[u]=new Promise((res,rej)=>{const s=document.createElement('script');s.src=u;s.onload=()=>res();s.onerror=()=>{delete loaded[u];rej(Error('元件下載失敗，請檢查網路'))};document.head.appendChild(s)}))}
