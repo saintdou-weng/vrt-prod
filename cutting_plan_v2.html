@@ -322,7 +322,7 @@ select{cursor:pointer}
     <select id="dsel" onchange="renderDaily()"></select>
     <button class="btn btn-g" onclick="navDay(1)" style="padding:6px 10px;font-size:16px">▶</button>
     <label style="font-size:13px;color:#5b6b94;margin-left:6px">PO</label>
-    <select id="dpo" onchange="renderDaily()"><option value="">全部</option></select>
+    <select id="dpo" multiple data-vrt-multi data-vrt-key="cutplan-dpo" aria-label="PO" onchange="renderDaily()"><option value="">全部</option></select>
     <input type="text" id="dsearch" placeholder="🔍 款號/顏色/布種" oninput="renderDaily()" style="width:160px">
     <span id="dmeta" style="font-size:12px;color:#8b95b8;margin-left:auto"></span>
     <button class="btn btn-g" onclick="deleteWholeDay()" style="background:#fff0f0;color:#dc2626;border-color:#fca5a5;font-size:12px;padding:5px 12px">🗑 <span data-zh="刪除此日" data-en="Delete day" data-km="លុបថ្ងៃ">刪除此日</span></button>
@@ -525,7 +525,7 @@ select{cursor:pointer}
   <div class="frow">
     <label style="font-size:13px;color:#5b6b94" data-zh="日期" data-en="Date" data-km="ថ្ងៃ">日期</label>
     <select id="rDate" onchange="renderRecs()"><option value="" data-zh="全部" data-en="All" data-km="ទាំងអស់">全部</option></select>
-    <select id="rPO" onchange="renderRecs()"><option value="">PO 全部</option></select>
+    <select id="rPO" multiple data-vrt-multi data-vrt-key="cutplan-rPO" aria-label="PO" onchange="renderRecs()"><option value="">PO 全部</option></select>
     <input type="text" id="rSearch" placeholder="🔍 款號/顏色/布種/操作員" oninput="renderRecs()" style="width:200px">
     <button class="btn btn-b" onclick="addRecord()" style="font-size:12px;padding:5px 12px">➕ <span data-zh="新增" data-en="Add" data-km="បន្ថែម">新增</span></button>
     <span id="rmeta" style="font-size:12px;color:#8b95b8;margin-left:auto"></span>
@@ -1079,6 +1079,9 @@ function renderDBCard(){
 }
 
 // ══════════════════════ DAILY PLAN ══════════════════════
+/* D：PO 多選（共用 VRTMulti；空選＝全部） */
+function cpVals(el){return el?[...el.selectedOptions].map(o=>o.value).filter(Boolean):[];}
+function cpKeep(el,vals){[...el.options].forEach(o=>o.selected=!!o.value&&vals.includes(o.value));el._vrtMfRepaint&&el._vrtMfRepaint();}
 function uniqDates(){ return [...new Set(DB.map(r=>normalizeDate(r.date)).filter(Boolean))].sort(); }
 function populateDailySel(){
   const sel=document.getElementById("dsel"); const dates=uniqDates();
@@ -1086,9 +1089,10 @@ function populateDailySel(){
   sel.innerHTML=dates.map(d=>`<option value="${d}">${d}</option>`).join("");
   if(dates.length){ sel.value=(prev&&dates.includes(prev))?prev:dates[dates.length-1]; }
   // PO list for that date
-  const po=document.getElementById("dpo"); const cur=sel.value;
+  const po=document.getElementById("dpo"); const cur=sel.value; const keepPo=cpVals(po);
   const pos=[...new Set(DB.filter(r=>normalizeDate(r.date)===cur).map(r=>r.po))].filter(Boolean).sort();
   po.innerHTML=`<option value="">${ts('all')} PO</option>`+pos.map(p=>`<option value="${p}">${p}</option>`).join("");
+  cpKeep(po,keepPo);
 }
 function navDay(dir){ const sel=document.getElementById("dsel"); const dates=uniqDates();
   let i=dates.indexOf(sel.value); i=Math.max(0,Math.min(dates.length-1,i+dir)); sel.value=dates[i]; populateDailySel(); renderDaily(); }
@@ -1124,10 +1128,10 @@ function renderDaily(){
   if(!DB.length){ document.getElementById("dKpi").innerHTML=`<div class="empty" style="grid-column:1/-1"><div style="font-size:36px">📊</div>尚未匯入裁剪計畫</div>`;
     document.getElementById("dCards").innerHTML=""; document.getElementById("dTableCard").style.display="none"; document.getElementById("dAlerts").style.display="none"; return; }
   const date=document.getElementById("dsel").value;
-  const poF=document.getElementById("dpo").value;
+  const poF=cpVals(document.getElementById("dpo"));
   const q=(document.getElementById("dsearch").value||'').toLowerCase();
   let day=DB.filter(r=>normalizeDate(r.date)===date);
-  if(poF) day=day.filter(r=>r.po===poF);
+  if(poF.length) day=day.filter(r=>poF.includes(r.po));
   if(q) day=day.filter(r=>[r.style,r.color,r.fabric,r.size,r.po].some(v=>(v||'').toLowerCase().includes(q)));
   const st=computeStats(day);
   const isToday=date===todayStr();
@@ -1474,19 +1478,19 @@ function exportMarker(){
 // ══════════════════════ HISTORY RECORDS (CRUD) ══════════════════════
 function populateRecSel(){
   const ds=document.getElementById("rDate"); const dp=document.getElementById("rPO");
-  const dates=uniqDates(); const pd=ds.value, pp=dp.value;
+  const dates=uniqDates(); const pd=ds.value, pp=cpVals(dp);
   ds.innerHTML=`<option value="">${ts('all')}</option>`+dates.slice().reverse().map(d=>`<option value="${d}">${d}</option>`).join("");
   if(pd&&dates.includes(pd)) ds.value=pd;
   const pos=[...new Set(DB.map(r=>r.po))].filter(Boolean).sort();
   dp.innerHTML=`<option value="">PO ${ts('all')}</option>`+pos.map(p=>`<option value="${p}">${p}</option>`).join("");
-  if(pp&&pos.includes(pp)) dp.value=pp;
+  cpKeep(dp,pp);
 }
 function filteredRecs(){
-  const date=document.getElementById("rDate").value, po=document.getElementById("rPO").value;
+  const date=document.getElementById("rDate").value, po=cpVals(document.getElementById("rPO"));
   const q=(document.getElementById("rSearch").value||'').toLowerCase();
   let recs=DB.slice();
   if(date) recs=recs.filter(r=>normalizeDate(r.date)===date);
-  if(po) recs=recs.filter(r=>r.po===po);
+  if(po.length) recs=recs.filter(r=>po.includes(r.po));
   if(q) recs=recs.filter(r=>[r.style,r.color,r.fabric,r.operator,r.po,r.size,r.erpFab].some(v=>(v||'').toLowerCase().includes(q)));
   recs.sort((a,b)=>(normalizeDate(b.date)).localeCompare(normalizeDate(a.date))||(a.po||'').localeCompare(b.po||''));
   return recs;
@@ -2144,5 +2148,6 @@ window.addEventListener('load',function(){setTimeout(function(){try{if(window.VR
 <script src="vrt-inbox-v1.js?v=4.19.0"></script><script>/* v4.16 (修改指令 C) ☁ 待匯入 */try{VRTInbox.init({module:"cuttingplan",autoConfirm:async()=>{const c=[...document.querySelectorAll('input[type=checkbox][id*="onflict"]')].find(x=>x.offsetParent&&!x.checked);if(c)return false;const pa=document.getElementById('previewArea');if(pa&&pa.style.display==='none')return false;if(typeof confirmImport!=='function')return false;await confirmImport();return true},label:"📅 裁剪計劃",feed:f=>addFiles([f]),commit:()=>doImport(),multi:true})}catch(e){console.warn("VRTInbox init",e)}</script><script>/* 2026-12-01 按「確認存入」後告訴智慧匯入：這些檔真的匯入完成了 */try{if(typeof confirmImport==='function'){const _ci=confirmImport;window.confirmImport=confirmImport=async function(){const r=await _ci.apply(this,arguments);try{window.VRTSmartImport&&VRTSmartImport.markDone&&VRTSmartImport.markDone('cuttingplan')}catch(e){}return r}}}catch(e){}</script>
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
 <script src="vrt-smart-import-v1.js?v=20261212.e47"></script>
+<script src="../ac-ga-exp/shared/vrt-multi-filter.js?v=20261212.anchor2"></script><script>window.VRTMulti&&VRTMulti.auto()</script>
 </body>
 </html>
