@@ -1283,6 +1283,6 @@ try{window.VRTPhotos&&VRTPhotos.seed&&VRTPhotos.seed('photo_seed_fabric_20261117
 if(QR_SCAN){(async()=>{try{const raw=location.hash.slice(4).split('|');if(raw.length!==2)throw Error('Invalid QR');const k=decodeURIComponent(raw[0]),id=decodeURIComponent(raw[1]);if(!QR_KINDS.has(k)||!id||id.length>180||!REF[k])throw Error('Invalid QR');const rows=await REF[k]();const matches=rows.filter(x=>String(x.key)===id);if(matches.length!==1)throw Error('找不到唯一物品 / No unique matching record: '+id);SHEET.open([matches[0]],0)}catch(e){const st=$('#stage');st.textContent='⚠ '+e.message;const a=document.createElement('a');a.href='#'+HUBS[0].id;a.textContent='　返回 / Return';st.appendChild(a)}})()}else{if(!location.hash)location.replace('#'+HUBS[0].id);render();}
 })();
 </script>
-<script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-report-ref-v1.js?v=20261214.3" defer></script>
+<script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-report-ref-v1.js?v=20261214.4" defer></script>
 </body>
 </html>
