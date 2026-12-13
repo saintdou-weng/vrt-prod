@@ -93,7 +93,10 @@ function compare(){
  const bs=batches().filter(b=>sel.has(b.id)&&!b.voided);if(!bs.length)return null;
  const kind=bs[0].kind;if(bs.some(b=>b.kind!==kind))return{error:'布料和輔料的盤點紀錄請分開比對'};
  const date=$('fcSnap').value||snapDates(kind)[0];if(!date)return{error:'沒有 ERP 庫存快照可比對，請先在「智慧匯入」匯入庫存 Excel'};
- const snap=snapSource(kind,date),full=$('fcFull').checked;
+ return compareFor({kind,batches:bs,date,full:$('fcFull').checked});
+}
+function compareFor({kind,batches:bs,date,full}){
+ const snap=snapSource(kind,date);
  const cnt=bs.flatMap(b=>b.rows);
  // 比對粒度：盤點列有寫的欄位才當比對條件（布號必填；缸號、庫位、色號、尺寸有寫才比）
  const keyOf=r=>kind==='fabric'?[nItem(r.itemCode),nTxt(r.lotNumber),nLoc(r.location)]:[nItem(r.itemCode),nTxt(r.colorCode),nTxt(r.size)];
@@ -169,6 +172,6 @@ function mount(){
  s.addEventListener('click',e=>{const id=e.target.getAttribute&&e.target.getAttribute('data-fcvoid');if(id)voidBatch(id)});
 }
 async function open(){render();if(!pulled){await pull(true);render()}}
-g.VRTFabricCount={mount,render,compare,open,_rows:()=>C.rows};
+g.VRTFabricCount={mount,render,compare,compareFor,batches:()=>{loadC();return batches()},open,_rows:()=>C.rows};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
 })(window);
