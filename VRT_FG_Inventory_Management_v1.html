@@ -1606,7 +1606,13 @@ function poRiskRows(){
 const kpiCell=(n,l,color,unit)=>`<div class="kpi"><div class="kpi-n" style="${color?'color:'+color:''}">${typeof n==='number'?fmt(n):n}<span class="kpi-u">${unit||''}</span></div><div class="kpi-l">${l}</div></div>`;
 
 // 未出貨庫存列
-const unshipped=()=>FG.filter(r=>!r.shipmentDate);
+// J53（Paul 12/14：只算最新一份）：成品庫存月報是「當月全部庫存」的快照，只取最新一份；舊月份留在資料庫當歷史、不加總。
+// 入庫明細是流量（不是庫存）不計入；手動／其他收貨記錄只算最新月報日期之後的。沒有任何月報時維持原本算法。
+function fgSnapFile(r){const s=String(r&&r.src||'');return /FG Stock Report/i.test(s)?s.split(' › ')[0]:''}
+function fgSnapAsOf(f){const m=String(f).match(/as of\s+([A-Za-z]+)-(\d{1,2})-(\d{4})/i);if(!m)return '';const d=new Date(m[1]+' '+m[2]+', '+m[3]);return isNaN(d)?'':d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+let _fgSnapC=null;
+function fgLatestSnap(){if(_fgSnapC&&_fgSnapC.ref===FG&&_fgSnapC.n===FG.length)return _fgSnapC.v;let v=null;const seen={};FG.forEach(r=>{const f=fgSnapFile(r);if(!f||seen[f])return;seen[f]=1;const a=fgSnapAsOf(f);if(a&&(!v||a>v.asof||(a===v.asof&&!/^回補/.test(f))))v={file:f,asof:a}});_fgSnapC={ref:FG,n:FG.length,v};return v}
+const unshipped=()=>{const sn=fgLatestSnap();if(!sn)return FG.filter(r=>!r.shipmentDate);return FG.filter(r=>{if(r.shipmentDate)return false;const f=fgSnapFile(r);if(f)return f===sn.file;return !isInbound(r)&&String(r.receiveDate||'')>sn.asof})};
 const agingDays=r=>r.receiveDate?daysBetween(r.receiveDate,TODAY):0;
 function agingBucket(d){ return d<=3?0 : d<=7?1 : d<=15?2 : d<=30?3 : 4; }
 const AGING_LBL=['0~3 Days','4~7 Days','8~15 Days','16~30 Days','30+ Days'];
@@ -2439,6 +2445,7 @@ window.goTab=function(name, el){
 function updateHeader(){
   document.getElementById('hRecs').textContent=fmt(FG.length);
   document.getElementById('hPcs').textContent=fmt(unshipped().reduce((s,r)=>s+r.pcs,0));
+  try{const sn=fgLatestSnap(),el=document.getElementById('hPcs');if(el){el.title=sn?('只算最新成品庫存月報：'+sn.file+'（AS OF '+sn.asof+'）；舊月份留作歷史不加總 / Latest monthly stock report only; older months kept as history'):'';}}catch(e){}
   document.getElementById('hPOs').textContent=[...new Set(FG.map(r=>r.po).filter(Boolean))].length;
   if(navigator.storage&&navigator.storage.estimate){
     navigator.storage.estimate().then(e=>{
