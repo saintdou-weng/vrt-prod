@@ -190,7 +190,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',boot,{once:tru
   if(window.VRTPeriodDrill||document.querySelector('script[src*="period-drill.js"]'))return;
   var p=(location.pathname.split('/').pop()||'').toLowerCase();
   if(/^(vrt_hub_v1|sewing_v5|shipping_v2|production_v4|production_plan_capacity_v1|vrt_bom_management_v2_ai|vrt_production_weekly_report_generator_v3|portal_v2|vrt_report_reference)\.html$/.test(p))return;
-  var s=document.createElement('script');s.src='https://saintdou-weng.github.io/ac-admin/shared/period-drill.js?v=1.2';s.defer=true;(document.head||document.documentElement).appendChild(s);
+  var s=document.createElement('script');s.src='https://saintdou-weng.github.io/ac-admin/shared/period-drill.js?v=1.3';s.defer=true;(document.head||document.documentElement).appendChild(s);
 }catch(e){}})();
 
 /* 2026-12-14 I61：網路慢時第二次打開不再整頁重抓（vrt-sw.js，只快取本站頁面和程式；?nosw=1 可略過） */
@@ -198,4 +198,14 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',boot,{once:tru
   if(!('serviceWorker' in navigator)||location.hostname!=='saintdou-weng.github.io'||!/^\/vrt-prod\//.test(location.pathname)||/[?&]nosw=/.test(location.search))return;
   var go=function(){navigator.serviceWorker.register('/vrt-prod/vrt-sw.js',{scope:'/vrt-prod/'}).catch(function(){})};
   if(document.readyState==='complete')setTimeout(go,1500);else window.addEventListener('load',function(){setTimeout(go,1500)},{once:true});
+}catch(e){}})();
+
+/* 2026-12-14 I64：高棉文比中文小一號才看得清楚；高棉文模式下小於 12px 的高棉字一律放到 12px（切回中文／英文會還原）。 */
+(function(){try{
+  var d=document,KM=/[ក-៿]/,on=false,t=0;
+  function fix(){var w=d.createTreeWalker(d.body,NodeFilter.SHOW_TEXT),n,c=0;while((n=w.nextNode())&&c<6000){c++;var e=n.parentElement;if(!e||e.__kmfs||!KM.test(n.nodeValue))continue;e.__kmfs=1;var fs=parseFloat(getComputedStyle(e).fontSize);if(fs&&fs<12){e.setAttribute('data-kmfs',String(fs));e.style.fontSize='12px';on=true}}}
+  function undo(){if(!on)return;d.querySelectorAll('[data-kmfs]').forEach(function(e){e.style.fontSize='';e.removeAttribute('data-kmfs');e.__kmfs=0});d.querySelectorAll('*').forEach(function(e){if(e.__kmfs)e.__kmfs=0});on=false}
+  function run(){clearTimeout(t);t=setTimeout(function(){if(d.documentElement.lang==='km')fix();else undo()},500)}
+  function boot(){run();var mo=new MutationObserver(function(){if(d.documentElement.lang==='km'||on)run()});mo.observe(d.body,{childList:true,subtree:true,characterData:true});new MutationObserver(run).observe(d.documentElement,{attributes:true,attributeFilter:['lang']})}
+  if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 }catch(e){}})();

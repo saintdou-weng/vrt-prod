@@ -36,7 +36,7 @@
   const DICT={en:null,km:null},loading={};
   function scriptBase(){const s=[...document.getElementsByTagName('script')].find(x=>/vrt-i18n-v1\.js/.test(x.src||''));return s?s.src.replace(/vrt-i18n-v1\.js.*$/,''):''}
   function loadDict(l){if(l==='zh')return Promise.resolve(null);if(DICT[l])return Promise.resolve(DICT[l]);if(g['VRT_I18N_'+l.toUpperCase()]){DICT[l]=prep(g['VRT_I18N_'+l.toUpperCase()]);return Promise.resolve(DICT[l])}
-    if(loading[l])return loading[l];loading[l]=new Promise(res=>{const s=document.createElement('script');s.src=scriptBase()+'vrt-i18n-'+l+'.js?v=4.19.0';s.onload=()=>{const d=g['VRT_I18N_'+l.toUpperCase()];DICT[l]=d?prep(d):null;res(DICT[l])};s.onerror=()=>res(null);(document.head||document.documentElement).appendChild(s)});return loading[l]}
+    if(loading[l])return loading[l];loading[l]=new Promise(res=>{const s=document.createElement('script');s.src=scriptBase()+'vrt-i18n-'+l+'.js?v=4.19.1';s.onload=()=>{const d=g['VRT_I18N_'+l.toUpperCase()];DICT[l]=d?prep(d):null;res(DICT[l])};s.onerror=()=>res(null);(document.head||document.documentElement).appendChild(s)});return loading[l]}
   function prep(map){const exact=new Map(),pats=[];for(const k of Object.keys(map)){exact.set(k,map[k]);if(k.indexOf('{n}')>=0){const parts=k.split('{n}');const lit=parts.reduce((a,b)=>b.length>a.length?b:a,'');if(!CJK.test(lit)||lit.trim().length<2)continue;const re=new RegExp('^'+parts.map(p=>p.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('(.+?)')+'$');pats.push({lit,re,v:map[k],len:k.replace(/\{n\}/g,'').length})}}
     pats.sort((a,b)=>b.len-a.len);
     // reverse English → Khmer (km mode only; exact, words ≥ 4 chars with a lowercase letter, so codes like PO / ADI stay)
@@ -81,7 +81,7 @@
   const ORIG=new WeakMap(),DONE=new Set(),ATTRS=['placeholder','title','aria-label','alt'];
   const SKIP_TAG={SCRIPT:1,STYLE:1,TEXTAREA:1,NOSCRIPT:1,CODE:1,PRE:1};
   function skipEl(el){for(let e=el;e&&e.nodeType===1;e=e.parentElement){if(SKIP_TAG[e.tagName]||e.hasAttribute('data-no-i18n')||e.isContentEditable)return true}return false}
-  function doText(n){const v=n.nodeValue;if(!v||!v.trim())return;const prev=ORIG.get(n);if(prev&&prev.out===v)return;const r=translate(v);if(r==null||r===v)return;ORIG.set(n,{src:v,out:r});DONE.add(n);n.nodeValue=r}
+  function doText(n){const v=n.nodeValue;if(!v||!v.trim())return;if(v.trim()==='中'){const p=n.parentElement,b=p&&p.parentElement;if(b&&/\bEN\b/.test(b.textContent)&&/ខ្មែរ/.test(b.textContent))return}/* I64：語言切換鈕的「中」不能翻成 Medium／មធ្យម */const prev=ORIG.get(n);if(prev&&prev.out===v)return;const r=translate(v);if(r==null||r===v)return;ORIG.set(n,{src:v,out:r});DONE.add(n);n.nodeValue=r}
   function doAttrs(el){for(const a of ATTRS){if(!el.hasAttribute(a))continue;const v=el.getAttribute(a);const key='a:'+a;const st=ORIG.get(el)||{};if(st[key]&&st[key].out===v)continue;const r=/\n/.test(v)?translateLines(v):translate(v);if(r==null||r===v)continue;st[key]={src:v,out:r};ORIG.set(el,st);DONE.add(el);el.setAttribute(a,r)}
     if(el.tagName==='INPUT'&&/^(button|submit|reset)$/i.test(el.type)&&el.value){const st=ORIG.get(el)||{};const v=el.value;if(!(st.val&&st.val.out===v)){const r=translate(v);if(r&&r!==v){st.val={src:v,out:r};ORIG.set(el,st);DONE.add(el);el.value=r}}}}
   function walk(root){if(!root||lang==='zh'||!DICT[lang])return;if(root.nodeType===3){if(!skipEl(root.parentElement))doText(root);return}if(root.nodeType!==1&&root.nodeType!==9&&root.nodeType!==11)return;if(root.nodeType===1&&skipEl(root))return;
