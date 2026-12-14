@@ -209,3 +209,23 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',boot,{once:tru
   function boot(){run();var mo=new MutationObserver(function(){if(d.documentElement.lang==='km'||on)run()});mo.observe(d.body,{childList:true,subtree:true,characterData:true});new MutationObserver(run).observe(d.documentElement,{attributes:true,attributeFilter:['lang']})}
   if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 }catch(e){}})();
+
+/* 2026-12-14 I64：右上角固定的小標（VRT ERP、PROD 版本、智慧匯入）不能蓋住頁首的數字。
+   有被蓋到時，頁首右邊留出小標的寬度；只動頁首的右內距，不改任何資料。 */
+(function(){try{
+  var d=document;
+  function chips(){return [].filter.call(d.querySelectorAll('.vrt-badge,#vrtSiBtn'),function(e){var s=getComputedStyle(e);return s.position==='fixed'&&e.offsetWidth>0&&s.visibility!=='hidden'&&s.display!=='none'})}
+  function run(){
+    var W=innerWidth;if(W<700)return;var cs=chips();if(!cs.length)return;
+    var L=Math.min.apply(null,cs.map(function(e){return e.getBoundingClientRect().left})),T=Math.min.apply(null,cs.map(function(e){return e.getBoundingClientRect().top})),B=Math.max.apply(null,cs.map(function(e){return e.getBoundingClientRect().bottom}));
+    var hit=null;[].some.call(d.querySelectorAll('body *'),function(e){if(e.children.length||cs.some(function(c){return c===e||c.contains(e)}))return false;var s=getComputedStyle(e);if(s.position==='fixed')return false;var r=e.getBoundingClientRect();if(!r.width||!r.height||!e.textContent.trim())return false;if(r.top>B+2||r.bottom<T-2)return false;if(r.right>L-4&&r.left<W){hit=e;return true}return false});
+    if(!hit)return;
+    var h=hit;while(h.parentElement&&h.parentElement!==d.body&&h.getBoundingClientRect().width<W*0.8)h=h.parentElement;
+    if(h.hasAttribute('data-chipgap'))return;
+    var pr=parseFloat(getComputedStyle(h).paddingRight)||0,need=Math.ceil(W-L+8);
+    if(need>pr&&need<W*0.45){h.setAttribute('data-chipgap',String(pr));h.style.paddingRight=need+'px'}
+  }
+  var t=0;function later(){clearTimeout(t);t=setTimeout(run,1200)}
+  if(d.readyState==='complete')later();else addEventListener('load',later,{once:true});
+  addEventListener('resize',function(){[].forEach.call(d.querySelectorAll('[data-chipgap]'),function(h){h.style.paddingRight='';h.removeAttribute('data-chipgap')});later()});
+}catch(e){}})();
