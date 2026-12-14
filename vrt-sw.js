@@ -4,7 +4,7 @@
    只快取本站 /vrt-prod/ 底下的 html/js/css/json/字型/圖示；不碰 Google Apps Script、Telegram、IndexedDB 資料。
    緊急關閉：把 KILL 改成 true 部署，所有裝置下次打開會自動移除這個快取。
    測試要拿最新版：網址加 ?nosw=1 */
-const VER = 'vrt-sw-1';
+const VER = 'vrt-sw-2';
 const KILL = false;
 const OK_EXT = /\.(html?|js|css|json|woff2?|ttf|png|svg|ico|webp)$/i;
 
@@ -41,8 +41,8 @@ self.addEventListener('fetch', e => {
     const cache = await caches.open(VER);
     const key = keyOf(req);
     const hit = await cache.match(key);
-    const fresh = fetch(req, { cache: 'no-store' }).then(res => {
-      if (res && res.ok && res.type === 'basic') cache.put(key, res.clone()).catch(() => {});
+    const fresh = fetch(req.url, { cache: 'no-store', credentials: 'same-origin' }).then(res => {
+      if (res && res.ok && res.type === 'basic' && !res.redirected) cache.put(key, res.clone()).catch(() => {});
       return res;
     });
     if (hit) { e.waitUntil(fresh.catch(() => {})); return hit; }
