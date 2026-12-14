@@ -218,6 +218,8 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',boot,{once:tru
   function run(){
     var W=innerWidth;if(W<700)return;var cs=chips();if(!cs.length)return;
     var L=Math.min.apply(null,cs.map(function(e){return e.getBoundingClientRect().left})),T=Math.min.apply(null,cs.map(function(e){return e.getBoundingClientRect().top})),B=Math.max.apply(null,cs.map(function(e){return e.getBoundingClientRect().bottom}));
+    /* 頁面自己的固定按鈕（例如成品頁的 🌐 語言鈕）壓到小標時，往下移到小標下面 */
+    [].forEach.call(d.querySelectorAll('body > div, body > button, body > nav'),function(e){if(cs.indexOf(e)>=0||e.hasAttribute('data-chipmove'))return;var s=getComputedStyle(e);if(s.position!=='fixed'||!e.offsetWidth)return;var r=e.getBoundingClientRect();if(r.width>W*0.5||r.height>80)return;var over=cs.some(function(c){var q=c.getBoundingClientRect();return r.left<q.right&&r.right>q.left&&r.top<q.bottom&&r.bottom>q.top});if(over){e.setAttribute('data-chipmove',s.top);e.style.top=Math.round(B+4)+'px'}});
     var hit=null;[].some.call(d.querySelectorAll('body *'),function(e){if(e.children.length||cs.some(function(c){return c===e||c.contains(e)}))return false;var s=getComputedStyle(e);if(s.position==='fixed')return false;var r=e.getBoundingClientRect();if(!r.width||!r.height||!e.textContent.trim())return false;if(r.top>B+2||r.bottom<T-2)return false;if(r.right>L-4&&r.left<W){hit=e;return true}return false});
     if(!hit)return;
     var h=hit;while(h.parentElement&&h.parentElement!==d.body&&h.getBoundingClientRect().width<W*0.8)h=h.parentElement;
