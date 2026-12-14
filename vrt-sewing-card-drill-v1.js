@@ -5,10 +5,14 @@
   var d=document;
   function lang(){var l=(localStorage.getItem('vrt_ui_lang')||localStorage.getItem('sew_lang')||'zh');return l==='en'||l==='km'?l:'zh'}
   function T(zh,en,km){var l=lang();return l==='en'?en:l==='km'?km:zh}
-  function db(){try{return Array.isArray(DB)?DB:[]}catch(e){return Array.isArray(window.DB)?window.DB:[]}}
+  var PAGE=(location.pathname.split('/').pop()||'').toLowerCase();
+  /* 每頁：哪些卡片、資料從哪裡來。車縫＝儀表板卡片＋DB；裁剪＝頁首數字卡＋CUT */
+  var CFG=/^cutting_v3/.test(PAGE)?{sel:'.hstat',data:function(){try{return CUT}catch(e){return []}},val:function(c){var v=c.querySelector('.hstat-v');return v?v.textContent:''},lab:function(c){var l=c.querySelector('.hstat-l');return l?l.textContent:''},only:/裁剪|款號|cut|style|កាត់|ម៉ូដ/i}
+          :{sel:'#dashKpiGrid>div',data:function(){try{return DB}catch(e){return window.DB}},val:function(c){return c.children[1]?c.children[1].textContent:''},lab:function(c){return c.children[2]?c.children[2].textContent:''}};
+  function db(){var a=CFG.data();return Array.isArray(a)?a:[]}
   function ln(r){try{return normLineNo(r.lineNo||'')}catch(e){return String(r.lineNo||'')}}
   function dt(r){try{return normalizeDate(r.date)||''}catch(e){return String(r.date||'').slice(0,10)}}
-  function eff(rs){try{return Math.round(calcFactoryEff(rs).eff*10)/10}catch(e){return 0}}
+  function eff(rs){try{if(typeof calcFactoryEff==='function')return Math.round(calcFactoryEff(rs).eff*10)/10}catch(e){}var w=0,s=0;rs.forEach(function(r){var k=Number(r.workers)||1,e=Number(r.efficiency)||0;if(e>0){w+=k;s+=e*k}});return w?Math.round(s/w*10)/10:0}
   function pcs(rs){return rs.reduce(function(s,r){return s+(Number(r.pieces)||0)},0)}
   function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
   function n(x){return Number(x||0).toLocaleString()}
@@ -26,7 +30,7 @@
       '#vsdBox table{border-collapse:collapse;width:100%;font-size:13px}#vsdBox th{position:sticky;top:0;background:#e2e8f0;text-align:left;padding:6px;white-space:nowrap}'+
       '#vsdBox td{padding:6px;border-bottom:1px solid #e2e8f0;white-space:nowrap}#vsdBox tr.k{cursor:pointer}#vsdBox tr.k:hover td{background:#e0ecff}'+
       '#vsdBox .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px;margin-bottom:10px}#vsdBox .g div{background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:6px 8px}#vsdBox .g small{display:block;color:#64748b}'+
-      '#vsdBox h4{margin:10px 0 6px;font-size:13px}#dashKpiGrid>div{cursor:pointer}';
+      '#vsdBox h4{margin:10px 0 6px;font-size:13px}'+CFG.sel+'{cursor:pointer}';
     d.head.appendChild(st);
     box=d.createElement('div');box.id='vsdBox';box.setAttribute('data-no-i18n','');box.setAttribute('role','dialog');box.setAttribute('data-keynote','off');box.setAttribute('data-pkn-no','1');
     box.innerHTML='<div class="p"><div class="h"><button data-a="back">‹ '+T('上一層','Back','ថយក្រោយ')+'</button><b></b><button data-a="x">✕</button></div><div class="c"></div><div class="b"></div></div>';
@@ -80,7 +84,7 @@
     var L=ln(r),D=dt(r);
     return {title:T('紀錄','Record','កំណត់ត្រា')+' · '+D+' · '+L,short:D+' '+L,render:function(el){
       var skip={_id:1,id:1,__kmfs:1},g=d.createElement('div');g.className='g';
-      var LB={date:T('日期','Date','កាលបរិច្ឆេទ'),lineNo:T('線別','Line','ខ្សែ'),section:T('組別','Section','ផ្នែក'),styleNo:T('款號','Style','ម៉ូដ'),po:'PO',selfKey:T('自編單號','Self key','លេខខ្លួនឯង'),color:T('顏色','Color','ពណ៌'),size:T('尺碼','Size','ទំហំ'),pieces:T('件數','Pieces','ចំនួន'),cartons:T('箱數','Cartons','កេស'),workers:T('人數','Workers','កម្មករ'),efficiency:T('效率 %','Efficiency %','ប្រសិទ្ធភាព %'),attendedMinutes:T('出勤分鐘','Attended min','នាទីវត្តមាន'),producedMinutes:T('產出分鐘','Produced min','នាទីផលិត'),otWorkers:T('加班人數','OT workers','កម្មករបន្ថែមម៉ោង'),otPcs:T('加班件數','OT pieces','ចំនួនបន្ថែមម៉ោង'),remark:T('備註','Remark','កំណត់សម្គាល់'),tSrc:T('來源','Source','ប្រភព')};
+      var LB={date:T('日期','Date','កាលបរិច្ឆេទ'),lineNo:T('線別','Line','ខ្សែ'),section:T('組別','Section','ផ្នែក'),styleNo:T('款號','Style','ម៉ូដ'),po:'PO',selfKey:T('自編單號','Self key','លេខខ្លួនឯង'),color:T('顏色','Color','ពណ៌'),size:T('尺碼','Size','ទំហំ'),pieces:T('件數','Pieces','ចំនួន'),cartons:T('箱數','Cartons','កេស'),workers:T('人數','Workers','កម្មករ'),efficiency:T('效率 %','Efficiency %','ប្រសិទ្ធភាព %'),attendedMinutes:T('出勤分鐘','Attended min','នាទីវត្តមាន'),producedMinutes:T('產出分鐘','Produced min','នាទីផលិត'),otWorkers:T('加班人數','OT workers','កម្មករបន្ថែមម៉ោង'),otPcs:T('加班件數','OT pieces','ចំនួនបន្ថែមម៉ោង'),remark:T('備註','Remark','កំណត់សម្គាល់'),tSrc:T('來源','Source','ប្រភព'),fabricItem:T('布料','Fabric','ក្រណាត់'),fabricType:T('布種','Fabric type','ប្រភេទក្រណាត់'),colorCode:T('色號','Color code','លេខពណ៌'),ydsPerPcs:T('碼/件','Yds/pc','យ៉ាត/ឯកតា'),totalYds:T('總碼數','Total yds','យ៉ាតសរុប'),src:T('來源','Source','ប្រភព')};
       Object.keys(r).filter(function(k){return !skip[k]&&r[k]!==''&&r[k]!=null&&typeof r[k]!=='object'}).sort(function(a,b){return (LB[a]?0:1)-(LB[b]?0:1)}).forEach(function(k){var x=d.createElement('div');x.innerHTML='<small>'+esc(LB[k]||k)+'</small><b>'+esc(r[k])+'</b>';g.appendChild(x)});
       el.appendChild(g);
       var h=d.createElement('h4');h.textContent=T('同線近 15 天','Same line, last 15 days','ខ្សែដដែល ១៥ ថ្ងៃចុងក្រោយ')+' · '+L;el.appendChild(h);
@@ -99,9 +103,11 @@
   }
 
   d.addEventListener('click',function(e){
-    var card=e.target.closest&&e.target.closest('#dashKpiGrid>div');if(!card)return;
+    var card=e.target.closest&&e.target.closest(CFG.sel);if(!card)return;
     var all=db();if(!all.length)return;
-    var kids=card.children,val=(kids[1]&&kids[1].textContent||'').trim(),lab=(kids[2]&&kids[2].textContent||'').trim();
+    var val=String(CFG.val(card)||'').trim(),lab=String(CFG.lab(card)||'').trim();
+    if(CFG.only&&!CFG.only.test(lab))return;
+    e.preventDefault();e.stopPropagation();
     ui();stack=[];
     var lines={};all.forEach(function(r){lines[ln(r)]=1});
     if(lines[val]&&val){go(months(lab+' · '+val,all.filter(function(r){return ln(r)===val})));return}
