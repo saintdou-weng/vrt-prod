@@ -233,6 +233,8 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',boot,{once:tru
     if(need>pr&&need<W*0.45){h.setAttribute('data-chipgap',String(pr));h.style.paddingRight=need+'px'}
   }
   var t=0;function later(){clearTimeout(t);t=setTimeout(run,1200)}
-  if(d.readyState==='complete')later();else addEventListener('load',later,{once:true});
+  /* 頁首數字常在資料載入後才出現（例如布料頁的輔料項目），所以 5 秒、12 秒再各看一次 */
+  function boot2(){later();setTimeout(run,5000);setTimeout(run,12000)}
+  if(d.readyState==='complete')boot2();else addEventListener('load',boot2,{once:true});
   addEventListener('resize',function(){[].forEach.call(d.querySelectorAll('[data-chipgap]'),function(h){h.style.paddingRight='';h.removeAttribute('data-chipgap')});later()});
 }catch(e){}})();
