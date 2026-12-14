@@ -202,6 +202,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',boot,{once:tru
 
 /* 2026-12-14 I64：高棉文比中文小一號才看得清楚；高棉文模式下小於 12px 的高棉字一律放到 12px（切回中文／英文會還原）。 */
 (function(){try{
+  if(/[?&]nofix=/.test(location.search))return;
   var d=document,KM=/[ក-៿]/,on=false,t=0;
   function fix(){var w=d.createTreeWalker(d.body,NodeFilter.SHOW_TEXT),n,c=0;while((n=w.nextNode())&&c<6000){c++;var e=n.parentElement;if(!e||e.__kmfs||!KM.test(n.nodeValue))continue;e.__kmfs=1;var fs=parseFloat(getComputedStyle(e).fontSize);if(fs&&fs<12){e.setAttribute('data-kmfs',String(fs));e.style.fontSize='12px';on=true}}}
   function undo(){if(!on)return;d.querySelectorAll('[data-kmfs]').forEach(function(e){e.style.fontSize='';e.removeAttribute('data-kmfs');e.__kmfs=0});d.querySelectorAll('*').forEach(function(e){if(e.__kmfs)e.__kmfs=0});on=false}
@@ -215,12 +216,15 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',boot,{once:tru
 (function(){try{
   var d=document;
   function chips(){return [].filter.call(d.querySelectorAll('.vrt-badge,#vrtSiBtn'),function(e){var s=getComputedStyle(e);return s.position==='fixed'&&e.offsetWidth>0&&s.visibility!=='hidden'&&s.display!=='none'})}
+  if(/[?&]nofix=/.test(location.search))return;
   function run(){
     var W=innerWidth;if(W<700)return;var cs=chips();if(!cs.length)return;
     var L=Math.min.apply(null,cs.map(function(e){return e.getBoundingClientRect().left})),T=Math.min.apply(null,cs.map(function(e){return e.getBoundingClientRect().top})),B=Math.max.apply(null,cs.map(function(e){return e.getBoundingClientRect().bottom}));
     /* 頁面自己的固定按鈕（例如成品頁的 🌐 語言鈕）壓到小標時，往下移到小標下面 */
     [].forEach.call(d.querySelectorAll('body > div, body > button, body > nav'),function(e){if(cs.indexOf(e)>=0||e.hasAttribute('data-chipmove'))return;var s=getComputedStyle(e);if(s.position!=='fixed'||!e.offsetWidth)return;var r=e.getBoundingClientRect();if(r.width>W*0.5||r.height>80)return;var over=cs.some(function(c){var q=c.getBoundingClientRect();return r.left<q.right&&r.right>q.left&&r.top<q.bottom&&r.bottom>q.top});if(over){e.setAttribute('data-chipmove',s.top);e.style.top=Math.round(B+4)+'px'}});
-    var hit=null;[].some.call(d.querySelectorAll('body *'),function(e){if(e.children.length||cs.some(function(c){return c===e||c.contains(e)}))return false;var s=getComputedStyle(e);if(s.position==='fixed')return false;var r=e.getBoundingClientRect();if(!r.width||!r.height||!e.textContent.trim())return false;if(r.top>B+2||r.bottom<T-2)return false;if(r.right>L-4&&r.left<W){hit=e;return true}return false});
+    /* 只看小標底下那一小塊的點，不掃整頁（大頁面才不會卡） */
+    var hit=null,xs=[],ys=[T+3,(T+B)/2,B-3];for(var x=L+4;x<W-4;x+=24)xs.push(x);
+    for(var i=0;i<ys.length&&!hit;i++)for(var j=0;j<xs.length&&!hit;j++){var st=d.elementsFromPoint(xs[j],ys[i]);for(var k=0;k<st.length;k++){var e=st[k];if(e===d.body||e===d.documentElement)break;if(cs.some(function(c){return c===e||c.contains(e)}))continue;if(e.children.length||!e.textContent.trim())continue;if(getComputedStyle(e).position==='fixed')continue;hit=e;break}}
     if(!hit)return;
     var h=hit;while(h.parentElement&&h.parentElement!==d.body&&h.getBoundingClientRect().width<W*0.8)h=h.parentElement;
     if(h.hasAttribute('data-chipgap'))return;
