@@ -190,7 +190,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',boot,{once:tru
   if(window.VRTPeriodDrill||document.querySelector('script[src*="period-drill.js"]'))return;
   var p=(location.pathname.split('/').pop()||'').toLowerCase();
   if(/^(vrt_hub_v1|sewing_v5|shipping_v2|production_v4|production_plan_capacity_v1|vrt_bom_management_v2_ai|vrt_production_weekly_report_generator_v3|portal_v2|vrt_report_reference)\.html$/.test(p))return;
-  var s=document.createElement('script');s.src='https://saintdou-weng.github.io/ac-admin/shared/period-drill.js?v=1.1';s.defer=true;(document.head||document.documentElement).appendChild(s);
+  var s=document.createElement('script');s.src='https://saintdou-weng.github.io/ac-admin/shared/period-drill.js?v=1.2';s.defer=true;(document.head||document.documentElement).appendChild(s);
 }catch(e){}})();
 
 /* 2026-12-14 I61：網路慢時第二次打開不再整頁重抓（vrt-sw.js，只快取本站頁面和程式；?nosw=1 可略過） */
