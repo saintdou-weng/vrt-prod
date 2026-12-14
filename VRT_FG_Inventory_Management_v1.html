@@ -913,7 +913,8 @@ function statusBadge(r){
 function dedupFG(list){
   const map=new Map();
   (list||[]).forEach(r=>{
-    const k=[r.customer,r.po,r.orderNo,r.styleNo,r.color,r.size,r.sku,r.carton,r.receiveDate,r.shipmentDate,r.pcs].map(v=>v||'').join('|');
+    const sf=String(r&&r.src||'');   // J53：每份成品庫存月報是獨立快照，不同月份的同一批貨不可互相合併（否則舊月份會消失）
+    const k=[r.customer,r.po,r.orderNo,r.styleNo,r.color,r.size,r.sku,r.carton,r.receiveDate,r.shipmentDate,r.pcs,/FG Stock Report/i.test(sf)?sf.split(' › ')[0]:''].map(v=>v||'').join('|');
     if(!map.has(k)) map.set(k,r);
     else{ const ex=map.get(k); map.set(k,{...ex,...r}); } // 完全同鍵：以較完整者補齊欄位，不覆蓋 pcs
   });
