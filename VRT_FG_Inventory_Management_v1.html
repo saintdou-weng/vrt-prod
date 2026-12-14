@@ -808,6 +808,7 @@ async function saveFG(){
   const os=tx.objectStore(FG_ST);
   os.clear();
   FG.forEach(r=>os.put(r));
+  (window.FG_EXCL||[]).forEach(r=>os.put(r));   // J53：標記「不計入」的列照樣保存（不刪），只是不參與任何計算
   await new Promise((r,j)=>{tx.oncomplete=r;tx.onerror=j;});
   const mt=db.transaction('system_meta','readwrite');
   mt.objectStore('system_meta').put({key:'summary',recordCount:FG.length,savedAt:new Date().toISOString()});
@@ -825,6 +826,7 @@ async function loadFG(){
       const q=tx.objectStore(FG_ST).getAll();
       q.onsuccess=()=>res(q.result||[]); q.onerror=()=>res([]);
     });
+    window.FG_EXCL=FG.filter(r=>r&&r.excluded); FG=FG.filter(r=>!(r&&r.excluded));   // J53：舊月報副本分頁等「不計入」列保留在資料庫，不進統計
   }catch(e){ FG=[]; }
 }
 
