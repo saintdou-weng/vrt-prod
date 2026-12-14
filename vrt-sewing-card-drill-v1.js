@@ -28,13 +28,14 @@
       '#vsdBox .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px;margin-bottom:10px}#vsdBox .g div{background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:6px 8px}#vsdBox .g small{display:block;color:#64748b}'+
       '#vsdBox h4{margin:10px 0 6px;font-size:13px}#dashKpiGrid>div{cursor:pointer}';
     d.head.appendChild(st);
-    box=d.createElement('div');box.id='vsdBox';box.setAttribute('data-no-i18n','');
+    box=d.createElement('div');box.id='vsdBox';box.setAttribute('data-no-i18n','');box.setAttribute('role','dialog');box.setAttribute('data-keynote','off');box.setAttribute('data-pkn-no','1');
     box.innerHTML='<div class="p"><div class="h"><button data-a="back">‹ '+T('上一層','Back','ថយក្រោយ')+'</button><b></b><button data-a="x">✕</button></div><div class="c"></div><div class="b"></div></div>';
     d.body.appendChild(box);body=box.querySelector('.b');crumb=box.querySelector('.c');
     box.addEventListener('click',function(e){
       if(e.target===box){close();return}
       var a=e.target.closest('[data-a]');if(a){if(a.dataset.a==='x')close();else back();return}
       var tr=e.target.closest('tr.k');if(tr&&tr._go)tr._go();
+      e.stopPropagation();
     });
     d.addEventListener('keydown',function(e){if(e.key==='Escape'&&box.classList.contains('on'))close()});
   }
@@ -49,7 +50,7 @@
   }
   function table(head,rows){
     var t=d.createElement('table');t.innerHTML='<thead><tr>'+head.map(function(h){return '<th>'+esc(h)+'</th>'}).join('')+'</tr></thead>';
-    var tb=d.createElement('tbody');rows.forEach(function(r){var tr=d.createElement('tr');tr.innerHTML=r.cells.join('');if(r.go){tr.className='k';tr._go=r.go}tb.appendChild(tr)});t.appendChild(tb);return t;
+    t.setAttribute('data-keynote','off');var tb=d.createElement('tbody');rows.forEach(function(r){var tr=d.createElement('tr');tr.innerHTML=r.cells.join('');if(r.go){tr.className='k';tr._go=r.go}tb.appendChild(tr)});t.appendChild(tb);t.dataset.vlDone=String(t.rows.length);return t;
   }
   function td(x,style){return '<td'+(style?' style="'+style+'"':'')+'>'+esc(x)+'</td>'}
 
