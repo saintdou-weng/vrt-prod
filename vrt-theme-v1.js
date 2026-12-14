@@ -183,3 +183,12 @@ let pending=new Set(),scheduled=false;function queue(root){if(root.nodeType!==1)
 function boot(){queue(d.body);new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes)queue(n)}).observe(d.body,{childList:true,subtree:true})}
 if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();
+
+/* 2026-12-14 I60：VRT 生產平台的表格也接上共用的「📅 月／年明細」（月→每天→每一筆→回原本那筆），和 AC 各平台同一套 period-drill。
+   已有自己下鑽的頁（Hub、車縫、出貨、生產、排單、BOM、週報、Portal）不加，避免重複入口。只讀畫面表格，不改資料。關閉：網址加 ?pd=off */
+(function(){try{
+  if(window.VRTPeriodDrill||document.querySelector('script[src*="period-drill.js"]'))return;
+  var p=(location.pathname.split('/').pop()||'').toLowerCase();
+  if(/^(vrt_hub_v1|sewing_v5|shipping_v2|production_v4|production_plan_capacity_v1|vrt_bom_management_v2_ai|vrt_production_weekly_report_generator_v3|portal_v2|vrt_report_reference)\.html$/.test(p))return;
+  var s=document.createElement('script');s.src='https://saintdou-weng.github.io/ac-admin/shared/period-drill.js?v=1.0';s.defer=true;(document.head||document.documentElement).appendChild(s);
+}catch(e){}})();
