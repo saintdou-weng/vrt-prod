@@ -914,7 +914,7 @@ function dedupFG(list){
   const map=new Map();
   (list||[]).forEach(r=>{
     const sf=String(r&&r.src||'');   // J53：每份成品庫存月報是獨立快照，不同月份的同一批貨不可互相合併（否則舊月份會消失）
-    const k=[r.customer,r.po,r.orderNo,r.styleNo,r.color,r.size,r.sku,r.carton,r.receiveDate,r.shipmentDate,r.pcs,/FG Stock Report/i.test(sf)?sf.split(' › ')[0]:''].map(v=>v||'').join('|');
+    const k=[r.customer,r.po,r.orderNo,r.styleNo,r.color,r.size,r.sku,r.carton,r.receiveDate,r.shipmentDate,r.pcs,/FG Stock Report/i.test(sf)?sf.split(' › ')[0]:'',(r&&r.j53FixedAt)?r.id:''].map(v=>v||'').join('|');   // 12/14 修正過的舊月報列一律保留，不再合併
     if(!map.has(k)) map.set(k,r);
     else{ const ex=map.get(k); map.set(k,{...ex,...r}); } // 完全同鍵：以較完整者補齊欄位，不覆蓋 pcs
   });
@@ -936,7 +936,7 @@ const HM={
   styleNo:['style','style no','款號','款式','item','item no','style#','model'],
   color:['color','colour','顏色','色'],
   size:['size','尺碼','尺寸','sz'],
-  sku:['sku','sku no','barcode','條碼','upc','article'],
+  sku:['sku','sku no','self key','自編單號','barcode','條碼','upc','article'],   // J53：月報的 Self Key 讓同 PO 同款的不同列分得開
   carton:['carton','ctn','ctns','箱數','carton qty','箱','cartons','ctn qty','boxes','total ctns'],
   pcs:['pcs','qty','quantity','件數','數量','pieces','total pcs','qty pcs','total qty'],
   receiveDate:['storage date','stock date','入庫日期','receive date','received','入庫日','收貨日','in date','receiving date','recv date','入倉日','receive'],
