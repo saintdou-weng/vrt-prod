@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-<script src="vrt-deploy-config.js?v=4.19.0"></script>
-<script src="vrt-platform-v40.js?v=4.60.6"></script>
-<meta charset="UTF-8"><script src="vrt-dialog-v1.js?v=4.19.0"></script><script src="vrt-i18n-v1.js?v=4.19.1"></script>
+<script src="vrt-deploy-config.js?v=20261216"></script>
+<script src="vrt-platform-v40.js?v=4.60.7"></script>
+<meta charset="UTF-8"><script src="vrt-dialog-v1.js?v=20261216"></script><script src="vrt-i18n-v1.js?v=20261216"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>車縫生產分析系統</title>
 <style>
@@ -168,7 +168,7 @@ select{background:#fff;border:1px solid #d0d5e8;color:#1e2640;padding:6px 10px;b
 <script src="vrt-smart-sync-v3.js?v=20261215.1"></script>
 <script src="vrt-auto-sync-v3.js?v=4.19.0"></script>
 <!-- VRT SMART SYNC 3.2 persistent incremental baseline -->
-<script src="vrt-theme-v1.js?v=20261215.3"></script>
+<script src="vrt-theme-v1.js?v=20261216.5"></script>
 <script src="vrt-sewing-card-drill-v1.js?v=1.2" defer></script>
 <script src="../ac-ga-exp/shared/vrt-multi-filter.js?v=20261212.anchor2"></script>
 <script>
@@ -40535,15 +40535,15 @@ window.wExport = wExport;
 /* PROD v3.4 HRA-style automatic reconcile; manual cloud buttons and original business logic remain unchanged. */
 window.addEventListener('load',function(){setTimeout(function(){try{if(window.VRTProdAutoSync)VRTProdAutoSync.install({key:'sewing',lockKey:'sewing',pull:async function(){return await (window.vcPull&&window.vcPull());},push:async function(){return await (window.vcPush&&window.vcPush());},canSync:function(){return !!VRTPlatform.getGasUrl();},startDelay:1200});}catch(e){console.warn('[VRT Auto sewing]',e)}},0)},{once:true});
 </script>
-<script src="vrt-schedule-variance-v1.js?v=20261208"></script>
-<script src="vrt-aps-v1.js?v=20261208"></script>
-<script src="vrt-tg-summary-v1.js?v=20261208"></script>
-<script src="vrt-telegram-v1.js?v=20261208"></script>
+<script src="vrt-schedule-variance-v1.js?v=20261216"></script>
+<script src="vrt-aps-v1.js?v=20261216"></script>
+<script src="vrt-tg-summary-v1.js?v=20261216"></script>
+<script src="vrt-telegram-v1.js?v=20261216"></script>
 <script>
 /* v4.14 每頁獨立 Telegram 摘要（日／週／月／年，中英雙語，與機器人同一份文字） */
 try{VRTTelegram.init({kind:"sewing",tool:"sewing",getData:()=>DB})}catch(e){console.warn("VRTTelegram init",e)}
 </script>
-<script src="vrt-inbox-v1.js?v=4.19.0"></script><script>/* v4.16 (修改指令 C) ☁ 待匯入 */try{VRTInbox.init({module:"sewing",autoConfirm:async()=>{const c=[...document.querySelectorAll('input[type=checkbox][id*="onflict"]')].find(x=>x.offsetParent&&!x.checked);if(c)return false;const pa=document.getElementById('previewArea');if(pa&&pa.style.display==='none')return false;if(typeof confirmImport!=='function')return false;await confirmImport();return true},label:"🧵 車縫",feed:f=>addFiles([f]),commit:()=>doImport(),multi:true})}catch(e){console.warn("VRTInbox init",e)}</script><script>/* 2026-12-01 按「確認存入」後告訴智慧匯入：這些檔真的匯入完成了 */try{if(typeof confirmImport==='function'){const _ci=confirmImport;window.confirmImport=confirmImport=async function(){const r=await _ci.apply(this,arguments);try{window.VRTSmartImport&&VRTSmartImport.markDone&&VRTSmartImport.markDone('sewing')}catch(e){}return r}}}catch(e){}</script>
+<script src="vrt-inbox-v1.js?v=20261216"></script><script>/* v4.16 (修改指令 C) ☁ 待匯入 */try{VRTInbox.init({module:"sewing",autoConfirm:async()=>{const c=[...document.querySelectorAll('input[type=checkbox][id*="onflict"]')].find(x=>x.offsetParent&&!x.checked);if(c)return false;const pa=document.getElementById('previewArea');if(pa&&pa.style.display==='none')return false;if(typeof confirmImport!=='function')return false;await confirmImport();return true},label:"🧵 車縫",feed:f=>addFiles([f]),commit:()=>doImport(),multi:true})}catch(e){console.warn("VRTInbox init",e)}</script><script>/* 2026-12-01 按「確認存入」後告訴智慧匯入：這些檔真的匯入完成了 */try{if(typeof confirmImport==='function'){const _ci=confirmImport;window.confirmImport=confirmImport=async function(){const r=await _ci.apply(this,arguments);try{window.VRTSmartImport&&VRTSmartImport.markDone&&VRTSmartImport.markDone('sewing')}catch(e){}return r}}}catch(e){}</script>
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
 <script src="vrt-smart-import-v1.js?v=20261212.e47"></script>
 <style>@media(max-width:760px){#effTableCard>div{max-width:100%;min-width:0;flex-wrap:wrap}#sec-records .frow{display:flex;flex-wrap:wrap;gap:6px}#sec-records .vrt-mf,#effTableCard .vrt-mf{flex:1 1 120px;min-width:0;max-width:100%}#effTableWrap{overflow-x:auto;max-width:100%}}</style><script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-section-fold-v1.js?v=20261212.1" defer></script>

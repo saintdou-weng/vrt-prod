@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="zh-TW"><head>
-<script src="vrt-deploy-config.js?v=4.19.0"></script>
-<script src="vrt-platform-v40.js?v=4.60.6"></script><meta charset="UTF-8"><script src="vrt-dialog-v1.js?v=4.19.0"></script><script src="vrt-i18n-v1.js?v=4.19.1"></script><meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="vrt-deploy-config.js?v=20261216"></script>
+<script src="vrt-platform-v40.js?v=4.60.7"></script><meta charset="UTF-8"><script src="vrt-dialog-v1.js?v=20261216"></script><script src="vrt-i18n-v1.js?v=20261216"></script><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>VRT Monthly Shipping v3.7</title><script src="vendor/xlsx.full.min.js"></script><style>
 *{box-sizing:border-box}html,body{margin:0;padding:0}body{font-family:"Microsoft JhengHei","Noto Sans TC","Noto Sans Khmer",Arial,sans-serif;background:#eef1f7;color:#1e2640;font-size:13px}
 .header{background:linear-gradient(135deg,#1e2640,#2d3658);padding:12px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -85,10 +85,10 @@ select,input{border:1px solid #d0d5e8;border-radius:7px;padding:7px 10px;backgro
   window.vrtCloudJson=async function(input,init){const r=await window.fetch(input,init),txt=await r.text();let d;try{d=txt?JSON.parse(txt):{}}catch(_){throw new Error('GAS 回傳非 JSON：'+txt.replace(/\s+/g,' ').slice(0,180))}if(!r.ok||d&&d.ok===false)throw new Error((d&&d.error)||('HTTP '+r.status));return d};
 })();
 </script>
-<script src="vrt-prod-storage-vnext.js?v=4.19.0"></script>
+<script src="vrt-prod-storage-vnext.js?v=20261216"></script>
 <script src="vrt-smart-sync-v3.js?v=20261215.1"></script>
 <script src="vrt-auto-sync-v3.js?v=4.19.0"></script>
-<script src="vrt-theme-v1.js?v=20261215.3"></script>
+<script src="vrt-theme-v1.js?v=20261216.5"></script>
 </head><body>
 <div class="header"><div class="logo">🚢</div><div><div class="htitle">VRT <span style="color:#fbbf24">Monthly Shipping</span> 控制中心</div><div class="hsub">Monthly Shipping Schedule only · v3.7 · v4.16 · <span id="cloudStatus">☁ Local only</span></div></div><div class="grow"></div><div class="hstats"><div class="hstat"><b id="hPieces">0</b><span>Pieces</span></div><div class="hstat"><b id="hCartons">0</b><span>Cartons</span></div></div><button class="hbtn" onclick="cloudPush()">☁↑</button><button class="hbtn" onclick="cloudPull()">☁↓</button><button class="hbtn" onclick="newShipment()">＋新增</button><button class="hbtn" onclick="exportXlsx()">匯出</button><button class="hbtn" onclick="goTab('import')">匯入</button></div>
 <div class="tabs"><div class="tab on" data-tab="dashboard" onclick="goTab('dashboard')">📊 儀錶板</div><div class="tab" data-tab="schedule" onclick="goTab('schedule')">🗓 月出貨排程</div><div class="tab" data-tab="trend" onclick="goTab('trend')">📆 月年趨勢</div><div class="tab" data-tab="revision" onclick="goTab('revision')">🔄 本月版本變更</div><div class="tab" data-tab="import" onclick="goTab('import')">📥 匯入</div></div>
@@ -173,13 +173,13 @@ async function vrtRestore413(file){try{const d=await VRTIO.readJSON(file);const 
   DATA=Object.assign({records:[],source:'',qa:[]},data);DATA.savedAt=new Date().toISOString();if(Array.isArray(d.versions))VERS=d.versions.slice(-12);const ms=months();MONTH=ms.length?ms[ms.length-1]:MONTH;await save();renderAll();vrtIoMsg413('已還原 '+DATA.records.length+' 筆 / restored')}catch(e){alert('還原失敗 / Restore failed: '+e.message)}}
 vrtIoButtons413(document.querySelector('.header'),[...document.querySelectorAll('.header .hbtn')].pop(),'hbtn');
 </script>
-<script src="vrt-tg-summary-v1.js?v=4.21.0"></script>
-<script src="vrt-telegram-v1.js?v=4.21.0"></script>
+<script src="vrt-tg-summary-v1.js?v=20261216"></script>
+<script src="vrt-telegram-v1.js?v=20261216"></script>
 <script>
 /* v4.14 每頁獨立 Telegram 摘要（日／週／月／年，中英雙語，與機器人同一份文字） */
 try{VRTTelegram.init({kind:"monthship",tool:"monthship",getData:()=>DATA.records})}catch(e){console.warn("VRTTelegram init",e)}
 </script>
-<script src="vrt-inbox-v1.js?v=4.19.0"></script><script>/* v4.16 (修改指令 C) ☁ 待匯入 */try{VRTInbox.init({module:"monthship",label:"🚢 月出貨",feed:f=>importFile(f),autoDone:true})}catch(e){console.warn("VRTInbox init",e)}</script>
+<script src="vrt-inbox-v1.js?v=20261216"></script><script>/* v4.16 (修改指令 C) ☁ 待匯入 */try{VRTInbox.init({module:"monthship",label:"🚢 月出貨",feed:f=>importFile(f),autoDone:true})}catch(e){console.warn("VRTInbox init",e)}</script>
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
 <script src="vrt-smart-import-v1.js?v=20261212.e47"></script>
 <script src="../ac-ga-exp/shared/vrt-multi-filter.js?v=20261212.anchor2"></script><script>window.VRTMulti&&VRTMulti.auto()</script></body></html>

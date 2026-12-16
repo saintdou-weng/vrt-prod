@@ -31,7 +31,9 @@
   b.innerHTML='<span style="font-size:15px">‹</span> 🏠 <b>'+O.name+'</b> 選單 Menu';
   b.style.cssText='font:600 13px/1 system-ui,"Noto Sans TC",sans-serif;color:#fff;background:#0f172a;text-decoration:none;display:flex;align-items:center;justify-content:center;gap:6px;padding:9px 14px;width:100%;box-sizing:border-box;position:relative;z-index:5';
   var bs=getComputedStyle(document.body);if((bs.display==='flex'&&!/column/.test(bs.flexDirection))||bs.display==='grid'){b.style.cssText+=';position:fixed;top:6px;left:50%;transform:translateX(-50%);width:auto;border-radius:999px;z-index:80;box-shadow:0 2px 10px rgba(15,23,42,.3);opacity:.94';document.body.appendChild(b)}
-  else document.body.insertBefore(b,document.body.firstChild);
+  else{document.body.insertBefore(b,document.body.firstChild);
+   /* 2026-12-16：語言切換（中／EN／ខ្មែរ）原本固定在最上面正中間，剛好蓋住這一條的「生產平台 選單 Menu」字 → 移到這一條右邊；手機上這一條字靠左，兩個不打架 */
+   document.body.classList.add('fxhome-bar');var sl=document.createElement('style');sl.textContent='body.fxhome-bar #vrtLangSw{left:auto!important;right:8px!important;transform:none!important;top:5px!important}@media(max-width:560px){body.fxhome-bar #fx-home{justify-content:flex-start!important}}';document.head.appendChild(sl)}
   /* 生產平台：右上小標與智慧匯入鈕原本貼在最上面，往下讓開這一條 */document.body.classList.add('fxhome');var st=document.createElement('style');st.textContent='body.fxhome .vrt-badge,body.fxhome #vrtSiBtn{top:'+(b.offsetHeight+3)+'px!important}';document.head.appendChild(st)}catch(e){}}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){setTimeout(run,700)});else setTimeout(run,700)})();
 

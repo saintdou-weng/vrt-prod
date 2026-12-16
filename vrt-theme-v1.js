@@ -218,16 +218,21 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',boot,{once:tru
   var d=document;
   function chips(){return [].filter.call(d.querySelectorAll('.vrt-badge,#vrtSiBtn'),function(e){var s=getComputedStyle(e);return s.position==='fixed'&&e.offsetWidth>0&&s.visibility!=='hidden'&&s.display!=='none'})}
   if(/[?&]nofix=/.test(location.search))return;
+  /* 浮在上面的小東西（語言切換、其他固定鈕）裡面的按鈕不算頁首內容；整條固定的頁首照算 */
+  function inFixed(e){for(;e&&e!==d.body;e=e.parentElement){if(getComputedStyle(e).position==='fixed'&&e.getBoundingClientRect().width<innerWidth*0.6)return true}return false}
   function run(){
-    var W=innerWidth;if(W<700)return;var cs=chips();if(!cs.length)return;
+    var W=innerWidth,M=W<700;var cs=chips();if(!cs.length)return;
     var L=Math.min.apply(null,cs.map(function(e){return e.getBoundingClientRect().left})),T=Math.min.apply(null,cs.map(function(e){return e.getBoundingClientRect().top})),B=Math.max.apply(null,cs.map(function(e){return e.getBoundingClientRect().bottom}));
     /* 頁面自己的固定按鈕（例如成品頁的 🌐 語言鈕）壓到小標時，往下移到小標下面 */
-    [].forEach.call(d.querySelectorAll('body > div, body > button, body > nav'),function(e){if(cs.indexOf(e)>=0||e.hasAttribute('data-chipmove'))return;var s=getComputedStyle(e);if(s.position!=='fixed'||!e.offsetWidth)return;var r=e.getBoundingClientRect();if(r.width>W*0.5||r.height>80)return;var over=cs.some(function(c){var q=c.getBoundingClientRect();return r.left<q.right&&r.right>q.left&&r.top<q.bottom&&r.bottom>q.top});if(over){e.setAttribute('data-chipmove',s.top);e.style.top=Math.round(B+4)+'px';if(!d.getElementById('vrtChipMoveCss')){var st=d.createElement('style');st.id='vrtChipMoveCss';st.textContent='[data-chipmove] button,button[data-chipmove]{background:#1e3a5f!important;background-image:none!important;color:#fff!important;-webkit-text-fill-color:#fff!important;border-color:#1e3a5f!important;opacity:1!important}';(d.head||d.documentElement).appendChild(st)}}});
+    [].forEach.call(d.querySelectorAll('body > div, body > button, body > nav'),function(e){if(cs.indexOf(e)>=0||e.hasAttribute('data-chipmove'))return;var s=getComputedStyle(e);if(s.position!=='fixed'||!e.offsetWidth)return;var r=e.getBoundingClientRect();if(r.width>W*0.5||r.height>80)return;var over=cs.some(function(c){var q=c.getBoundingClientRect();return r.left<q.right&&r.right>q.left&&r.top<q.bottom&&r.bottom>q.top});if(over&&M&&e.id==='vrtLangSw'){/* 2026-12-16 手機：語言切換塞進左邊智慧匯入鈕與右邊小標之間的空位，不往下蓋到頁首標題 */var lr=4,rl=W-4;cs.forEach(function(c){var q=c.getBoundingClientRect();if(q.right<=W/2)lr=Math.max(lr,q.right);else if(q.left>=W/2)rl=Math.min(rl,q.left)});if(rl-lr>=r.width+6){e.setAttribute('data-chipmove',s.top);e.style.left=Math.round(lr+(rl-lr-r.width)/2)+'px';e.style.transform='none';e.style.top=Math.round(T)+'px';return}}
+    if(over){e.setAttribute('data-chipmove',s.top);e.style.top=Math.round(B+4)+'px';if(!d.getElementById('vrtChipMoveCss')){var st=d.createElement('style');st.id='vrtChipMoveCss';st.textContent='[data-chipmove] button,button[data-chipmove]{background:#1e3a5f!important;background-image:none!important;color:#fff!important;-webkit-text-fill-color:#fff!important;border-color:#1e3a5f!important;opacity:1!important}';(d.head||d.documentElement).appendChild(st)}}});
     /* 只看小標底下那一小塊的點，不掃整頁（大頁面才不會卡） */
     var hit=null,xs=[],ys=[T+3,(T+B)/2,B-3];for(var x=L+4;x<W-4;x+=24)xs.push(x);
-    for(var i=0;i<ys.length&&!hit;i++)for(var j=0;j<xs.length&&!hit;j++){var st=d.elementsFromPoint(xs[j],ys[i]);for(var k=0;k<st.length;k++){var e=st[k];if(e===d.body||e===d.documentElement)break;if(cs.some(function(c){return c===e||c.contains(e)}))continue;if(e.children.length||!e.textContent.trim())continue;if(getComputedStyle(e).position==='fixed')continue;hit=e;break}}
+    for(var i=0;i<ys.length&&!hit;i++)for(var j=0;j<xs.length&&!hit;j++){var st=d.elementsFromPoint(xs[j],ys[i]);for(var k=0;k<st.length;k++){var e=st[k];if(e===d.body||e===d.documentElement)break;if(cs.some(function(c){return c===e||c.contains(e)}))continue;if(!/^(BUTTON|SELECT|INPUT)$/.test(e.tagName)&&(e.children.length||!e.textContent.trim()))continue;if(inFixed(e))continue;hit=e;break}}
     if(!hit)return;
     var h=hit;while(h.parentElement&&h.parentElement!==d.body&&h.getBoundingClientRect().width<W*0.8)h=h.parentElement;
+    /* 2026-12-16 手機（<700px）右邊沒有空間可讓：改成頁首往下讓出小標的高度（例：PO 交期中心「＋新增」、報告參考的按鈕原本被小標蓋住） */
+    if(M){if(h.hasAttribute('data-chiptop'))return;var sh=Math.ceil(B+4-hit.getBoundingClientRect().top);if(sh>0&&sh<=70){var pt=parseFloat(getComputedStyle(h).paddingTop)||0;h.setAttribute('data-chiptop',String(pt));h.style.paddingTop=(pt+sh)+'px'}return}
     if(h.hasAttribute('data-chipgap'))return;
     var pr=parseFloat(getComputedStyle(h).paddingRight)||0,need=Math.ceil(W-L+8);
     if(need>pr&&need<W*0.45){h.setAttribute('data-chipgap',String(pr));h.style.paddingRight=need+'px'}
@@ -236,5 +241,5 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',boot,{once:tru
   /* 頁首數字常在資料載入後才出現（例如布料頁的輔料項目），所以 5 秒、12 秒再各看一次 */
   function boot2(){later();setTimeout(run,5000);setTimeout(run,12000)}
   if(d.readyState==='complete')boot2();else addEventListener('load',boot2,{once:true});
-  addEventListener('resize',function(){[].forEach.call(d.querySelectorAll('[data-chipgap]'),function(h){h.style.paddingRight='';h.removeAttribute('data-chipgap')});later()});
+  addEventListener('resize',function(){[].forEach.call(d.querySelectorAll('[data-chipgap]'),function(h){h.style.paddingRight='';h.removeAttribute('data-chipgap')});[].forEach.call(d.querySelectorAll('[data-chiptop]'),function(h){h.style.paddingTop='';h.removeAttribute('data-chiptop')});later()});
 }catch(e){}})();

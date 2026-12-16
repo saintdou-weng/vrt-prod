@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-<script src="vrt-deploy-config.js?v=4.19.0"></script>
-<script src="vrt-platform-v40.js?v=4.60.6"></script>
-<meta charset="UTF-8"><script src="vrt-dialog-v1.js?v=4.19.0"></script><script src="vrt-i18n-v1.js?v=4.19.1"></script>
+<script src="vrt-deploy-config.js?v=20261216"></script>
+<script src="vrt-platform-v40.js?v=4.60.7"></script>
+<meta charset="UTF-8"><script src="vrt-dialog-v1.js?v=20261216"></script><script src="vrt-i18n-v1.js?v=20261216"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>VRT 布料庫存管理 · Fabric Stock</title>
 <script src="vendor/xlsx.full.min.js"></script>
@@ -100,7 +100,7 @@ table.old-list col:nth-child(1){width:17%}table.old-list col:nth-child(2){width:
 </script>
 <script src="vrt-smart-sync-v3.js?v=20261215.1"></script>
 <script src="vrt-auto-sync-v3.js?v=4.19.0"></script>
-<style>.movement-tools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}#sec-movements input{min-height:44px;max-width:100%;padding:10px;font-size:16px}#sec-movements .tw{overflow:auto}#movementError43{color:#b91c1c}.detailgrid input,.detailgrid select{min-height:44px;max-width:100%}</style><script src="vrt-theme-v1.js?v=20261215.3"></script>
+<style>.movement-tools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}#sec-movements input{min-height:44px;max-width:100%;padding:10px;font-size:16px}#sec-movements .tw{overflow:auto}#movementError43{color:#b91c1c}.detailgrid input,.detailgrid select{min-height:44px;max-width:100%}</style><script src="vrt-theme-v1.js?v=20261216.5"></script>
 <script>function fabMv(el){return el?[...el.selectedOptions].map(o=>o.value).filter(Boolean):[]}function fabPick(el,v){[...el.options].forEach(o=>{o.selected=o.value===v});if(el._vrtMfRepaint)el._vrtMfRepaint()}</script>
 </head><body>
 <div class="header">
@@ -235,9 +235,9 @@ window.addEventListener('load',async()=>{window.VRT_LOCAL_READY=window.VRT_LOCAL
 window.addEventListener('load',function(){setTimeout(function(){try{if(window.VRTProdAutoSync)VRTProdAutoSync.install({key:'fabricstock',lockKey:'fabricstock',pull:async function(){return await (window.cloudPull&&window.cloudPull(true));},push:async function(){return await (window.cloudPush&&window.cloudPush());},canSync:function(){return !!(VRTPlatform.getGasUrl()||VRTPlatform.getGasUrl());},startDelay:1200});}catch(e){console.warn('[VRT Auto fabricstock]',e)}},0)},{once:true});
 </script>
 <script src="vrt-data-core-v39.js?v=4.19.0"></script>
-<script src="vrt-import-core-v40.js?v=4.19.1"></script>
+<script src="vrt-import-core-v40.js?v=20261216"></script>
 <script src="vrt-fabric-movement-v43.js?v=4.19.0"></script>
-<script src="vrt-item-photos-v1.js?v=4.63.0"></script>
+<script src="vrt-item-photos-v1.js?v=20261216"></script>
 <script src="vrt-fabric-v40.js?v=20261212.d51"></script><script src="vrt-fabric-item-v1.js?v=20261213.tm1"></script><script>/* v4.36 布料照片表的標準照（先比對雲端，已有就不放） */try{window.VRTPhotos&&VRTPhotos.seed&&VRTPhotos.seed('photo_seed_fabric_20261117.json')}catch(_){}</script>
 <script src="vrt-fabric-ui-v43.js?v=4.19.0"></script>
 <script src="vrt-io-v1.js?v=4.19.0"></script>
@@ -252,13 +252,13 @@ async function vrtRestore413(file){try{const d=await VRTIO.readJSON(file);const 
   DB=db;normalizeFabricDB();DB.movements=Array.isArray(DB.movements)?DB.movements:[];DB.tombstones=Array.isArray(DB.tombstones)?DB.tombstones:[];DB.editHistory=Array.isArray(DB.editHistory)?DB.editHistory:[];await save(true);renderDash();renderAccessory();if(typeof movementRender43==='function')try{movementRender43()}catch(_){}vrtIoMsg413('已還原 / restored')}catch(e){alert('還原失敗 / Restore failed: '+e.message)}}
 vrtIoButtons413(document.getElementById('vrtIoSlot413'),null,'btn btn-g');
 </script>
-<script src="vrt-tg-summary-v1.js?v=4.21.0"></script>
-<script src="vrt-telegram-v1.js?v=4.21.0"></script>
+<script src="vrt-tg-summary-v1.js?v=20261216"></script>
+<script src="vrt-telegram-v1.js?v=20261216"></script>
 <script>
 /* v4.14 每頁獨立 Telegram 摘要（日／週／月／年，中英雙語，與機器人同一份文字） */
 try{VRTTelegram.init({kind:"fabricstock",tool:"fabricstock",getData:()=>DB})}catch(e){console.warn("VRTTelegram init",e)}
 </script>
-<script src="vrt-inbox-v1.js?v=4.19.0"></script><script>/* v4.16 (修改指令 C) ☁ 待匯入 */try{VRTInbox.init({module:"fabricstock",label:"🧶 布料庫存",feed:f=>{pending=[...(pending||[]),f];showFiles()},commit:()=>doImport(),multi:true})}catch(e){console.warn("VRTInbox init",e)}</script>
+<script src="vrt-inbox-v1.js?v=20261216"></script><script>/* v4.16 (修改指令 C) ☁ 待匯入 */try{VRTInbox.init({module:"fabricstock",label:"🧶 布料庫存",feed:f=>{pending=[...(pending||[]),f];showFiles()},commit:()=>doImport(),multi:true})}catch(e){console.warn("VRTInbox init",e)}</script>
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
 <script src="vrt-smart-import-v1.js?v=20261212.e47"></script>
 <script src="vrt-fabric-count-v1.js?v=20261213.cnt3"></script>

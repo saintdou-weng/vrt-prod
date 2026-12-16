@@ -4,11 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>VRT 生產平台</title>
-<script src="vrt-deploy-config.js?v=4.25.0"></script>
-<script src="vrt-platform-v40.js?v=4.60.6"></script>
+<script src="vrt-deploy-config.js?v=20261216"></script>
+<script src="vrt-platform-v40.js?v=4.60.7"></script>
 <script>window.HUB_DEFER=/^#open=/.test(location.hash||'');/* 先套主題，免得閃一下 */(function(){var t='';try{t=localStorage.getItem('vrt_theme')||''}catch(e){}if(!t)t=(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';document.documentElement.setAttribute('data-theme',t)})();</script>
-<script src="vrt-theme-v1.js?v=20261215.3"></script>
-<script src="vrt-item-photos-v1.js?v=20261210.rekey1"></script>
+<script src="vrt-theme-v1.js?v=20261216.5"></script>
+<script src="vrt-item-photos-v1.js?v=20261216"></script>
 <script src="vrt-style-photo-audit-v1.js?v=20261206.styleaudit2"></script>
 <script src="vrt-photo-coverage-v1.js?v=20261210.pc3"></script>
 <script src="vrt-ie-source-audit-v1.js?v=20261206.ieaudit2"></script>
@@ -19,7 +19,7 @@
 <script src="vrt-effects-v1.js?v=20261203.1"></script>
 <script src="vrt-visual-enhance-v2.js?v=20261210.2" defer></script>
 <script src="vrt-ui-fx-v1.js?v=20261203.1"></script>
-<script src="vrt-sample-v1.js?v=1.0.0"></script>
+<script src="vrt-sample-v1.js?v=20261216"></script>
 <style>
 /* v4.25（2026-11-12）8 個入口：Paul 11/11 核可、11/12「還沒進行合併的動作」→ 這一頁就是合併後的入口。
    舊頁面和資料都不動：每個分頁就是原本那一頁（同一個網站，資料共用）。第一個分頁「📊 一覽」是新的：點卡片展開圖表＋明細，往下滑自動載入更多。 */
@@ -728,7 +728,7 @@ function sewerGroupsOld(){return once('sewer',async()=>{const db=await hrIdb();c
 /* v4.56（Paul 11/29）每一位員工都是一張卡（不只車工）：出勤、效率（🧪 模擬）、多能工、停工／支援，
    而且每一段都能再點下去 → 線別 → 款式 → 這條線的人 → 回到員工（循環）；同組同事、組長也能點。資料只讀 PSJHR 與平台雲端，不虛構。 */
 function empGroups(includeId){return once(includeId?'emp:'+includeId:'emp',async()=>{/* v4.61 同時開始讀：日報（車縫、品管）、人員雲端、PSJHR，不再一個等一個 */const PSW=loadTool('sewing',keepMonths(2)).catch(()=>({rows:[]})),PQC=loadTool('qc',keepMonths(2)).catch(()=>({rows:[]}));
-  await loadJs('vrt-people-v1.js?v=2.1.7');const VP=window.VRTPeople;if(!VP)throw new Error('人員模組載入失敗');const PCL=VP.loadCloud().catch(()=>{});
+  await loadJs('vrt-people-v1.js?v=20261216');const VP=window.VRTPeople;if(!VP)throw new Error('人員模組載入失敗');const PCL=VP.loadCloud().catch(()=>{});
   const h=await VP.loadHR();if(h.none||!h.people.length){const e=new Error('這台還沒有 PSJHR 員工資料。請先在這台打開一次 PSJHR（會自動下載），再回來這裡。');e.hr=true;throw e}
   await PCL;const map=VP.groupMap(),today=ymdToday();
   const {rows:sw}=await PSW;const days=lastDays(sw,30,r=>r.date),D=new Set(days);
