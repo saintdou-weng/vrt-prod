@@ -6,7 +6,7 @@
 (function(g){
 'use strict';
 if(g.VRTPhotos&&g.VRTPhotos.version)return;
-const VERSION='1.6.0',TOOL='item_photos',DBN='VRT_ItemPhotos';
+const VERSION='1.6.1',TOOL='item_photos',DBN='VRT_ItemPhotos';
 const DOMAINS=[
  ['fabric','🧶','布料','Fabric'],['accessory','🧷','輔料','Accessories'],['parts','🔩','零件','Spare parts'],['needle','🪡','針','Needles'],['defect','🔍','瑕疵','Defects'],
  ['customer','👥','客戶','Customers'],['style','📐','款式／BOM','Styles / BOM'],['ship','🚢','成品／出貨','FG / Shipping'],
@@ -215,8 +215,11 @@ async function image(hash){const loc=await idbGet('img',hash);if(loc&&loc.data)r
   const m=await manifest();const k='img_'+hash.slice(0,24);if(!m.hashes[k])return '';const rows=await bucket(k,m.hashes[k]);const r=rows.find(x=>x.hash===hash);if(r&&r.data){try{await idbPut('img',{hash,id:r.id,kind:'img',data:r.data,_smartBucket:k})}catch(err){if(err?.name!=='QuotaExceededError')throw err;}return r.data}return ''}
 let pushing=null,again=false;
 function push(){if(pushing){again=true;return pushing}return pushing=(async()=>{try{do{again=false;await pushOnce()}while(again)}finally{pushing=null}})()}
-async function pushOnce(){await ready;const pend=[...IDX.values()].filter(r=>r._pend);const pendIds=new Set(pend.map(r=>r.id));if(!pend.length)return;if(!gasUrl()){setStatus(`⚠️ ${pend.length} 張只在這台（沒有雲端設定）`,'warn');return}
-  setStatus(`☁↑ 上傳照片 ${pend.length} 張…`,'busy');
+/* 2026-12-16：原本全部待傳照片傳完才一次登記，中途關頁／跳頁／斷線整批作廢 → 永遠「幾百張待上傳」。改成每批 40 張：傳完一批就登記一批、清掉待傳標記，下一批接著傳。 */
+const PUSH_BATCH=40;
+async function pushOnce(){await ready;const allPend=[...IDX.values()].filter(r=>r._pend);if(!allPend.length)return;if(!gasUrl()){setStatus(`⚠️ ${allPend.length} 張只在這台（沒有雲端設定）`,'warn');return}
+  const pend=allPend.slice(0,PUSH_BATCH),pendIds=new Set(pend.map(r=>r.id)),left=allPend.length-pend.length;
+  setStatus(`☁↑ 上傳照片 ${pend.length} 張…`+(left?`（之後還有 ${left} 張）`:''),'busy');
   try{for(let attempt=0;attempt<2;attempt++){const m=await manifest();if(!m.exists&&m.legacy)throw new Error('雲端格式不符');
       const buckets={};const domains=[...new Set(pend.map(r=>r.domain))];
       for(const d of domains){const k='idx_'+d;let cloudRows=[];if(m.hashes[k])cloudRows=await bucket(k,m.hashes[k]);const map=new Map(cloudRows.filter(r=>r&&r.id).map(r=>[r.id,r]));
@@ -233,6 +236,7 @@ async function pushOnce(){await ready;const pend=[...IDX.values()].filter(r=>r._
       const done=[];for(const r of pend){const cur=IDX.get(r.id);if(cur&&cur._pend){const n=clean(cur);IDX.set(n.id,n);done.push(n)}}if(done.length)await idbPutMany('idx',done);
       for(const h of hashes){const im=await idbGet('img',h);if(im&&im._pend)await idbPut('img',clean(im))}
       const seen=(await idbGet('kv','bh'))||{};Object.keys(newH).filter(k=>/^idx_/.test(k)).forEach(k=>seen[k]=newH[k]);await idbPut('kv',seen,'bh');
+      if(left){again=true;setStatus(`☁↑ 已上傳 ${pend.length} 張，還有 ${left} 張…`,'busy');emit();return}
       setStatus(`☁↑ 照片已上傳雲端（${pend.length} 筆）`,'ok');emit();return}}
   catch(e){setStatus(`⚠️ ${pend.length} 張照片還沒上傳：${e.message||e}（會自動重試）`,'warn');setTimeout(()=>push().catch(()=>{}),60000)}}
 
