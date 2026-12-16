@@ -6,7 +6,7 @@
 (function(g){
 'use strict';
 if(g.VRTPhotos&&g.VRTPhotos.version)return;
-const VERSION='1.6.2',TOOL='item_photos',DBN='VRT_ItemPhotos';
+const VERSION='1.6.3',TOOL='item_photos',DBN='VRT_ItemPhotos';
 const DOMAINS=[
  ['fabric','🧶','布料','Fabric'],['accessory','🧷','輔料','Accessories'],['parts','🔩','零件','Spare parts'],['needle','🪡','針','Needles'],['defect','🔍','瑕疵','Defects'],
  ['customer','👥','客戶','Customers'],['style','📐','款式／BOM','Styles / BOM'],['ship','🚢','成品／出貨','FG / Shipping'],
@@ -316,6 +316,8 @@ function viewer(list,i,opt){css();opt=opt||{};let k=i;const el=document.createEl
   paint()}
 
 /* ── 物品頁的「📷 照片」分頁 ── */
+/* 樣品照片：正面→背面→側面→其他 */
+const sideRank=r=>{const c=String(r.caption||'');return /正面|front/i.test(c)?0:/背面|back/i.test(c)?1:/側|side/i.test(c)?2:3};
 function mount(host,ctx){css();ready.then(()=>{if(!host.isConnected)return;draw2()});let month=ymNow(),cap='';
   const off=()=>listeners.delete(draw2);listeners.add(draw2);
   function draw2(){if(!host.isConnected){off();return}const ae=document.activeElement;if(ae&&host.contains(ae)&&ae.tagName==='INPUT'&&ae.type!=='file'){const sb=host.querySelector('.vp-st');if(sb){sb.className='vp-st '+st.type;sb.textContent=st.text}return}const a=itemRows(ctx.domain,ctx.key);const ref=a.filter(r=>r.slot==='ref').sort((x,y)=>(y.cover?1:0)-(x.cover?1:0)||String(y.at).localeCompare(String(x.at)));
@@ -325,7 +327,7 @@ function mount(host,ctx){css();ready.then(()=>{if(!host.isConnected)return;draw2
      <div class="vp-st ${st.type}">${E(st.text)}</div>
      <div class="vp-sec"><div class="vp-h"><b>⭐ 標準照（最正確的樣子）<small style="font-weight:400;color:var(--vp-mut)">Standard photo</small></b><span class="vp-n">${ref.length} 張</span><span class="vp-sp"></span>
        <label class="vp-btn">📷 上傳標準照 Upload<input type="file" accept="image/*" multiple data-slot="ref"></label></div>
-       ${ref.length>1&&ctx.domain==='sample'?`<div class="vp-grid" style="grid-template-columns:repeat(auto-fill,minmax(160px,1fr))">${ref.map((r,i)=>`<div class="vp-th" data-v="ref:${i}"><img src="${r.thumb}" alt="" loading="lazy" style="height:auto;max-height:240px;object-fit:contain"><span>${E(r.caption||'')||(stageTag(r)||'')} · ${E(String(r.at||'').slice(0,10))}</span></div>`).join('')}</div><small style="color:var(--vp-mut)">樣品：正面、背面、細節都並排顯示 Samples show every view</small>`:ref.length?`<div class="vp-cover"><div class="vp-big" data-v="ref:0"><img src="${ref[0].thumb}" alt=""><i>⭐ 標準 Standard${stageTag(ref[0])?' · '+stageTag(ref[0]):''} · ${E(String(ref[0].at||'').slice(0,10))}</i></div>${ref.length>1?`<details class="vp-hist"><summary>🕘 以前的標準照 History（${ref.length-1} 張）<small>點一張可以設回標準</small></summary><div class="vp-grid">${ref.slice(1).map((r,i)=>`<div class="vp-th" data-v="ref:${i+1}"><img src="${r.thumb}" alt="" loading="lazy"><span>${stageTag(r)?stageTag(r)+' · ':''}${E(String(r.at||'').slice(0,10))} ${E(r.caption||'')}</span></div>`).join('')}</div></details>`:''}</div>`
+       ${ref.length>1&&ctx.domain==='sample'?`<div class="vp-grid" style="grid-template-columns:repeat(auto-fill,minmax(160px,1fr))">${ref.map((r,i)=>[r,i]).sort((a,b)=>sideRank(a[0])-sideRank(b[0])||a[1]-b[1]).map(([r,i])=>`<div class="vp-th" data-v="ref:${i}"><img src="${r.thumb}" alt="" loading="lazy" style="height:auto;max-height:240px;object-fit:contain"><span>${E(r.caption||'')||(stageTag(r)||'')} · ${E(String(r.at||'').slice(0,10))}</span></div>`).join('')}</div><small style="color:var(--vp-mut)">樣品：正面、背面、細節都並排顯示 Samples show every view</small>`:ref.length?`<div class="vp-cover"><div class="vp-big" data-v="ref:0"><img src="${ref[0].thumb}" alt=""><i>⭐ 標準 Standard${stageTag(ref[0])?' · '+stageTag(ref[0]):''} · ${E(String(ref[0].at||'').slice(0,10))}</i></div>${ref.length>1?`<details class="vp-hist"><summary>🕘 以前的標準照 History（${ref.length-1} 張）<small>點一張可以設回標準</small></summary><div class="vp-grid">${ref.slice(1).map((r,i)=>`<div class="vp-th" data-v="ref:${i+1}"><img src="${r.thumb}" alt="" loading="lazy"><span>${stageTag(r)?stageTag(r)+' · ':''}${E(String(r.at||'').slice(0,10))} ${E(r.caption||'')}</span></div>`).join('')}</div></details>`:''}</div>`
         :`<div class="vp-empty">${d[1]} 這個${E(d[2])}還沒有標準照<br><small>拍一張「正確」的樣子放這裡，大家對照就知道對不對。No standard photo yet.</small>${tip?'<br><small>'+E(tip)+'</small>':''}</div>`}</div>
      <div class="vp-sec"><div class="vp-h"><b>${ctx.domain==='tool'?'🕘 歷史／異常照':'⚠️ 每月不同／異常照'} <small style="font-weight:400;color:var(--vp-mut)">${ctx.domain==='tool'?'History / issue evidence':'Monthly differences'}</small></b><span class="vp-n">${mon.length} 張 · ${months.length} 個月</span><span class="vp-sp"></span>
        <input class="vp-in" type="month" value="${E(month)}" data-k="month" title="哪個月 Month"><input class="vp-in" data-k="cap" value="${E(cap)}" placeholder="說明：色差／破洞／斷針… Caption" style="min-width:150px;flex:1;max-width:260px">
