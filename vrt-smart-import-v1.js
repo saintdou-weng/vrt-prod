@@ -12,7 +12,7 @@
    Pure helpers (route / sniff / msg / eml / zip) are exported for the tests (Node: require this file, pass XLSX). */
 (function(g){'use strict';
   if(g.VRTSmartImport&&g.VRTSmartImport.version)return;
-  const VERSION='1.3.1';
+  const VERSION='1.3.2';
   /* ── modules: page + file types each page's own importer takes; msgWhole = the page reads .msg/.eml itself (keeps the mail name / date) ── */
   const MODULES={
     fabricarrival:{zh:'🚢 布料到廠行程／周報來源',en:'Fabric delivery detail / report source',page:'vrt_fabric_arrival_source.html',ext:'xlsx xls xlsb xlsm'},
@@ -113,7 +113,8 @@
   const u16=b=>{if(!b||!b.length)return '';let s='';for(let i=0;i+1<b.length;i+=2)s+=String.fromCharCode(b[i]|(b[i+1]<<8));return s.replace(/\0+$/,'')};
   const rd32=(b,o)=>(b[o]|(b[o+1]<<8)|(b[o+2]<<16)|(b[o+3]<<24))>>>0;
   function parseMsg(XLSX,u8){const c=XLSX.CFB.read(u8,{type:'array'});const get=p=>{const e=XLSX.CFB.find(c,p);return e&&e.content&&e.content.length?new Uint8Array(e.content):null};
-    const out={subject:u16(get('/__substg1.0_0037001F')),from:u16(get('/__substg1.0_0C1A001F'))||u16(get('/__substg1.0_0042001F')),date:'',attachments:[]};
+    const out={subject:u16(get('/__substg1.0_0037001F')),from:u16(get('/__substg1.0_0C1A001F'))||u16(get('/__substg1.0_0042001F')),date:'',attachments:[],text:''};
+    /* 2026-12-16 信件內文（客戶開發郵件要存「客戶要求、往來內容」） */try{out.text=u16(get('/__substg1.0_1000001F'))||(()=>{const b=get('/__substg1.0_1000001E');return b?new TextDecoder('windows-1252').decode(b).replace(/\0+$/,''):''})()}catch(_){}
     const props=get('/__properties_version1.0');if(props)for(let o=32;o+16<=props.length;o+=16){const tag=rd32(props,o);if(tag===0x00390040||tag===0x0E060040){const ft=rd32(props,o+12)*4294967296+rd32(props,o+8);const d=new Date(ft/1e4-11644473600000);if(!isNaN(d)&&(!out.date||tag===0x00390040))out.date=d.toISOString()}}
     const dirs=[...new Set(c.FullPaths.map(p=>{const m=p.match(/^(?:Root Entry\/)?(__attach_version1\.0_#[0-9A-Fa-f]{8})\//);return m?m[1]:''}).filter(Boolean))].sort();
     dirs.forEach(dn=>{const r='/'+dn+'/';const name=u16(get(r+'__substg1.0_3707001F'))||u16(get(r+'__substg1.0_3704001F'))||u16(get(r+'__substg1.0_3001001F'));const data=get(r+'__substg1.0_37010102');
@@ -129,11 +130,11 @@
   function headers(block){const H={};String(block).replace(/\r?\n[ \t]+/g,' ').split(/\r?\n/).forEach(l=>{const i=l.indexOf(':');if(i>0){const k=l.slice(0,i).trim().toLowerCase();if(!(k in H))H[k]=l.slice(i+1).trim()}});return H}
   const param=(h,p)=>{const m=String(h||'').match(new RegExp(p+'\\*=([^;]+)','i'));if(m){const v=m[1].trim().replace(/^"|"$/g,'');const mm=v.match(/^([^']*)'[^']*'(.*)$/);if(mm){try{return decodeURIComponent(mm[2])}catch(_){return mm[2]}}return v}
     const m2=String(h||'').match(new RegExp(p+'="([^"]*)"','i'))||String(h||'').match(new RegExp(p+'=([^;\\s]+)','i'));return m2?decodeWords(m2[1]):''};
-  function parseEml(u8){const raw=latin1(u8);const out={subject:'',from:'',date:'',attachments:[]};
+  function parseEml(u8){const raw=latin1(u8);const out={subject:'',from:'',date:'',attachments:[],text:''};
     const walk=(part,depth)=>{const i=part.search(/\r?\n\r?\n/);const H=headers(i<0?part:part.slice(0,i));const body=i<0?'':part.slice(i).replace(/^\r?\n\r?\n/,'');if(depth===0){out.subject=decodeWords(H.subject||'');out.from=decodeWords(H.from||'');const d=Date.parse(H.date||'');if(!isNaN(d))out.date=new Date(d).toISOString()}
       const ct=H['content-type']||'text/plain';const bd=param(ct,'boundary');
       if(/^multipart\//i.test(ct)&&bd&&depth<6){body.split('--'+bd).slice(1).forEach(p=>{if(/^--/.test(p))return;walk(p.replace(/^\r?\n/,'').replace(/\r?\n$/,''),depth+1)});return}
-      const cd=H['content-disposition']||'';const name=param(cd,'filename')||param(ct,'name');if(!name)return;
+      const cd=H['content-disposition']||'';const name=param(cd,'filename')||param(ct,'name');if(!name){if(/^text\/plain/i.test(ct)&&!out.text){const enc0=(H['content-transfer-encoding']||'').toLowerCase();const by=enc0==='base64'?b64bytes(body):enc0==='quoted-printable'?qpbytes(body):Uint8Array.from(body,c=>c.charCodeAt(0)&255);try{out.text=new TextDecoder(param(ct,'charset')||'utf-8').decode(by)}catch(_){out.text=latin1(by)}}return}
       const enc=(H['content-transfer-encoding']||'').toLowerCase();const data=enc==='base64'?b64bytes(body):enc==='quoted-printable'?qpbytes(body):Uint8Array.from(body,c=>c.charCodeAt(0)&255);
       const inline=/^inline/i.test(cd)&&!!H['content-id']&&/^image\//i.test(ct);out.attachments.push({name,data,mime:ct.split(';')[0].trim(),inline})};
     walk(raw,0);return out}
@@ -142,7 +143,8 @@
   const zipName=s=>{if(!/[\u0080-\u00ff]/.test(s)||/[^\u0000-\u00ff]/.test(s))return s;try{return new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(s,ch=>ch.charCodeAt(0)))}catch(_){return s}};
   function parseZip(XLSX,u8){const c=XLSX.CFB.read(u8,{type:'array'});const out=[];c.FileIndex.forEach((f,i)=>{const p=zipName(String(c.FullPaths[i]||'').replace(/^Root Entry\//,''));if(f.type!==2||!f.content||!f.content.length)return;if(/(^|\/)(__MACOSX|\.DS_Store|Thumbs\.db|desktop\.ini)|\u0001Sh33tJ5/i.test(p))return;out.push({name:p.split('/').pop(),path:p,data:new Uint8Array(f.content)})});return out}
   async function sha256(u8){const s=g.crypto&&g.crypto.subtle;if(!s)throw new Error('no WebCrypto');const h=await s.digest('SHA-256',u8);return Array.from(new Uint8Array(h)).map(b=>b.toString(16).padStart(2,'0')).join('')}
-  const pure={MODULES,ROUTES,routeName,learnKey,sniffText,sniffWorkbook,workbookKind,parseMsg,parseEml,parseZip,sha256,extOf,normName};
+  const DEV_MAIL=/new\s*opportunit|new\s*develop|development|\bproto\b|proto\s*sample|new\s*style|sample\s*request|counter\s*sample|開發|打樣/i;
+  const pure={DEV_MAIL,MODULES,ROUTES,routeName,learnKey,sniffText,sniffWorkbook,workbookKind,parseMsg,parseEml,parseZip,sha256,extOf,normName};
   if(typeof document==='undefined'){g.VRTSmartImport=Object.assign({version:VERSION},pure);if(typeof module!=='undefined')module.exports=g.VRTSmartImport;return}
 
   /* ═════════════════════════════════════════ browser part ═════════════════════════════════════════ */
@@ -215,8 +217,10 @@
     if(e==='zip'){let ents=[];try{ents=parseZip(await needX(),u8)}catch(err){addRow(Object.assign(base,{module:'',reason:L('zip 打不開：','zip not readable: ')+err.message,status:'bad',include:false}));return}
       for(const z of ents){const f=new File([z.data],z.name,{lastModified:base.lastModified});await ingest(f,Object.assign({},from||{},{parent:name,parentKind:'zip'}))}if(!ents.length)addRow(Object.assign(base,{module:'',reason:L('zip 是空的','empty zip'),status:'bad',include:false}));return}
     if(e==='msg'||e==='eml'){let M=null;try{M=e==='msg'?parseMsg(await needX(),u8):parseEml(u8)}catch(err){M=null}
-      if(M){const atts=M.attachments.filter(a=>!a.inline);const subj=M.subject||'';const kids=[];
+      if(M){const atts=M.attachments.filter(a=>!a.inline);const subj=M.subject||'';let kids=[];
         for(const a of atts){const h=await sha256(a.data);const c=await classify(a.name,a.data,{subject:subj});kids.push({name:a.name,size:a.data.length,u8:a.data,hash:h,module:c.module,reason:c.reason,guess:c.guess,type:a.mime||''})}
+        /* 2026-12-16 客戶開發郵件（New Opportunity／Development／Proto…）：整封信交給樣品頁建「開發樣」紀錄（內文＝客戶要求與往來、照片掛在該筆）；Excel 附件（例如裁剪計畫）照原本規則分到各自模組 */
+        if(DEV_MAIL.test(subj)&&accepts('sample',name)){addRow(Object.assign({},base,{module:'sample',reason:L('客戶開發郵件（內文＋照片）→ 💡 開發樣','Development mail (text + photos) → 💡 Development'),subject:subj,mailDate:M.date,mailFrom:M.from}));kids=kids.filter(k=>!/^image\//i.test(k.type||'')&&!/\.(jpe?g|png|webp|gif|heic|heif)$/i.test(k.name));if(!kids.length)return;kids.forEach(k=>addRow(Object.assign({},k,{lastModified:base.lastModified,from:{parent:name,parentKind:e,subject:subj,date:M.date}})));return}
         const mods=[...new Set(kids.map(k=>k.module))];const subjM=routeName(subj+'.'+e);const whole=kids.length&&mods.length===1&&mods[0]&&MODULES[mods[0]].msgWhole&&accepts(mods[0],name);
         if(whole||(!kids.length&&subjM&&MODULES[subjM].msgWhole)){const m=whole?mods[0]:subjM;addRow(Object.assign(base,{module:m,reason:L('整封信（','whole mail (')+kids.length+L(' 個附件）',' attachments)'),subject:subj,mailDate:M.date,mailFrom:M.from,kids:kids.map(k=>({name:k.name,hash:k.hash,size:k.size}))}));return}
         if(!kids.length){addRow(Object.assign(base,{module:subjM||'',reason:L('信裡沒有附件','no attachments in this mail'),subject:subj,status:subjM?'':'bad',include:!!subjM}));return}
