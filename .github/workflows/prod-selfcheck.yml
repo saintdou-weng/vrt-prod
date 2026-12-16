@@ -1,0 +1,49 @@
+name: PROD selfcheck
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: prod-selfcheck-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  selfcheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run existing regression checks
+        shell: bash
+        run: |
+          set +e
+          node qa/selfcheck.cjs --json > "$RUNNER_TEMP/prod-selfcheck.json"
+          status=$?
+          set -e
+          node - "$RUNNER_TEMP/prod-selfcheck.json" <<'NODE'
+          const fs = require('node:fs');
+          const r = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          if (!Array.isArray(r.tests) || !r.tests.length || !Array.isArray(r.syntax) || !Array.isArray(r.missing) || !Array.isArray(r.versions)) {
+            throw new Error('Incomplete selfcheck report');
+          }
+          console.log(JSON.stringify({
+            sha: process.env.GITHUB_SHA,
+            counts: r.counts,
+            syntaxErrors: r.syntax.length,
+            missingFiles: r.missing.length,
+            versionWarnings: r.versions.length,
+            testsPassed: r.tests.filter(t => t.ok).length,
+            testsFailed: r.tests.filter(t => !t.ok).length,
+            ok: r.ok === true
+          }, null, 2));
+          if (r.ok !== true || r.syntax.length || r.missing.length || r.tests.some(t => !t.ok)) process.exitCode = 1;
+          NODE
+          exit "$status"
