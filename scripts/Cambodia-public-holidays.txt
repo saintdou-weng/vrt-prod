@@ -1,0 +1,49 @@
+﻿# Cambodia public holidays - existing verified local calendar
+# coverageFrom=2026-01-01
+# coverageThrough=2027-12-31
+# sourceCheckedAt=2026-11-21
+# Format: YYYY-MM-DD | name
+# Sunday always off; Saturday normally works
+2026-01-01 | International New Year
+2026-01-07 | Victory over Genocide Day
+2026-03-08 | International Women's Day
+2026-04-14 | Khmer New Year
+2026-04-15 | Khmer New Year
+2026-04-16 | Khmer New Year
+2026-05-01 | Labour Day
+2026-05-05 | Royal Ploughing Ceremony
+2026-05-14 | King's Birthday
+2026-06-18 | Queen Mother's Birthday
+2026-09-24 | Constitution Day
+2026-10-10 | Pchum Ben
+2026-10-11 | Pchum Ben
+2026-10-12 | Pchum Ben
+2026-10-15 | King Father's Commemoration Day
+2026-10-29 | Coronation Day
+2026-11-09 | Independence Day
+2026-11-23 | Water Festival
+2026-11-24 | Water Festival
+2026-11-25 | Water Festival
+2026-12-29 | Peace Day
+2027-01-01 | International New Year Day
+2027-01-07 | Victory Day over Genocide
+2027-03-08 | International Women's Day
+2027-04-14 | Khmer New Year
+2027-04-15 | Khmer New Year
+2027-04-16 | Khmer New Year
+2027-05-01 | International Labor Day
+2027-05-14 | King Norodom Sihamoni's Birthday
+2027-05-20 | Visak Bochea Day
+2027-05-24 | Royal Plowing Ceremony
+2027-06-18 | Queen Monineath's Birthday
+2027-09-24 | Constitutional Day
+2027-09-29 | Pchum Ben Festival
+2027-09-30 | Pchum Ben Festival
+2027-10-01 | Pchum Ben Festival
+2027-10-15 | Commemoration Day of the Late King Father
+2027-10-29 | Coronation Day of King Sihamoni
+2027-11-09 | National Independence Day
+2027-11-12 | Water Festival
+2027-11-13 | Water Festival
+2027-11-14 | Water Festival
+2027-12-29 | Peace Day in Cambodia

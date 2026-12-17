@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import {importEntry,runQueue,guardRows,Review,makeClient} from './prod-inbox-import.mjs';
+import {importEntry,runQueue,guardRows,Review,makeClient,collectionDay} from './prod-inbox-import.mjs';
 import {smart,mergeFile} from './prod-parser-adapter.mjs';
 import {parseBounded} from './prod-bounded-parser.mjs';
 const XLSX=createRequire(import.meta.url)('../vendor/xlsx.full.min.js');
@@ -35,6 +35,7 @@ test('unknown queue response cannot pretend to be an empty healthy queue',async(
 test('inbox read uses the same POST transport as the webpage',async()=>{let request;const call=makeClient('https://example.test','',async(u,o)=>{request=o;return {ok:true,json:async()=>({ok:true,data:{rows:[]}})}});await call('inboxList');assert.equal(request.method,'POST');assert.equal(JSON.parse(request.body).action,'inboxList');assert.equal(JSON.parse(request.body).inboxWriterKey,undefined)});
 test('missing write secret fails before any network request',async()=>{const call=makeClient('https://example.test','',async()=>{throw Error('network must not run')});await assert.rejects(()=>call('smartCommit',{},true),/WRITE_KEY_MISSING/)});
 test('a hung or slow workbook parser is terminated with a review reason',async()=>{await assert.rejects(()=>parseBounded('sewing',book(),'Daily Output.xlsx',{timeoutMs:1}),/PARSE_TIMEOUT/)});
+test('existing holiday text is authoritative: Sunday and holidays skip, Saturday runs, expired calendar blocks',()=>{assert.equal(collectionDay('2026-12-20'),false);assert.equal(collectionDay('2026-12-19'),true);assert.equal(collectionDay('2027-01-01'),false);assert.throws(()=>collectionDay('2028-01-01'),/OUT_OF_COVERAGE/)});
 test('Apps Script headless writes require configured matching key and prohibit shrink',()=>{
  const props={INBOX_WRITER_KEY:'test-only-not-a-real-key'};
  const c=vm.createContext({PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k]})}});

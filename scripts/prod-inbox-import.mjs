@@ -4,6 +4,12 @@ import {pathToFileURL} from 'node:url';
 import {mergeFile,smart,businessDate} from './prod-parser-adapter.mjs';
 import {parseBounded} from './prod-bounded-parser.mjs';
 export class Review extends Error{}
+export function collectionDay(date,calendar=fs.readFileSync(new URL('./Cambodia-public-holidays.txt',import.meta.url),'utf8')){
+ const from=calendar.match(/^# coverageFrom=(\d{4}-\d{2}-\d{2})$/m)?.[1],through=calendar.match(/^# coverageThrough=(\d{4}-\d{2}-\d{2})$/m)?.[1];
+ if(!from||!through||date<from||date>through)throw Error('HOLIDAY_CALENDAR_OUT_OF_COVERAGE');
+ if(new Date(date+'T00:00:00Z').getUTCDay()===0)return false;
+ return !calendar.split(/\r?\n/).some(line=>line.startsWith(date+' |'));
+}
 export function guardRows(rows,today){
  const floor=new Date(today+'T00:00:00Z');floor.setUTCDate(floor.getUTCDate()-60);const min=floor.toISOString().slice(0,10);
  for(const r of rows){const d=businessDate(r);if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||!Number.isFinite(Date.parse(d+'T00:00:00Z'))||new Date(d+'T00:00:00Z').toISOString().slice(0,10)!==d)throw new Review('INVALID_BUSINESS_DATE');if(d>today||d<min)throw new Review('DATE_OUTSIDE_60_DAY_WINDOW');}
@@ -77,6 +83,7 @@ export async function runQueue(call,{today,dryRun=false,delay=ms=>new Promise(r=
 async function main(){
  const dryRun=process.argv.includes('--dry-run'),url=process.env.VRT_GAS_URL,key=process.env.VRT_INBOX_WRITER_KEY;if(!url)throw Error('VRT_GAS_URL_MISSING');if(!dryRun&&!key)throw Error('WRITE_KEY_MISSING');
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok'}).format(new Date());
+ if(!collectionDay(today)){console.log('SKIP_NON_WORKING_DAY');return;}
  const call=makeClient(url,key),logs=[];const record=e=>{logs.push({at:new Date().toISOString(),...e});console.log(JSON.stringify(e));};
  if(!dryRun){const setup=await call('inboxHeadlessStatus',{},true);if(setup.status?.version!==1||setup.status.gmailTriggers!==1||setup.status.telegramTriggers!==1||!setup.status.writerKeyConfigured||!setup.status.notifyConfigured)throw Error('HEADLESS_INTAKE_SETUP_INCOMPLETE');}
  const notify=async e=>call('inboxHeadlessNotify',{attempts:e.attempts,reason:e.reason},true);
