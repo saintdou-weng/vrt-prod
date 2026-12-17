@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import {createHash,randomUUID} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
-import {parseFile,mergeFile,smart,businessDate} from './prod-parser-adapter.mjs';
+import {mergeFile,smart,businessDate} from './prod-parser-adapter.mjs';
+import {parseBounded} from './prod-bounded-parser.mjs';
 export class Review extends Error{}
 export function guardRows(rows,today){
  const floor=new Date(today+'T00:00:00Z');floor.setUTCDate(floor.getUTCDate()-60);const min=floor.toISOString().slice(0,10);
@@ -29,7 +30,7 @@ export async function importEntry(call,entry,all,{today,dryRun=false}={}){
  if(all.some(e=>e.id!==entry.id&&e.fileName===name&&e.contentHash&&e.contentHash.toLowerCase()!==contentHash))throw new Review('SAME_FILENAME_DIFFERENT_CONTENT');
  const prior=all.find(e=>e.id!==entry.id&&e.status==='done'&&(e.contentHash===contentHash||e.contentHashes?.includes(contentHash)));
  if(prior)return {module,uploaded:0,duplicate:true,contentHash};
- let incoming;try{incoming=await parseFile(module,bytes,name)}catch(e){throw new Review('PARSE_FAILED',{cause:e})}
+ let incoming;try{incoming=await parseBounded(module,bytes,name)}catch(e){throw new Review(e.message==='PARSE_TIMEOUT'?'PARSE_TIMEOUT':'PARSE_FAILED')}
  guardRows(incoming,today);
  const manifest=await call('smartManifest',{tool:module});if(!manifest.exists&&manifest.legacy)throw new Review('LEGACY_BASELINE_NEEDS_RECONCILIATION');
  const initial=await smart.buildBuckets(incoming),keys=Object.keys(initial),oldBuckets={},cloud=[];
