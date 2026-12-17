@@ -12,7 +12,7 @@
    Pure helpers (route / sniff / msg / eml / zip) are exported for the tests (Node: require this file, pass XLSX). */
 (function(g){'use strict';
   if(g.VRTSmartImport&&g.VRTSmartImport.version)return;
-  const VERSION='1.4.0';
+  const VERSION='1.4.1';
   /* ── modules: page + file types each page's own importer takes; msgWhole = the page reads .msg/.eml itself (keeps the mail name / date) ── */
   const MODULES={
     fabricarrival:{zh:'🚢 布料到廠行程／周報來源',en:'Fabric delivery detail / report source',page:'vrt_fabric_arrival_source.html',ext:'xlsx xls xlsb xlsm'},
@@ -329,9 +329,11 @@
   async function openPhotos(files){if(!g.VRTPhotos)await loadJs('vrt-item-photos-v1.js?v=20261216.p3');if(!g.VRTPhotoImport)await loadJs('vrt-photo-import-v1.js?v=20261213.e45');
     if(!g.VRTPhotoImport)throw new Error(L('照片匯入元件沒有載入','photo importer not loaded'));g.VRTPhotoImport.open({files,onDone:()=>{try{g.dispatchEvent(new CustomEvent('vrt-photos-imported'))}catch(_){}}})}
   const toFile=r=>new File([r.u8||r.data],r.name,{type:r.type||'',lastModified:r.lastModified||Date.now()});
-  async function record(r,m,status){const at=new Date().toISOString();const base={module:m,at,status,name:r.name,page:pageFile()};if(r.paper)Object.assign(base,{paper:r.paper.form,photo:r.paper.from});
+  async function record(r,m,status){const at=new Date().toISOString();const base={module:m,at,status,name:r.name,page:pageFile(),inboxId:r.inboxId||''};if(r.paper)Object.assign(base,{paper:r.paper.form,photo:r.paper.from});
     await idb.put('ledger',Object.assign({hash:r.hash},base));for(const k of (r.kids||[]))await idb.put('ledger',Object.assign({hash:k.hash||k},base,{name:k.name||r.name,parent:r.name}));
-    if(r.inboxId&&gasUrl()&&!['sample','photos','yearlyorder','fabricarrival','reportref'].includes(m)){try{await gas({action:'inboxDone',id:r.inboxId,status:'done',by:who(),note:'智慧匯入 smart import → '+m})}catch(_){}}}
+    /* v1.4.1：交給頁面（handed）或排隊給別頁（queued）時，雲端收件匣維持「待匯入」；頁面確認存入（markDone / receive 回傳 true）才標完成 */
+    if(status==='done')await inboxConfirm(r.inboxId,m)}
+  async function inboxConfirm(id,m){if(!id||!gasUrl()||['sample','photos','yearlyorder','fabricarrival','reportref'].includes(m))return;try{await gas({action:'inboxDone',id,status:'done',by:who(),note:'智慧匯入 smart import → '+m+'（頁面已確認存入 page confirmed）'})}catch(_){}}
   async function upload(list){if(!uploadOn()||!gasUrl())return;for(const r of list){if(r.paper||['sample','yearlyorder','fabricarrival','reportref'].includes(r.module)||r.inboxId||!r.u8||r.u8.length>15*1048576)continue;try{await gas({action:'inboxUpload',fileName:r.name,mime:r.type||'',module:r.module,contentHash:r.hash,alsoHashes:(r.kids||[]).map(k=>k.hash),base64:b64(r.u8),status:r.module==='photos'?'pending':'done',by:who(),note:'智慧匯入 smart import'+(r.from&&r.from.parent?' · '+r.from.parent:'')})}catch(_){}}}
   const b64=u8=>{let s='';for(let i=0;i<u8.length;i+=32768)s+=String.fromCharCode.apply(null,u8.subarray(i,i+32768));return btoa(s)};
   /* page's own importer. feedAll(files) when the page takes several at once; otherwise one file at a time — pages whose importer
@@ -373,7 +375,7 @@
     close();chip('⏳ '+esc(mz(here))+'：'+esc(L('從智慧匯入帶來 ','from smart import: '))+mine.length+esc(L(' 檔，交給本頁…',' file(s), handing over…')));
     if(!await pageReady()){chip('❌ '+esc(L('本頁匯入器沒有準備好，請重新整理再按「⇧ 智慧匯入」','the page importer is not ready — reload and open ⇧ Smart import')));return}
     try{const fin=await feedHere(mine.map(h=>new File([h.data],h.name,{type:h.type||'',lastModified:h.lastModified||Date.now()})));
-      if(here==='sample'){await paintPending();chip('⚠ '+esc(L('樣品預覽已開啟；確認儲存及雲端回讀後才標為完成','Sample preview ready; completion requires save and cloud read-back')));return}for(const h of mine){await idb.del('handoff',h.id);await idb.put('ledger',{hash:h.hash,module:here,at:new Date().toISOString(),status:fin===true?'done':'handed',name:h.name,page:pageFile()});for(const k of (h.kids||[]))await idb.put('ledger',{hash:k,module:here,at:new Date().toISOString(),status:'handed',name:h.name,page:pageFile(),parent:h.name})}
+      if(here==='sample'){await paintPending();chip('⚠ '+esc(L('樣品預覽已開啟；確認儲存及雲端回讀後才標為完成','Sample preview ready; completion requires save and cloud read-back')));return}for(const h of mine){await idb.del('handoff',h.id);await idb.put('ledger',{hash:h.hash,module:here,at:new Date().toISOString(),status:fin===true?'done':'handed',name:h.name,page:pageFile(),inboxId:h.inboxId||''});if(fin===true)await inboxConfirm(h.inboxId,here);for(const k of (h.kids||[]))await idb.put('ledger',{hash:k,module:here,at:new Date().toISOString(),status:'handed',name:h.name,page:pageFile(),parent:h.name})}
       lastResult={here:{module:here,n:mine.length},away:{},at:new Date().toISOString(),received:true};await paintPending();{const hp=mine.filter(h=>h.alsoPhotos);if(hp.length)photoBtn(hp.map(h=>new File([h.data],h.name,{type:h.type||''})))}await chipDone(here,mine.length)}catch(e){chip('❌ '+esc(e.message))}}
   /* ── after import: summary / approval ── */
   function paintResult(){const R=lastResult;if(!R||!els.res)return;const here=pageModule();const H=R.here?HOOKS[R.here.module]||{}:{};
@@ -386,7 +388,7 @@
   function init(c){REG=Object.assign({},c||{});if(!REG.module)throw new Error('VRTSmartImport.init: module required');return api}
   function hook(m,h){HOOKS[m]=Object.assign(HOOKS[m]||{},h||{});return api}
   /* 頁面按「確認存入」後叫這個，把交給本頁的檔標成真的匯入完成 */
-  async function markDone(m){try{const all=await idb.all('ledger');for(const l of all||[]){if(l&&l.status==='handed'&&(!m||l.module===m))await idb.put('ledger',Object.assign(l,{status:'done',doneAt:new Date().toISOString()}))}}catch(_){}}
+  async function markDone(m){try{const all=await idb.all('ledger');for(const l of all||[]){if(l&&l.status==='handed'&&(!m||l.module===m)){await idb.put('ledger',Object.assign(l,{status:'done',doneAt:new Date().toISOString()}));if(l.inboxId&&!l.parent)await inboxConfirm(l.inboxId,l.module)}}}catch(_){}}
   async function markSampleVerified(hashes){const set=new Set(hashes||[]),mine=(await pending()).filter(h=>h.module==='sample'&&set.has(h.hash));for(const h of mine){await idb.put('ledger',{hash:h.hash,module:'sample',status:'done',name:h.name,at:new Date().toISOString(),page:pageFile()});await idb.del('handoff',h.id);if(h.inboxId&&gasUrl()){try{await gas({action:'inboxDone',id:h.inboxId,status:'done',by:who(),note:'Sample cloud read-back verified'})}catch(_){}}}for(const hash of set){const old=await idb.get('ledger',hash);if(!old||old.module==='sample')await idb.put('ledger',{...old,hash,module:'sample',status:'done',at:new Date().toISOString(),page:pageFile()});}await paintPending();}
   const api=Object.assign({version:VERSION,markSampleVerified,markDone,init,hook,open,close,add,receive,waitGone,chipHide,get rows(){return rows},get reg(){return reg()},pageModule,pending,scanFolders,folders,ledger:()=>idb.all('ledger'),forget:h=>idb.del('ledger',h),learned,learn},pure);
   g.VRTSmartImport=api;
