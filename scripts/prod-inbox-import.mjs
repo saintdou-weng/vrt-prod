@@ -34,8 +34,8 @@ export async function importEntry(call,entry,all,{today,dryRun=false}={}){
  const f=await call('inboxFile',{id:entry.id});const bytes=Buffer.from(f.base64||'','base64');if(!bytes.length)throw new Review('EMPTY_ATTACHMENT');const contentHash=hash(bytes);
  if(entry.contentHash&&entry.contentHash.toLowerCase()!==contentHash)throw new Review('CONTENT_HASH_MISMATCH');
  if(all.some(e=>e.id!==entry.id&&e.fileName===name&&e.contentHash&&e.contentHash.toLowerCase()!==contentHash))throw new Review('SAME_FILENAME_DIFFERENT_CONTENT');
- const prior=all.find(e=>e.id!==entry.id&&e.status==='done'&&(e.contentHash===contentHash||e.contentHashes?.includes(contentHash)));
- if(prior)return {module,uploaded:0,duplicate:true,contentHash};
+ // An old queue status is not proof of cloud import. Even known hashes are parsed
+ // and compared with the actual cloud buckets before completion or zero-upload.
  let incoming;try{incoming=await parseBounded(module,bytes,name)}catch(e){throw new Review(e.message==='PARSE_TIMEOUT'?'PARSE_TIMEOUT':'PARSE_FAILED')}
  guardRows(incoming,today);
  const manifest=await call('smartManifest',{tool:module});if(!manifest.exists&&manifest.legacy)throw new Review('LEGACY_BASELINE_NEEDS_RECONCILIATION');

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import {createHash} from 'node:crypto';
 import {importEntry,runQueue,guardRows,Review,makeClient,collectionDay} from './prod-inbox-import.mjs';
 import {smart,mergeFile} from './prod-parser-adapter.mjs';
 import {parseBounded} from './prod-bounded-parser.mjs';
@@ -24,6 +25,7 @@ function cloud(bytes=book()){
  };return {call,calls,done,get records(){return records},get commits(){return commits}};
 }
 test('shared sewing parser + cloud commit + same file repeated uploads zero',async()=>{const c=cloud();const a=await importEntry(c.call,entry,[entry],{today:'2026-12-18'});assert.equal(a.parsed,1);assert.equal(a.uploaded,1);assert.equal(c.records[0].pieces,7);const b=await importEntry(c.call,entry,[entry],{today:'2026-12-18'});assert.equal(b.uploaded,0);assert.equal(c.commits,1)});
+test('an old done/hash ledger cannot hide missing cloud records',async()=>{const bytes=book(),c=cloud(bytes),prior={id:'old',status:'done',contentHash:createHash('sha256').update(bytes).digest('hex')};const r=await importEntry(c.call,entry,[entry,prior],{today:'2026-12-18'});assert.equal(r.uploaded,1);assert.equal(c.commits,1)});
 test('changed sewing quantity replaces its business identity without addition',async()=>{const old=[{date:'2026-12-17',section:'Garment',lineNo:'Line 1',styleNo:'TEST',pieces:7}],inc=[{...old[0],pieces:9}];const r=mergeFile('sewing',old,inc);assert.equal(r.length,1);assert.equal(r[0].pieces,9)});
 test('shared cutting key preserves ID on rerun',()=>{const a={id:'original',date:'2026-12-17',section:'Garment',lineNo:'Line 1',styleNo:'TEST',pieces:7};const r=mergeFile('cutting',[a],[{...a,id:'random'}]);assert.equal(r.length,1);assert.equal(r[0].id,'original')});
 test('future and older than 60 days are review only',()=>{for(const date of ['2026-12-19','2026-10-18','2026-02-31',''])assert.throws(()=>guardRows([{date}],'2026-12-18'),Review);guardRows([{date:'2026-10-19'}],'2026-12-18')});
