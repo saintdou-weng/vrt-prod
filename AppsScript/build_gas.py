@@ -415,6 +415,11 @@ if os.path.exists(BOTS):
 };"""%json.dumps(bots,ensure_ascii=False))
     print('inbox bots injected:',', '.join(b.get('name','?') for b in bots))
 
+# Authenticate the headless marker BEFORE the existing smart-write dispatch.
+# Built output contains existing credentials and must remain outside the repository.
+anchor="    if (payload && payload.action === 'auditSent')"
+assert src.count(anchor)==1, 'headless auth insertion point changed'
+src=src.replace(anchor,"    if (payload && payload.inboxWriter) inboxHeadlessAuth_(payload);\n"+anchor,1)
 out=src+'\n\n/* ═══ shared summary builders: copy of vrt-prod-main/vrt-tg-summary-v1.js (do not edit here; edit the .js and rebuild) ═══ */\n'+shared+block+'\n\n/* ═══ copy of vrt-prod-main/vrt-daily-report-v1.js (do not edit here) ═══ */\n'+daily_js+'\n'+daily_block+('\n'+inbox_block if inbox_block else '')+'\n'+erp_bridge_block
 os.makedirs(os.path.dirname(OUT),exist_ok=True)
 open(OUT,'w',encoding='utf-8').write(out)

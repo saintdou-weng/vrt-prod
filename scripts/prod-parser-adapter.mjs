@@ -1,0 +1,62 @@
+import fs from 'node:fs';
+import vm from 'node:vm';
+import {webcrypto} from 'node:crypto';
+import {fileURLToPath} from 'node:url';
+const root=fileURLToPath(new URL('../',import.meta.url));
+const read=p=>fs.readFileSync(root+p,'utf8');
+const contexts=new Map();
+function context(module){
+ if(contexts.has(module))return contexts.get(module);
+ const c=vm.createContext({console:{log(){},warn(){},error(){}},Date,Uint8Array,ArrayBuffer,TextDecoder,TextEncoder,crypto:webcrypto});
+ c.window=c;c.globalThis=c;c.self=c;
+ vm.runInContext(read('vendor/xlsx.full.min.js'),c);
+ if(module==='qc')for(const f of ['vrt-data-core-v39.js','vrt-import-core-v40.js','vrt-qc-core-v42.js','shared/qc-cloud.js'])vm.runInContext(read(f),c);
+ else {
+  // The original cutting fallback TODAY must never silently date an undated import as new.
+  if(module==='cutting')c.Date=class extends Date{constructor(...args){super(...(args.length?args:['1900-01-01T00:00:00Z']))}};
+  vm.runInContext(read(`shared/${module}-parsers.js`),c);c.Date=Date;
+ }
+ contexts.set(module,c);return c;
+}
+// These are the actual functions in the web sync file, not a second implementation.
+const source=read('vrt-smart-sync-v3.js');
+const core=source.slice(source.indexOf('  function stable('),source.indexOf('  function hashMap('));
+const sync=vm.createContext({crypto:webcrypto,TextEncoder,g:{crypto:webcrypto,TextEncoder}});
+vm.runInContext(core+'\n globalThis.api={stable,hashText,recordDate,semanticKey,bucketKey,mergeRecords,buildBuckets};',sync);
+export const smart=sync.api;
+export async function parseFile(module,bytes,name){
+ const c=context(module);c.input=Uint8Array.from(bytes);c.filename=name;
+ let result;
+ if(module==='orders')result=vm.runInContext("parseWeekly(input.buffer,'',filename)",c);
+ else{vm.runInContext("globalThis.workbook=XLSX.read(input,{type:'array',raw:true,cellDates:false})",c);result=module==='qc'?vm.runInContext('VRTImport40.qc(workbook,filename)',c):await vm.runInContext('parseWorkbook(workbook,filename)',c);}
+ if(!result)throw Error('PARSE_UNRECOGNIZED');
+ let rows;
+ if(module==='orders')rows=(result.snapshots||[]).map(r=>{c.row={...r,as_of_date:result.asOf,source_file:name};return vm.runInContext("ordEnvelope('weekly_snapshots',row)",c)});
+ else if(module==='qc')rows=(result.records||[]).concat((result.kpi||[]).map(r=>({...r,_vrtEntity:'qc.kpi',_smartBucket:'kpi_'+r.date.slice(0,7)})));
+ else rows=result.recs;
+ if(!rows?.length)throw Error('PARSE_ZERO_ROWS');
+ return JSON.parse(JSON.stringify(rows));
+}
+export function businessDate(r){return smart.recordDate(r._vrtValue||r)}
+export function mergeFile(module,cloud,incoming){
+ const c=context(module);
+ if(module==='sewing'){c.existing=cloud;c.incoming=incoming;return JSON.parse(JSON.stringify(vm.runInContext('dedupAndNorm(mergeSewingImport(existing,incoming))',c)))}
+ if(module==='qc'){
+  const ordinary=cloud.filter(r=>!r._vrtEntity),other=cloud.filter(r=>r._vrtEntity&&r._vrtEntity!=='qc.kpi'),inc=incoming.filter(r=>!r._vrtEntity);
+  c.existing=ordinary;c.incoming=inc;
+  const merged=vm.runInContext('qcHeld=[];VRTImport40.qcMerge(existing,incoming).records.map(qcCloudReady)',c);
+  if(merged.some(r=>!r))throw Error('QC_CLOUD_VALIDATION_FAILED');
+  const unwrap=r=>{const x={...r};delete x._vrtEntity;delete x._smartBucket;return x};
+  c.existing=cloud.filter(r=>r._vrtEntity==='qc.kpi').map(unwrap);c.incoming=incoming.filter(r=>r._vrtEntity==='qc.kpi').map(unwrap);
+  const kpi=vm.runInContext('VRTImport40.qcKpiMerge(existing,incoming).records',c).map(r=>({...r,_vrtEntity:'qc.kpi',_smartBucket:'kpi_'+r.date.slice(0,7)}));
+  return JSON.parse(JSON.stringify(merged.concat(other,kpi)));
+ }
+ if(module==='cutting'){
+  // Same four fields as confirmImport in cutting_v3.html. Preserve cloud IDs on reruns.
+  const key=r=>`${r.date}|${r.section}|${r.lineNo}|${r.styleNo}`;
+  const byKey=new Map(cloud.map(r=>[key(r),r]));
+  c.existing=cloud;c.incoming=incoming.map(r=>({...r,id:byKey.get(key(r))?.id||r.id}));
+  return JSON.parse(JSON.stringify(vm.runInContext('mergeCuttingImport(existing,incoming).next',c)));
+ }
+ return smart.mergeRecords(cloud,incoming);
+}
