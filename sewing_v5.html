@@ -170,7 +170,7 @@ select{background:#fff;border:1px solid #d0d5e8;color:#1e2640;padding:6px 10px;b
 <!-- VRT SMART SYNC 3.2 persistent incremental baseline -->
 <script src="vrt-theme-v1.js?v=20261216.5"></script>
 <script src="vrt-sewing-card-drill-v1.js?v=1.2" defer></script>
-<script src="../ac-ga-exp/shared/vrt-multi-filter.js?v=20261212.anchor2"></script>
+<script src="../ac-ga-exp/shared/vrt-multi-filter.js?v=20261218.fold1"></script>
 <script>
 /* Explicit checkbox filters: OR inside a field, AND between fields.
    Selection is independent of native select rebuilding and never changes DB. */
@@ -3914,7 +3914,7 @@ function renderWeekly(){
   if(wDates.length){
     wdc.style.display="block";
     const DOW=["日","一","二","三","四","五","六"];
-    document.getElementById("wDailyBody").innerHTML=wDates.map(d=>{
+    document.getElementById("wDailyBody").innerHTML=wDates.slice().reverse().map(d=>{
       const dow=new Date(d+"T00:00:00").getDay(); // 0=Sun
       const isSun=dow===0;
       const dr=wRecs.filter(r=>r.date===d);
