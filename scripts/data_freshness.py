@@ -18,7 +18,10 @@ GAS_URL = os.environ.get('VRT_GAS_URL', '').strip()
 TZ = dt.timezone(dt.timedelta(hours=7))  # Asia/Phnom_Penh
 MODULES = [('sewing', '車縫 Sewing'), ('cutting', '裁剪 Cutting'), ('qc', 'QC')]
 MAX_MISSING_WORKDAYS = 1
-DATE_FIELDS = ['date', 'recordDate', 'reportDate']
+# 跟網頁同步（vrt-smart-sync-v3.js）同一組日期欄位，取第一個有效的
+DATE_FIELDS = ['date', 'recordDate', 'reportDate', 'testDate', 'effectiveDate', 'shipmentDate', 'receiveDate',
+               'useDate', 'snapshotDate', 'poDate', 'orderDate', 'etd', 'custShip', 'startDate', 'endDate',
+               'finishDate', 'as_of_date', 'sourceDate']
 
 
 def load_holidays(path):
