@@ -1,0 +1,44 @@
+name: 資料斷線檢查 Data freshness
+# 每天 10:30（金邊時間，週一到週六）檢查車縫、裁剪、QC 雲端最新日期。
+# 不用 AI；結果寫到 data-status 分支的 freshness.json，台帳複驗排程讀它，斷線才通知 Paul。
+on:
+  schedule:
+    - cron: '30 3 * * 1-6'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: data-freshness
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check latest data dates
+        id: run
+        env:
+          VRT_GAS_URL: https://script.google.com/macros/s/AKfycbxKAEMe1Y2bYH2qQkCQclJQljA8-nxgmE-lbbpqbmByzconjC5IjcJJwS8INVytEtvv/exec
+        run: |
+          set +e
+          python3 -I scripts/data_freshness.py "$RUNNER_TEMP/freshness.json"
+          echo "status=$?" >> "$GITHUB_OUTPUT"
+      - name: Save result to data-status branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          rm -rf status
+          url="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git clone -q --depth 1 --branch data-status "$url" status 2>/dev/null; then cd status; else mkdir status && cd status && git init -q -b data-status && git remote add origin "$url"; fi
+          cp "$RUNNER_TEMP/freshness.json" freshness.json
+          git add freshness.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "資料斷線檢查 $(date -u +%F)" || exit 0
+          git push -q origin HEAD:data-status
+      - name: Fail if the cloud could not be read
+        if: steps.run.outputs.status != '0'
+        run: |
+          echo "讀不到 PROD 雲端，請看上面的錯誤"; exit 1
