@@ -58,3 +58,59 @@ test('Apps Script collection never reacts or sends receipt messages',()=>{
  assert.match(source,/2026-12-15T00:00:00\+07:00/);
 });
 
+test('allowlisted older done entry is first reopened and is only done after verified readback',async()=>{
+ const c=cloud(),old={...entry,status:'done'};
+ const call=async(a,p,w)=>a==='inboxList'?{rows:[old],total:1}:c.call(a,p,w);
+ const result=await runQueue(call,{today:'2026-12-18',replayIds:[entry.id]});
+ assert.equal(c.done[0].status,'pending');assert.equal(c.done[1].status,'done');
+ assert.equal(c.done[1].importResult.verification,'cloud-readback-v2');assert.equal(result.length,1);
+});
+test('same count/date with altered stored content never reports done',async()=>{
+ const c=cloud();const call=async(a,p,w)=>{
+ const result=await c.call(a,p,w);
+ if(a==='smartBucket'&&!w&&c.commits)return {records:result.records.map(r=>({...r,pieces:r.pieces+1}))};
+ return result;
+ };
+ await runQueue(call,{today:'2026-12-18'});assert.equal(c.done.at(-1).status,'review');assert.notEqual(c.done.at(-1).status,'done');
+});
+test('cutting partial day cannot remove a different style even if totals are equal',()=>{
+ const a={id:'one',date:'2026-12-17',section:'Garment',lineNo:'Line 1',styleNo:'TEST',pieces:7},b={...a,id:'two',styleNo:'OTHER'};
+ const r=mergeFile('cutting',[a,b],[{...a,pieces:9}]);assert.equal(r.length,2);assert.equal(r.find(x=>x.id==='two').pieces,7);
+});
+test('scoped email and telegram uploads preserve provenance, force pending and share bytes',()=>{
+ const rows=[],files=[],props={INBOX_UPLOAD_KEY:'synthetic-key'};
+ const c=vm.createContext({PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k]})},Utilities:{
+  base64Decode:s=>Array.from(Buffer.from(s,'base64')),
+  newBlob:(b)=>({getBytes:()=>typeof b==='string'?Array.from(Buffer.from(b)):b}),
+  computeDigest:(_a,b)=>Array.from(createHash('sha256').update(Buffer.from(b)).digest()),DigestAlgorithm:{SHA_256:'sha'},
+  formatDate:(_d,_z,f)=>f.includes('T')?'2000-01-01T00:00:00':'20000101'
+ },CFG:{TZ:'UTC'}});
+ vm.runInContext(fs.readFileSync(new URL('../AppsScript/inbox_block.gs',import.meta.url),'utf8'),c);
+ c.inboxLoad_=()=>rows;c.inboxSave_=()=>{};c.inboxSheetAppend_=()=>{};c.inboxSheetUpdate_=()=>{};c.inboxRoute_=()=>({module:'sewing',zh:'',page:''});c.inboxFolder_=()=>({createFile:()=>{files.push('file');return {getId:()=>String(files.length)}}});
+ const bytes=Buffer.from('synthetic'),payload={fileName:'test.xlsx',sourceRef:'message-one',base64:bytes.toString('base64'),contentHash:createHash('sha256').update(bytes).digest('hex'),inboxUploadKey:props.INBOX_UPLOAD_KEY,status:'done'};
+ assert.equal(c.inboxCollectorUpload_({...payload,inboxUploadKey:'wrong'},'email').ok,false);
+ const mail=c.inboxCollectorUpload_(payload,'email');assert.equal(mail.row.status,'pending');assert.equal(mail.row.source,'email');
+ const tg=c.inboxCollectorUpload_({...payload,sourceRef:'message-two'},'telegram');assert.equal(tg.row.source,'telegram');assert.equal(tg.row.status,'pending');assert.equal(tg.row.driveId,mail.row.driveId);assert.equal(files.length,1);
+ assert.equal(c.inboxCollectorUpload_(payload,'email').row.id,mail.row.id);assert.equal(rows.length,2);
+});
+test('QC daily workbook holds a conflicting or invalid sheet without accepting it',async()=>{
+ const wb=XLSX.utils.book_new();
+ function line(n,output){
+  const r=Array.from({length:12},()=>Array(20).fill(null));
+  r[0][0]='Final QC Inspection Report By Line';r[1][1]='A'+n;r[2][1]='2026-12-17';
+  r[4][0]='Inspection Quantity';r[4][12]=10;r[5][12]=2;
+  r[7][1]='STYLE';r[7][2]='SMV';r[8][1]='TEST';r[8][2]=1;r[8][3]=output;
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(r),'Line '+n);
+ }
+ line(1,8);line(2,9);
+ const out=await parseBounded('qc',Buffer.from(XLSX.write(wb,{type:'buffer',bookType:'xlsx'})),'Final QC.xlsx',{detailed:true});
+ assert.equal(out.rows.length,1);assert.equal(out.rows[0].output,8);assert.equal(out.held.length,1);
+});
+test('a duplicate completion receipt must point to an actual verified hash in the cloud ledger',()=>{
+ const c=vm.createContext({});vm.runInContext(fs.readFileSync(new URL('../AppsScript/inbox_block.gs',import.meta.url),'utf8'),c);
+ const prior={id:'proof',status:'done',contentHash:'hash-one',importResult:{verification:'cloud-readback-v2',verifiedCloud:true,module:'sewing'}};
+ const entry={contentHash:'hash-one'},receipt={verification:'cloud-hash-duplicate-v1',duplicateOf:'proof',contentHash:'hash-one',module:'sewing'};
+ assert.equal(c.inboxVerifiedReceipt_([prior],entry,receipt),true);assert.equal(c.inboxVerifiedReceipt_([] ,entry,receipt),false);
+ assert.equal(c.inboxVerifiedReceipt_([prior],entry,{...receipt,contentHash:'other'}),false);
+ assert.equal(c.inboxVerifiedReceipt_([prior],entry,{...receipt,partial:true}),false);
+});

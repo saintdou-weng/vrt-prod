@@ -40,3 +40,26 @@ Record actual workflow run, manifest revision/count/latest date, comparison with
 existing web parser, duplicate replay, retry/notification delivery, and the following
 day's 10:30 freshness result in the private shared ledger, item 8.
 Do not mark the item complete while any of those checks remains pending.
+
+## Direct laptop collectors and historical reconciliation
+
+Set a separate Apps Script property `INBOX_UPLOAD_KEY` and a matching protected
+environment credential `VRT_INBOX_UPLOAD_KEY` on the authorized laptop. The
+collector key only authorizes attachment upload, not cloud data commits. Set the
+existing deployment URL in `VRT_GAS_URL`. Call `scripts/prod-collector-upload.ps1`
+after each successful local attachment save (stable source reference such as
+an Outlook message/attachment identity or Telegram message/file identity).
+It returns receipt ID, source and queue status; it performs no mail move,
+file deletion, or web-page operation. The collector must retain failed uploads
+for retry and never infer an import merely from receipt. Keep one consumer per
+Telegram bot. New email/Telegram receipts always enter pending and duplicate
+bytes reuse their existing Drive original without inheriting an old done mark.
+
+For controlled historical reconciliation, store the exact private queue IDs in
+Apps Script property `INBOX_REPLAY_IDS` (JSON array); no IDs in GitHub inputs,
+logs, code, or artifacts. The importer reopens only allowlisted legacy done
+entries and skips already verified ones. A partially valid QC daily workbook
+stores only validated sheets; date-conflicting or invalid ones remain review,
+with the complete original unchanged. Public workflow stdout exposes status
+codes only; detailed results stay in the existing private GAS ledger. Never
+change the daily output format mapping to treat fabric consumption as pieces.

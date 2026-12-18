@@ -28,16 +28,35 @@ vm.runInContext(core+'\n globalThis.api={stable,hashText,recordDate,semanticKey,
 export const smart=sync.api;
 export async function parseFile(module,bytes,name){
  const c=context(module);c.input=Uint8Array.from(bytes);c.filename=name;
- let result;
+ let result,held=[];
  if(module==='orders')result=vm.runInContext("parseWeekly(input.buffer,'',filename)",c);
- else{vm.runInContext("globalThis.workbook=XLSX.read(input,{type:'array',raw:true,cellDates:false})",c);result=module==='qc'?vm.runInContext('VRTImport40.qc(workbook,filename)',c):await vm.runInContext('parseWorkbook(workbook,filename)',c);}
+ else{
+  vm.runInContext("globalThis.workbook=XLSX.read(input,{type:'array',raw:true,cellDates:false})",c);
+  if(module==='qc'){
+   // For genuine daily line workbooks, validate one source sheet at a time.
+   // Preserve the untouched sheets, and never downgrade a failed line's validation.
+   const parts=vm.runInContext("workbook.SheetNames.filter(n=>/Final QC Inspection Report By Line/i.test(String(workbook.Sheets[n]?.A1?.v||'')))",c);
+   if(parts.length){
+    const records=[];
+    const summaryDate=vm.runInContext("VRTImport40.reportDate(workbook.Sheets[workbook.SheetNames.find(n=>/^summary$/i.test(n))]?.B5?.v)",c);
+    for(const sheet of parts){
+     c.sheet=sheet;
+     try{
+      const batch=vm.runInContext("VRTImport40.qc({SheetNames:[sheet],Sheets:{[sheet]:workbook.Sheets[sheet]}},filename)",c);
+      for(const row of batch.records){if(summaryDate&&row.date!==summaryDate){held.push({sheet,reason:'QC_DATE_CONFLICT'});continue}records.push(row)}
+     }catch(e){held.push({sheet,reason:'QC_SHEET_VALIDATION'})}
+    }
+    result={records,kpi:[]};
+   }else result=vm.runInContext('VRTImport40.qc(workbook,filename)',c);
+  }else result=await vm.runInContext('parseWorkbook(workbook,filename)',c);
+ }
  if(!result)throw Error('PARSE_UNRECOGNIZED');
  let rows;
  if(module==='orders')rows=(result.snapshots||[]).map(r=>{c.row={...r,as_of_date:result.asOf,source_file:name};return vm.runInContext("ordEnvelope('weekly_snapshots',row)",c)});
  else if(module==='qc')rows=(result.records||[]).concat((result.kpi||[]).map(r=>({...r,_vrtEntity:'qc.kpi',_smartBucket:'kpi_'+r.date.slice(0,7)})));
  else rows=result.recs;
  if(!rows?.length)throw Error('PARSE_ZERO_ROWS');
- return JSON.parse(JSON.stringify(rows));
+ return JSON.parse(JSON.stringify({rows,held}));
 }
 export function businessDate(r){return smart.recordDate(r._vrtValue||r)}
 export async function parseClassifiedFile(bytes,receivedAt){
@@ -47,7 +66,8 @@ export async function parseClassifiedFile(bytes,receivedAt){
  if(!classification.module)throw Error(classification.reason);
  if(classification.kind==='snapshot')throw Error('SNAPSHOT_HISTORY_ADAPTER_PENDING');
  // A neutral name prevents all existing filename-date fallbacks and filename routing.
- const rows=await parseFile(classification.module,bytes,'content.xlsx');
+ const {rows,held}=await parseFile(classification.module,bytes,'content.xlsx');
+ if(held.length)throw Error('SOURCE_SHEETS_HELD');
  const receipt=contentPolicy.dateFromReceived(receivedAt);let usedReceipt=false;
  for(const row of rows)if(!businessDate(row)||businessDate(row).startsWith('1900-')){if(!receipt)throw Error('BUSINESS_DATE_MISSING');row.date=receipt;usedReceipt=true;}
  return {...classification,rows,dateSource:usedReceipt?'receivedAt':'content'};
@@ -58,9 +78,9 @@ export function mergeFile(module,cloud,incoming){
  if(module==='qc'){
   const ordinary=cloud.filter(r=>!r._vrtEntity),other=cloud.filter(r=>r._vrtEntity&&r._vrtEntity!=='qc.kpi'),inc=incoming.filter(r=>!r._vrtEntity);
   c.existing=ordinary;c.incoming=inc;
-  c.merged=contentPolicy.mergeDaily(module,ordinary,inc).records;
-  const merged=vm.runInContext('qcHeld=[];merged.map(qcCloudReady)',c);
-  if(merged.some(r=>!r))throw Error('QC_CLOUD_VALIDATION_FAILED');
+  const checked=vm.runInContext('qcHeld=[];incoming.map(qcCloudReady)',c);
+  if(checked.some(r=>!r))throw Error('QC_CLOUD_VALIDATION_FAILED');c.incoming=checked;
+  const merged=vm.runInContext('VRTImport40.qcMerge(existing,incoming).records',c);
   const unwrap=r=>{const x={...r};delete x._vrtEntity;delete x._smartBucket;return x};
   c.existing=cloud.filter(r=>r._vrtEntity==='qc.kpi').map(unwrap);c.incoming=incoming.filter(r=>r._vrtEntity==='qc.kpi').map(unwrap);
   const kpi=vm.runInContext('VRTImport40.qcKpiMerge(existing,incoming).records',c).map(r=>({...r,_vrtEntity:'qc.kpi',_smartBucket:'kpi_'+r.date.slice(0,7)}));
