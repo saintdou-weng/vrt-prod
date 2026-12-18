@@ -1,0 +1,39 @@
+{
+  "id": "/vrt-prod/app/",
+  "name": "VRT PROD 生產系統",
+  "short_name": "PROD",
+  "description": "生產系統：裁剪、車縫、QC、倉庫、出貨",
+  "lang": "zh-Hant",
+  "start_url": "/vrt-prod/portal_v2.html",
+  "scope": "/vrt-prod/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fcecf1",
+  "theme_color": "#fcecf1",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
