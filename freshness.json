@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-18T06:55+07:00",
+  "checkedAt": "2026-12-18T16:26+07:00",
   "today": "2026-12-18",
   "rule": "超過 1 個工作天沒有新資料＝斷線（週日與假日不算）",
   "modules": [
@@ -13,8 +13,8 @@
     {
       "tool": "cutting",
       "name": "裁剪 Cutting",
-      "latestDate": "2026-11-28",
-      "missingWorkdays": 16,
+      "latestDate": "2026-12-09",
+      "missingWorkdays": 7,
       "stale": true
     },
     {
