@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
+<script src="shared/inbox-content-contract.js?v=20261218.2"></script>
 <script src="shared/cutting-parsers.js?v=20261218"></script>
 <script src="vrt-deploy-config.js?v=20261216"></script>
 <script src="vrt-platform-v40.js?v=4.60.7"></script>
@@ -665,17 +666,11 @@ async function saveCutImport49(importDates,newRows,onProgress){
   return await new Promise((resolve,reject)=>{
     const tx=_idb.transaction(CUT_ST,"readwrite"),st=tx.objectStore(CUT_ST);let deleted=0,inserted=0,settled=false;
     const timer=setTimeout(()=>{try{tx.abort()}catch(_){}if(!settled){settled=true;reject(new Error('匯入本機資料庫逾時（60 秒）'))}},60000);
-    const req=st.openCursor();
-    req.onsuccess=e=>{
-      const cur=e.target.result;
-      if(cur){if(importDates.has(cur.value&&cur.value.date)){cur.delete();deleted++;if(onProgress&&deleted%250===0)onProgress(`清理同日期舊資料 ${deleted} 筆…`)}cur.continue();return}
-      if(onProgress)onProgress(`寫入本次 ${newRows.length.toLocaleString()} 筆…`);
-      for(const r0 of newRows){st.put({...r0,id:r0.id||uid()});inserted++}
-    };
-    req.onerror=()=>{try{tx.abort()}catch(_){}};
+    if(onProgress)onProgress(`逐列寫入 ${newRows.length.toLocaleString()} 筆…`);
+    for(const r0 of newRows){st.put({...r0,id:r0.id||uid()});inserted++}
     tx.oncomplete=()=>{clearTimeout(timer);if(!settled){settled=true;resolve({deleted,inserted})}};
-    tx.onerror=()=>{clearTimeout(timer);if(!settled){settled=true;reject(tx.error||req.error||new Error('IndexedDB 匯入失敗'))}};
-    tx.onabort=()=>{clearTimeout(timer);if(!settled){settled=true;reject(tx.error||req.error||new Error('IndexedDB 匯入已中止'))}};
+    tx.onerror=()=>{clearTimeout(timer);if(!settled){settled=true;reject(tx.error||new Error('IndexedDB 匯入失敗'))}};
+    tx.onabort=()=>{clearTimeout(timer);if(!settled){settled=true;reject(tx.error||new Error('IndexedDB 匯入已中止'))}};
   });
 }
 async function loadSew(opts){

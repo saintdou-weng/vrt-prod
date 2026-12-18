@@ -2,13 +2,15 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import {webcrypto} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
+import {createRequire} from 'node:module';
+export const contentPolicy=createRequire(import.meta.url)('../shared/inbox-content-contract.js');
 const root=fileURLToPath(new URL('../',import.meta.url));
 const read=p=>fs.readFileSync(root+p,'utf8');
 const contexts=new Map();
 function context(module){
  if(contexts.has(module))return contexts.get(module);
  const c=vm.createContext({console:{log(){},warn(){},error(){}},Date,Uint8Array,ArrayBuffer,TextDecoder,TextEncoder,crypto:webcrypto});
- c.window=c;c.globalThis=c;c.self=c;
+ c.window=c;c.globalThis=c;c.self=c;c.VRTInboxContent=contentPolicy;
  vm.runInContext(read('vendor/xlsx.full.min.js'),c);
  if(module==='qc')for(const f of ['vrt-data-core-v39.js','vrt-import-core-v40.js','vrt-qc-core-v42.js','shared/qc-cloud.js'])vm.runInContext(read(f),c);
  else {
@@ -38,13 +40,26 @@ export async function parseFile(module,bytes,name){
  return JSON.parse(JSON.stringify(rows));
 }
 export function businessDate(r){return smart.recordDate(r._vrtValue||r)}
+export async function parseClassifiedFile(bytes,receivedAt){
+ const c=context('sewing');c.contentBytes=Uint8Array.from(bytes);
+ const wb=vm.runInContext("XLSX.read(contentBytes,{type:'array',raw:true,cellDates:false})",c);
+ const classification=contentPolicy.classifyWorkbook(wb,c.XLSX);
+ if(!classification.module)throw Error(classification.reason);
+ if(classification.kind==='snapshot')throw Error('SNAPSHOT_HISTORY_ADAPTER_PENDING');
+ // A neutral name prevents all existing filename-date fallbacks and filename routing.
+ const rows=await parseFile(classification.module,bytes,'content.xlsx');
+ const receipt=contentPolicy.dateFromReceived(receivedAt);let usedReceipt=false;
+ for(const row of rows)if(!businessDate(row)||businessDate(row).startsWith('1900-')){if(!receipt)throw Error('BUSINESS_DATE_MISSING');row.date=receipt;usedReceipt=true;}
+ return {...classification,rows,dateSource:usedReceipt?'receivedAt':'content'};
+}
 export function mergeFile(module,cloud,incoming){
  const c=context(module);
- if(module==='sewing'){c.existing=cloud;c.incoming=incoming;return JSON.parse(JSON.stringify(vm.runInContext('dedupAndNorm(mergeSewingImport(existing,incoming))',c)))}
+ if(module==='sewing'){c.incoming=incoming;const normalized=vm.runInContext('dedupAndNorm(incoming)',c);return JSON.parse(JSON.stringify(contentPolicy.mergeDaily(module,cloud,normalized).records));}
  if(module==='qc'){
   const ordinary=cloud.filter(r=>!r._vrtEntity),other=cloud.filter(r=>r._vrtEntity&&r._vrtEntity!=='qc.kpi'),inc=incoming.filter(r=>!r._vrtEntity);
   c.existing=ordinary;c.incoming=inc;
-  const merged=vm.runInContext('qcHeld=[];VRTImport40.qcMerge(existing,incoming).records.map(qcCloudReady)',c);
+  c.merged=contentPolicy.mergeDaily(module,ordinary,inc).records;
+  const merged=vm.runInContext('qcHeld=[];merged.map(qcCloudReady)',c);
   if(merged.some(r=>!r))throw Error('QC_CLOUD_VALIDATION_FAILED');
   const unwrap=r=>{const x={...r};delete x._vrtEntity;delete x._smartBucket;return x};
   c.existing=cloud.filter(r=>r._vrtEntity==='qc.kpi').map(unwrap);c.incoming=incoming.filter(r=>r._vrtEntity==='qc.kpi').map(unwrap);
@@ -53,10 +68,7 @@ export function mergeFile(module,cloud,incoming){
  }
  if(module==='cutting'){
   // Same four fields as confirmImport in cutting_v3.html. Preserve cloud IDs on reruns.
-  const key=r=>`${r.date}|${r.section}|${r.lineNo}|${r.styleNo}`;
-  const byKey=new Map(cloud.map(r=>[key(r),r]));
-  c.existing=cloud;c.incoming=incoming.map(r=>({...r,id:byKey.get(key(r))?.id||r.id}));
-  return JSON.parse(JSON.stringify(vm.runInContext('mergeCuttingImport(existing,incoming).next',c)));
+  return JSON.parse(JSON.stringify(contentPolicy.mergeDaily(module,cloud,incoming).records));
  }
  return smart.mergeRecords(cloud,incoming);
 }

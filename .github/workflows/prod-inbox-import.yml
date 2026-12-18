@@ -22,7 +22,7 @@ jobs:
         with:
           node-version: '22'
       - name: Regression checks (synthetic inputs only)
-        run: node --test scripts/prod-inbox-import.test.mjs
+        run: node --test scripts/*.test.mjs
       - name: Import and verify PROD inbox
         env:
           VRT_GAS_URL: ${{ secrets.VRT_GAS_URL }}

@@ -48,4 +48,4 @@ jobs:
           NODE
           exit "$status"
       - name: Test headless inbox safeguards
-        run: node --test scripts/prod-inbox-import.test.mjs
+        run: node --test scripts/*.test.mjs

@@ -91,4 +91,5 @@
     }return {records:[...m.values()],added,updated,unchanged,protected:protectedCount};
   }
   Object.assign(I,{qc:parse,validateQC:validate,qcTotals:totals,qcMerge:merge,qcLine:line,qcId:id,qcWeekly:weekly,qcDefectKpi:defectKpi,qcKpiId:kpiId,qcKpiTotals:kpiTotals,qcKpiMerge:kpiMerge});
+  if(g.VRTInboxContent)I.qcMerge=(old,incoming)=>{const r=g.VRTInboxContent.mergeDaily('qc',old,incoming);return {...r,updated:r.overwritten,unchanged:r.skipped,protected:0};};
 })(typeof window!=='undefined'?window:globalThis);

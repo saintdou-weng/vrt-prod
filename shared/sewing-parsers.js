@@ -15,7 +15,8 @@ function dedupAndNorm(all){
   const rawDB=(all||[]).map(r=>({...r,lineNo:normLineNo(r.lineNo||"")}));
   const dedupMap=new Map();
   rawDB.forEach(r=>{
-    const k=[normalizeDate(r.date),r.section||"",r.lineNo||"",r.styleNo||"",r.po||"",r.selfKey||"",r.color||"",r.size||"",r.tSrc||""].join("|");
+    let k=[normalizeDate(r.date),r.section||"",r.lineNo||"",r.styleNo||"",r.po||"",r.selfKey||"",r.color||"",r.size||"",r.tSrc||""].join("|");
+    const operation=String(r.operation||r.process||r.stage||'').trim();if(operation)k+='|operation='+operation;
     r.id='sew_'+sewHash(k);r.date=normalizeDate(r.date);
     if(!dedupMap.has(k)) dedupMap.set(k,r);
     else{
@@ -968,21 +969,4 @@ function parseVRTTargetReport(wb, fname){
   }catch(e){ console.warn("[TargetReport] parse error:", e); return null; }
 }
 
-function mergeSewingImport(DB,pendingRecs){
-  const importScopes=new Set(pendingRecs.map(r=>[normalizeDate(r.date),r.section||"",r.tSrc||"norm"].join("|")));
-  // v5.17: Daily Output replaces legacy rows that pre-date source tagging.
-  // Only rows with a genuinely blank tSrc are treated as legacy; target/weekly/normal tagged data is preserved.
-  const dpoLegacyScopes=new Set(pendingRecs.filter(r=>(r.tSrc||'')==='dpo').map(r=>[normalizeDate(r.date),r.section||""].join('|')));
-  DB=DB.filter(r=>{
-    const exact=importScopes.has([normalizeDate(r.date),r.section||"",r.tSrc||"norm"].join('|'));
-    const legacyDpo=dpoLegacyScopes.has([normalizeDate(r.date),r.section||""].join('|')) && !String(r.tSrc||'').trim();
-    return !(exact||legacyDpo);
-  });
-  // Dedup within the new batch itself (date|lineNo|styleNo)
-  const map=new Map();
-  pendingRecs.forEach(r=>map.set([normalizeDate(r.date),r.section||"",r.lineNo||"",r.styleNo||"",r.po||"",r.selfKey||"",r.color||"",r.size||"",r.tSrc||""].join("|"),r));
-  DB=[...DB,...map.values()];
-  DB=reconcileTgtSrc(DB);
-
-return DB;
-}
+function mergeSewingImport(DB,pendingRecs){return VRTInboxContent.mergeDaily('sewing',DB,pendingRecs).records;}

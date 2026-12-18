@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import {createHash,randomUUID} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
-import {mergeFile,smart,businessDate} from './prod-parser-adapter.mjs';
+import {mergeFile,smart,businessDate,contentPolicy} from './prod-parser-adapter.mjs';
 import {parseBounded} from './prod-bounded-parser.mjs';
 export class Review extends Error{}
 export function collectionDay(date,calendar=fs.readFileSync(new URL('./Cambodia-public-holidays.txt',import.meta.url),'utf8')){
@@ -26,22 +26,25 @@ const hash=b=>createHash('sha256').update(b).digest('hex');
 const clean=x=>JSON.parse(JSON.stringify(x));
 const latest=rows=>rows.map(businessDate).filter(Boolean).sort().pop()||'';
 export async function importEntry(call,entry,all,{today,dryRun=false}={}){
- const routes=await call('inboxRoutes');const name=String(entry.fileName||'');const ext=name.split('.').pop().toLowerCase(),normal=name.replace(/\.[a-z0-9]{1,5}$/i,'').replace(/[_\-]+/g,' ');
+ const routes=await call('inboxRoutes');const name=String(entry.fileName||'');
  if(!Array.isArray(routes.routes))throw Error('INBOX_ROUTES_SCHEMA_MISMATCH');
- const route=routes.routes.find(r=>new RegExp(r.re,'i').test(normal));const module=route?.ext?.[ext]||route?.module;
- if(!['sewing','cutting','qc','orders'].includes(module))throw new Review('UNSUPPORTED_ROUTE');
- if(!/^(xlsx|xls|xlsb|csv)$/.test(ext))throw new Review('UNSUPPORTED_ATTACHMENT_FORMAT');
  const f=await call('inboxFile',{id:entry.id});const bytes=Buffer.from(f.base64||'','base64');if(!bytes.length)throw new Review('EMPTY_ATTACHMENT');const contentHash=hash(bytes);
  if(entry.contentHash&&entry.contentHash.toLowerCase()!==contentHash)throw new Review('CONTENT_HASH_MISMATCH');
- if(all.some(e=>e.id!==entry.id&&e.fileName===name&&e.contentHash&&e.contentHash.toLowerCase()!==contentHash))throw new Review('SAME_FILENAME_DIFFERENT_CONTENT');
+ const verified=all.find(e=>e.id!==entry.id&&e.status==='done'&&e.contentHash===contentHash&&e.importResult?.verifiedCloud===true);
+ if(verified){const previous=verified.importResult,m=await call('smartManifest',{tool:previous.module});if(!m.exists||Number(m.recordCount)<Number(previous.recordCount))throw new Review('VERIFIED_CLOUD_BASELINE_MISSING');return {fileName:name,module:previous.module,kind:previous.kind,contentHash,version:contentHash,revision:m.revision,verifiedCloud:true,added:0,overwritten:0,skipped:previous.parsed||0,parsed:previous.parsed||0,recordCount:m.recordCount,uploaded:0,duplicate:true};}
  // An old queue status is not proof of cloud import. Even known hashes are parsed
  // and compared with the actual cloud buckets before completion or zero-upload.
- let incoming;try{incoming=await parseBounded(module,bytes,name)}catch(e){throw new Review(e.message==='PARSE_TIMEOUT'?'PARSE_TIMEOUT':'PARSE_FAILED')}
+ let parsed;try{parsed=await parseBounded('auto',bytes,'content.xlsx',{receivedAt:entry.receivedAt})}catch(e){throw new Review(/^[A-Z_]+$/.test(e.message)?e.message:'PARSE_FAILED')}
+ const {module,kind,dateSource,rows:incoming}=parsed;
+ if(!routes.routes.some(r=>r.module===module))throw new Review('CONTENT_ROUTE_NOT_REGISTERED');
  guardRows(incoming,today);
  const manifest=await call('smartManifest',{tool:module});if(!manifest.exists&&manifest.legacy)throw new Review('LEGACY_BASELINE_NEEDS_RECONCILIATION');
  const initial=await smart.buildBuckets(incoming),keys=Object.keys(initial),oldBuckets={},cloud=[];
  for(const key of keys){if(!manifest.hashes?.[key])continue;const b=await call('smartBucket',{tool:module,bucket:key,hash:manifest.hashes[key]});const rows=b.records;if(!Array.isArray(rows)||rows.length!==Number(manifest.counts[key]))throw new Review('CLOUD_BUCKET_COUNT_MISMATCH');oldBuckets[key]=rows;cloud.push(...rows)}
  let merged;try{merged=clean(mergeFile(module,cloud,incoming))}catch{throw new Review('MERGE_VALIDATION_FAILED')}const built=await smart.buildBuckets(merged),changed=[];
+ const oldMap=new Map(cloud.map(r=>[contentPolicy.rowKey(module,r),r]));let added=0,overwritten=0,skipped=0;
+ for(const r of merged){const old=oldMap.get(contentPolicy.rowKey(module,r));if(!old)added++;else if(contentPolicy.comparable(old)!==contentPolicy.comparable(r))overwritten++;}
+ skipped=Math.max(0,incoming.length-added-overwritten);
  // Protect each business date as well as the whole month from a partial report.
  const dayCounts=rs=>{const m={};for(const r of rs){const d=businessDate(r);m[d]=(m[d]||0)+1}return m};
  const oldDays=dayCounts(cloud),newDays=dayCounts(merged);
@@ -63,17 +66,18 @@ export async function importEntry(call,entry,all,{today,dryRun=false}={}){
  const after=await call('smartManifest',{tool:module});
  if(Number(after.recordCount)!==recordCount)throw new Review('POST_COMMIT_COUNT_MISMATCH');
  for(const k of keys){if(Number(after.counts?.[k]||0)!==Number(counts[k]||0))throw new Review('POST_COMMIT_BUCKET_COUNT_MISMATCH');if(changed.includes(k)&&after.hashes?.[k]!==hashes[k])throw new Review('POST_COMMIT_HASH_MISMATCH');const read=await call('smartBucket',{tool:module,bucket:k,hash:after.hashes[k]});if(latest(read.records||[])!==latest(built[k]?.records||oldBuckets[k]||[]))throw new Review('POST_COMMIT_DATE_MISMATCH');}
- return {module,parsed:incoming.length,uploaded:changed.reduce((n,k)=>n+built[k].count,0),recordCount,latestDate:latest(incoming),revision:after.revision,contentHash};
+ return {fileName:name,module,kind,dateSource,parsed:incoming.length,added,overwritten,skipped,uploaded:changed.reduce((n,k)=>n+built[k].count,0),recordCount,latestDate:latest(incoming),revision:after.revision,version:contentHash,contentHash,verifiedCloud:true};
 }
 export async function runQueue(call,{today,dryRun=false,delay=ms=>new Promise(r=>setTimeout(r,ms)),notify=async()=>{throw Error('NOTIFIER_MISSING')},record=()=>{}}={}){
  const response=await call('inboxList',{status:'all',limit:2000});if(!Array.isArray(response.rows))throw Error('INBOX_LIST_SCHEMA_MISMATCH');const all=response.rows;
  // Never silently miss entries if the backend truncates the queue.
  if(Number(response.total)>all.length)throw Error('QUEUE_TRUNCATED');
  const results=[];
- for(const entry of all.filter(e=>e.status==='pending')){
+ const pending=all.slice().reverse().filter(e=>e.status==='pending').sort((a,b)=>(contentPolicy.receivedTimestamp(a.receivedAt)||0)-(contentPolicy.receivedTimestamp(b.receivedAt)||0));
+ for(const entry of pending){
   let result;for(let attempt=1;attempt<=3;attempt++){
-   try{result=await importEntry(call,entry,all,{today,dryRun});if(!dryRun){await call('inboxDone',{id:entry.id,status:'done',by:'headless-v1',note:JSON.stringify(result),importResult:result},true);entry.status='done';entry.contentHash=result.contentHash;}record({status:dryRun?'preview':'done',attempt,...result});break}
-   catch(e){if(e instanceof Review){if(!dryRun)await call('inboxDone',{id:entry.id,status:'review',by:'headless-v1',note:'待人工:'+e.message},true);record({status:'review',reason:e.message});result={status:'review'};break}
+   try{result=await importEntry(call,entry,all,{today,dryRun});if(!dryRun){await call('inboxDone',{id:entry.id,status:'done',by:'headless-v1',note:JSON.stringify(result),importResult:result},true);entry.status='done';entry.contentHash=result.contentHash;entry.importResult=result;}record({status:dryRun?'preview':'done',attempt,...result});break}
+   catch(e){if(e instanceof Review){const receipt={fileName:entry.fileName,contentHash:entry.contentHash||null,classification:null,added:0,overwritten:0,skipped:0,version:entry.contentHash||null,status:'review',reason:e.message};if(!dryRun)await call('inboxDone',{id:entry.id,status:'review',by:'headless-v1',note:(e.message.startsWith('NEW_FORMAT')?'新格式・待人工:':'待人工:')+e.message,importResult:receipt},true);record(receipt);result={status:'review'};break}
     record({status:'retry',attempt,retryable:!!e.retryable});if(!e.retryable)throw e;if(attempt<3){await delay(600000);continue}
     if(!dryRun){await call('inboxDone',{id:entry.id,status:'error',by:'headless-v1',note:'HEADLESS_FAILED_'+attempt},true);await notify({attempts:attempt,reason:e.message});}record({status:'failed',attempts:attempt});result={status:'failed'};break;
    }
@@ -82,9 +86,11 @@ export async function runQueue(call,{today,dryRun=false,delay=ms=>new Promise(r=
 }
 async function main(){
  const dryRun=process.argv.includes('--dry-run'),url=process.env.VRT_GAS_URL,key=process.env.VRT_INBOX_WRITER_KEY;if(!url)throw Error('VRT_GAS_URL_MISSING');if(!dryRun&&!key)throw Error('WRITE_KEY_MISSING');
+ const policy=JSON.parse(fs.readFileSync(new URL('./inbox-content-policy.json',import.meta.url),'utf8'));
+ if(!dryRun&&policy.status!=='accepted')throw Error('CONTENT_POLICY_ADAPTERS_INCOMPLETE');
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok'}).format(new Date());
  if(!collectionDay(today)){console.log('SKIP_NON_WORKING_DAY');return;}
- const call=makeClient(url,key),logs=[];const record=e=>{logs.push({at:new Date().toISOString(),...e});console.log(JSON.stringify(e));};
+ const call=makeClient(url,key),logs=[];const record=e=>{logs.push({at:new Date().toISOString(),...e});console.log(JSON.stringify({status:e.status,module:e.module,attempt:e.attempt,reason:e.reason}));};
  if(!dryRun){const setup=await call('inboxHeadlessStatus',{},true);if(setup.status?.version!==1||setup.status.gmailTriggers!==1||setup.status.telegramTriggers!==1||!setup.status.writerKeyConfigured||!setup.status.notifyConfigured)throw Error('HEADLESS_INTAKE_SETUP_INCOMPLETE');}
  const notify=async e=>call('inboxHeadlessNotify',{attempts:e.attempts,reason:e.reason},true);
  const results=await runQueue(call,{today,dryRun,record,notify});

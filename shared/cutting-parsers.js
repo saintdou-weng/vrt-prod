@@ -712,11 +712,4 @@ function parseCuttingDayShift(wb, fname, parentFname) {
   };
 }
 
-function mergeCuttingImport(before,pendingRecs){
-    const importDates=new Set(pendingRecs.map(r=>r.date)),map=new Map();
-    pendingRecs.forEach(r=>map.set(`${r.date}|${r.section}|${r.lineNo}|${r.styleNo}`,{...r,id:r.id||uid()}));
-    const newRows=[...map.values()],next=before.filter(r=>!importDates.has(r.date)).concat(newRows);
-    next.sort((a,b)=>b.date.localeCompare(a.date));
-
-return {importDates,newRows,next};
-}
+function mergeCuttingImport(before,pendingRecs){const r=VRTInboxContent.mergeDaily('cutting',before,pendingRecs);const keys=new Set(pendingRecs.map(x=>VRTInboxContent.rowKey('cutting',x)));return {...r,next:r.records,importDates:new Set(),newRows:r.records.filter(x=>keys.has(VRTInboxContent.rowKey('cutting',x)))};}
