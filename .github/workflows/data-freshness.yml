@@ -1,9 +1,9 @@
 name: 資料斷線檢查 Data freshness
-# 每天 10:30（金邊時間，週一到週六）檢查車縫、裁剪、QC 雲端最新日期。
+# 每天 11:15（金邊時間，週一到週六；排在 10:30 自動匯入之後）檢查車縫、裁剪、QC 雲端最新日期。
 # 不用 AI；結果寫到 data-status 分支的 freshness.json，台帳複驗排程讀它，斷線才通知 Paul。
 on:
   schedule:
-    - cron: '30 3 * * 1-6'
+    - cron: '15 4 * * 1-6'
   workflow_dispatch:
 permissions:
   contents: write
