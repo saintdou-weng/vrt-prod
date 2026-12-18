@@ -25,8 +25,8 @@ backups, and gate their Telegram polling when cloud primary is enabled.
 Verify setup with authenticated `inboxHeadlessStatus`, then inspect successful poll
 timestamps and genuine new queue entries. An installed trigger is not proof of intake.
 
-The workflow runs Mon–Sat at 09:00, 11:00, 14:00 and 16:00 Cambodia time (UTC+7).
-It uses one concurrency group. Existing data-freshness at 10:30 is unchanged.
+The workflow runs Mon–Sat at 10:30 and 14:30 Cambodia time (UTC+7).
+It uses one concurrency group. The separate data-freshness workflow is unchanged.
 Files and rows exist in memory only; no attachment artifacts are uploaded to GitHub.
 Business dates outside the last 60 days, unknown routes, invalid files, name/hash
 conflicts, and reductions are review-only. `allowShrink` is always false.
@@ -38,7 +38,7 @@ the configured owner. Receipts/errors are stored in Drive `inbox_headless_ledger
 Unit tests are not evidence that production collection/import is deployed.
 Record actual workflow run, manifest revision/count/latest date, comparison with the
 existing web parser, duplicate replay, retry/notification delivery, and the following
-day's 10:30 freshness result in the private shared ledger, item 8.
+day's freshness result in the private shared ledger, item 8.
 Do not mark the item complete while any of those checks remains pending.
 
 ## Direct laptop collectors and historical reconciliation
