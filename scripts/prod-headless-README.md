@@ -25,7 +25,7 @@ backups, and gate their Telegram polling when cloud primary is enabled.
 Verify setup with authenticated `inboxHeadlessStatus`, then inspect successful poll
 timestamps and genuine new queue entries. An installed trigger is not proof of intake.
 
-The workflow runs Mon–Sat at 09:00, 11:40, 14:20 and 17:00 Cambodia time (UTC+7).
+The workflow runs Mon–Sat at 09:00, 11:00, 14:00 and 16:00 Cambodia time (UTC+7).
 It uses one concurrency group. Existing data-freshness at 10:30 is unchanged.
 Files and rows exist in memory only; no attachment artifacts are uploaded to GitHub.
 Business dates outside the last 60 days, unknown routes, invalid files, name/hash
