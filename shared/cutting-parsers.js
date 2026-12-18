@@ -713,3 +713,85 @@ function parseCuttingDayShift(wb, fname, parentFname) {
 }
 
 function mergeCuttingImport(before,pendingRecs){const r=VRTInboxContent.mergeDaily('cutting',before,pendingRecs);const keys=new Set(pendingRecs.map(x=>VRTInboxContent.rowKey('cutting',x)));return {...r,next:r.records,importDates:new Set(),newRows:r.records.filter(x=>keys.has(VRTInboxContent.rowKey('cutting',x)))};}
+/* Verified family: dated tabs within a VRT DAILY CUTTING REPORT workbook.
+   No source rows are aggregated or rounded; anomalies prevent cloud import. */
+function parseCuttingDateTabs(wb) {
+  const normalize=v=>String(v??'').trim().replace(/\s+/g,' ').toLowerCase();
+  const text=v=>String(v??'').trim();
+  const tab=/^(\d{1,2})-(\d{1,2})(?: \((\d+)\))?$/;
+  const nameIs=v=>normalize(v)==='vrt daily cutting report';
+  const cols=['fabric item','erp code','erp selfkey#','po','style','erp color#','size','qty','plan to use','acutal qty','loss %','yds/unit','pcs/layer','length','marker eff','cutting table #','cutter id','total yds','','type of product','kg/roll','shortage','fabric damage','remark'];
+  const summaryCols=['no','item','erp code','description','type','customer','quantity','roll','unit','quality','comment'];
+  const prefix=(row,headers)=>headers.every((v,i)=>normalize(row?.[i])===v);
+  const titles=new Map((wb.SheetNames||[]).filter(n=>tab.test(n)).map(n=>[n,XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null,blankrows:true})]));
+  if(![...titles].some(([n,r])=>!tab.exec(n)[3]&&r.slice(0,12).some(row=>row.some(nameIs))))return null;
+  const held=[],ancillary=[],accounting=[],recs=[];
+  const serialDate=v=>{
+    if(!Number.isInteger(v)||v<61||v>2958465||wb.Workbook?.WBProps?.date1904)return '';
+    return new Date((v-25569)*86400000).toISOString().slice(0,10);
+  };
+  const iso=(v,match)=>v&&+v.slice(5,7)===+match[1]&&+v.slice(8,10)===+match[2];
+  const currentMonths=new Set();
+  const summaries=[];
+  for(const n of wb.SheetNames){
+    const mt=tab.exec(n);
+    const a=titles.get(n)||XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null,blankrows:true});
+    const header=a.findIndex(row=>prefix(row,cols));
+    if(!mt){
+      if(a.slice(0,8).some(row=>normalize(row[0])==='fabric summary')&&a.slice(0,12).some(row=>prefix(row,summaryCols))){
+        ancillary.push({sheet:n,kind:'FABRIC_SUMMARY_NOT_CUTTING'});
+      }else if(a.some(r=>r.some(v=>v!=null&&v!==''))){
+        held.push({sheet:n,reason:'CUTTING_UNRECOGNIZED_NONEMPTY_TAB'});
+      }else ancillary.push({sheet:n,kind:'EMPTY_TAB'});
+      continue;
+    }
+    const title=header>=0&&a.slice(0,header).some(row=>row.some(nameIs));
+    const dates=title?a.slice(0,header).flatMap(row=>row.flatMap((v,i)=>normalize(v)==='date:'?[serialDate(row[i+1])]:[])):[];
+    const d=dates.length===1?dates[0]:'';
+    if(!title||!iso(d,mt)){held.push({sheet:n,reason:'CUTTING_TITLE_HEADERS_OR_DATE_MISMATCH'});continue;}
+    if(!mt[3])currentMonths.add(d.slice(0,7));
+    summaries.push({n,a,header,d,copy:!!mt[3]});
+  }
+  const month=currentMonths.size===1?[...currentMonths][0]:'';
+  if(!month)held.push({sheet:null,reason:'CUTTING_MONTH_UNRESOLVED'});
+  for(const {n,a,header,d,copy} of summaries){
+    if(copy&&month&&d.slice(0,7)<month){
+      ancillary.push({sheet:n,date:d,kind:'OLDER_COPY_OUTSIDE_CURRENT_REPORT_MONTH'});
+      continue;
+    }
+    if(copy||!month||d.slice(0,7)!==month){
+      held.push({sheet:n,reason:'CUTTING_AMBIGUOUS_DATE_TAB'});continue;
+    }
+    const footer=a.findIndex((row,index)=>index>header&&normalize(row[0])==='total');
+    if(footer<0||typeof a[footer][7]!=='number'||!Number.isFinite(a[footer][7])){
+      held.push({sheet:n,reason:'CUTTING_FOOTER_TOTAL_MISSING'});continue;
+    }
+    const rows=a.slice(header+1,footer);
+    const seen=new Set(),issues=new Set(),parsed=[];
+    let qty=0,detailRows=0;
+    for(let index=0;index<rows.length;index++){
+      const r=rows[index];
+      const populated=[0,1,2,3,4,5,6,7,8,9,12,15,16,19].some(i=>r[i]!=null&&r[i]!=='');
+      if(!populated)continue;
+      const q=r[7];
+      if(!text(r[0])||!text(r[1])||!text(r[3])||!text(r[4])||!text(r[5])||!text(r[6])||!text(r[12])||!text(r[15])||!text(r[19])||typeof q!=='number'||!Number.isFinite(q)||q<0){
+        issues.add('CUTTING_DETAIL_ROW_INVALID');continue;
+      }
+      qty+=q;detailRows++;
+      if(!Number.isInteger(q))issues.add('CUTTING_FRACTIONAL_PIECE_QUANTITY');
+      // Never identify a physical lay by spreadsheet row number. Distinct
+      // fabric/marker/table layouts must not be overwritten as one record.
+      const operation=JSON.stringify([r[0],r[1],r[12],r[13],r[15]].map(text));
+      const k=JSON.stringify([d,r[19],r[4],r[3],r[2],r[5],r[6],operation].map(normalize));
+      if(seen.has(k))issues.add('CUTTING_AMBIGUOUS_LAY_IDENTITY');
+      seen.add(k);
+      parsed.push({date:d,section:text(r[19]),lineNo:'Daily Cutting',styleNo:text(r[4]),po:text(r[3]),selfKey:text(r[2]),color:text(r[5]),colorCode:text(r[5]),size:text(r[6]),fabricItem:text(r[0]),erpCode:text(r[1]),pieces:q,ydsPerPcs:typeof r[11]==='number'?r[11]:null,operation,sourceSheet:n,sourceRow:header+index+2});
+    }
+    const matches=Math.abs(qty-a[footer][7])<=1e-7;
+    if(!matches||!detailRows)issues.add('CUTTING_FOOTER_TOTAL_MISMATCH');
+    accounting.push({sheet:n,date:d,detailRows,detailQty:qty,sourceTotal:a[footer][7],matches});
+    if(issues.size){held.push(...[...issues].map(reason=>({sheet:n,reason})));continue;}
+    recs.push(...parsed);
+  }
+  return {recs,held,sourceAccounting:{format:'vrt-cutting-date-tabs-v1',month,included:accounting,ancillary}};
+}

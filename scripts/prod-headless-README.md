@@ -25,7 +25,7 @@ backups, and gate their Telegram polling when cloud primary is enabled.
 Verify setup with authenticated `inboxHeadlessStatus`, then inspect successful poll
 timestamps and genuine new queue entries. An installed trigger is not proof of intake.
 
-The workflow runs Mon–Sat 07:00–20:00 Asia/Bangkok, every 30 minutes including 20:00.
+The workflow runs Mon–Sat at 09:00, 11:40, 14:20 and 17:00 Cambodia time (UTC+7).
 It uses one concurrency group. Existing data-freshness at 10:30 is unchanged.
 Files and rows exist in memory only; no attachment artifacts are uploaded to GitHub.
 Business dates outside the last 60 days, unknown routes, invalid files, name/hash
@@ -49,7 +49,11 @@ collector key only authorizes attachment upload, not cloud data commits. Set the
 existing deployment URL in `VRT_GAS_URL`. Call `scripts/prod-collector-upload.ps1`
 after each successful local attachment save (stable source reference such as
 an Outlook message/attachment identity or Telegram message/file identity).
-It returns receipt ID, source and queue status; it performs no mail move,
+Pass the exact original attachment display name as `-OriginalName` (not the
+local archive name) and the provider's original receipt time as
+`-SourceReceivedAt` (ISO 8601 with an explicit offset). Never substitute upload
+time or file mtime. Missing/invalid provenance stays in the local review queue.
+It returns receipt ID, source, original receipt time, ingestion time and queue status; it performs no mail move,
 file deletion, or web-page operation. The collector must retain failed uploads
 for retry and never infer an import merely from receipt. Keep one consumer per
 Telegram bot. New email/Telegram receipts always enter pending and duplicate

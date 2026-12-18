@@ -35,12 +35,16 @@ export async function importEntry(call,entry,all,{today,dryRun=false}={}){
  // An old queue status is not proof of cloud import. Even known hashes are parsed
  // and compared with the actual cloud buckets before completion or zero-upload.
  let parsed;try{parsed=await parseBounded('auto',bytes,'content.xlsx',{receivedAt:entry.receivedAt,detailed:true})}catch(e){throw new Review(/^[A-Z_]+$/.test(e.message)?e.message:'PARSE_FAILED')}
- const {module,kind,dateSource,rows:incoming}=parsed;
+ const {module,kind,dateSource,sourceAccounting,rows:incoming}=parsed;
  if(!routes.routes.some(r=>r.module===module))throw new Review('CONTENT_ROUTE_NOT_REGISTERED');
  guardRows(incoming,today);
  const manifest=await call('smartManifest',{tool:module});if(!manifest.exists&&manifest.legacy)throw new Review('LEGACY_BASELINE_NEEDS_RECONCILIATION');
  const initial=await smart.buildBuckets(incoming),keys=Object.keys(initial),oldBuckets={},cloud=[];
  for(const key of keys){if(!manifest.hashes?.[key])continue;const b=await call('smartBucket',{tool:module,bucket:key,hash:manifest.hashes[key]});const rows=b.records;if(!Array.isArray(rows)||rows.length!==Number(manifest.counts[key]))throw new Review('CLOUD_BUCKET_COUNT_MISMATCH');oldBuckets[key]=rows;cloud.push(...rows)}
+ if(sourceAccounting?.format==='vrt-cutting-date-tabs-v1'){
+  const incomingDays=new Set(incoming.map(businessDate));
+  if(cloud.some(r=>incomingDays.has(businessDate(r))&&r.sourceFormat!==sourceAccounting.format))throw new Review('CUTTING_CLOUD_IDENTITY_REVIEW');
+ }
  let merged;try{merged=clean(mergeFile(module,cloud,incoming))}catch{throw new Review('MERGE_VALIDATION_FAILED')}const built=await smart.buildBuckets(merged),changed=[];
  const oldMap=new Map(cloud.map(r=>[contentPolicy.rowKey(module,r),r]));let added=0,overwritten=0,skipped=0;
  for(const r of merged){const old=oldMap.get(contentPolicy.rowKey(module,r));if(!old)added++;else if(contentPolicy.comparable(old)!==contentPolicy.comparable(r))overwritten++;}
@@ -60,13 +64,13 @@ export async function importEntry(call,entry,all,{today,dryRun=false}={}){
  for(const k of changed){counts[k]=built[k].count;hashes[k]=built[k].hash;contentHashes[k]=await smart.hashText(JSON.stringify(built[k].records));}
  const recordCount=Object.values(counts).reduce((a,b)=>a+Number(b),0);
  if(recordCount<Number(manifest.recordCount||0))throw new Review('SHRINK_BLOCKED');
- if(dryRun)return {module,parsed:incoming.length,changedBuckets:changed.length,recordCount,latestDate:latest(incoming),dryRun:true,uploaded:0,held,partial:held.length>0};
+ if(dryRun)return {module,sourceAccounting,parsed:incoming.length,added,overwritten,skipped,changedBuckets:changed.length,recordCount,latestDate:latest(incoming),dryRun:true,uploaded:0,held:[],partial:false};
  for(const k of changed){const b=built[k];await call('smartBucket',{tool:module,uploadId,bucket:k,hash:b.hash,contentHash:contentHashes[k],count:b.count,records:b.records},true)}
  if(changed.length)await call('smartCommit',{tool:module,uploadId,baseRevision:manifest.revision||'',hashes,counts,contentHashes,deleted:[],changedBuckets:changed,recordCount,allowShrink:false,meta:manifest.meta||{},summary:manifest.summary||{}},true);
  const after=await call('smartManifest',{tool:module});
  if(Number(after.recordCount)!==recordCount)throw new Review('POST_COMMIT_COUNT_MISMATCH');
  for(const k of keys){if(Number(after.counts?.[k]||0)!==Number(counts[k]||0))throw new Review('POST_COMMIT_BUCKET_COUNT_MISMATCH');if(changed.includes(k)&&after.hashes?.[k]!==hashes[k])throw new Review('POST_COMMIT_HASH_MISMATCH');const read=await call('smartBucket',{tool:module,bucket:k,hash:after.hashes[k]});const expected=built[k]?.records||oldBuckets[k]||[];if(!Array.isArray(read.records)||read.records.length!==expected.length)throw new Review('POST_COMMIT_READBACK_COUNT_MISMATCH');if(smart.stable(await smart.buildBuckets(read.records))!==smart.stable(await smart.buildBuckets(expected)))throw new Review('POST_COMMIT_READBACK_CONTENT_MISMATCH');if(latest(read.records)!==latest(expected))throw new Review('POST_COMMIT_DATE_MISMATCH');}
- return {fileName:name,module,kind,dateSource,parsed:incoming.length,added,overwritten,skipped,uploaded:changed.reduce((n,k)=>n+built[k].count,0),recordCount,latestDate:latest(incoming),revision:after.revision,version:contentHash,contentHash,verifiedCloud:true,verification:'cloud-readback-v2',held:[],partial:false};
+ return {fileName:name,module,kind,dateSource,sourceAccounting,parsed:incoming.length,added,overwritten,skipped,uploaded:changed.reduce((n,k)=>n+built[k].count,0),recordCount,latestDate:latest(incoming),revision:after.revision,version:contentHash,contentHash,verifiedCloud:true,verification:'cloud-readback-v2',held:[],partial:false};
 }
 export async function runQueue(call,{today,dryRun=false,delay=ms=>new Promise(r=>setTimeout(r,ms)),notify=async()=>{throw Error('NOTIFIER_MISSING')},record=()=>{},replayIds=[]}={}){
  const response=await call('inboxList',{status:'all',limit:2000});if(!Array.isArray(response.rows))throw Error('INBOX_LIST_SCHEMA_MISMATCH');const all=response.rows;
@@ -86,6 +90,20 @@ export async function runQueue(call,{today,dryRun=false,delay=ms=>new Promise(r=
   }results.push(result);
  }return results;
 }
+export function summarizeReceipts(logs,{dryRun=false}={}){
+ const summary={dryRun,completedFiles:0,previewFiles:0,reviewFiles:0,failedFiles:0,latestImportedDates:{},modules:{}};
+ for(const row of logs){
+  if(row.status==='review'){summary.reviewFiles++;continue}
+  if(row.status==='failed'){summary.failedFiles++;continue}
+  if(row.status!=='done'&&row.status!=='preview')continue;
+  if(row.status==='done')summary.completedFiles++;else summary.previewFiles++;
+  const m=summary.modules[row.module]??={added:0,overwritten:0,skipped:0,bucketRowsRewritten:0,latestSourceDate:null};
+  m.added+=Number(row.added)||0;m.overwritten+=Number(row.overwritten)||0;m.skipped+=Number(row.skipped)||0;m.bucketRowsRewritten+=Number(row.uploaded)||0;
+  if(row.latestDate&&(!m.latestSourceDate||row.latestDate>m.latestSourceDate))m.latestSourceDate=row.latestDate;
+  if(row.status==='done'&&row.verifiedCloud===true&&row.latestDate&&(!summary.latestImportedDates[row.module]||row.latestDate>summary.latestImportedDates[row.module]))summary.latestImportedDates[row.module]=row.latestDate;
+ }
+ return summary;
+}
 async function main(){
  const dryRun=process.argv.includes('--dry-run'),url=process.env.VRT_GAS_URL,key=process.env.VRT_INBOX_WRITER_KEY;if(!url)throw Error('VRT_GAS_URL_MISSING');if(!dryRun&&!key)throw Error('WRITE_KEY_MISSING');
  const policy=JSON.parse(fs.readFileSync(new URL('./inbox-content-policy.json',import.meta.url),'utf8'));
@@ -95,8 +113,10 @@ async function main(){
  const call=makeClient(url,key),logs=[];const record=e=>{logs.push({at:new Date().toISOString(),...e});console.log(JSON.stringify({status:e.status,module:e.module,attempt:e.attempt,reason:e.reason}));};
  let replayIds=[];if(!dryRun){const setup=await call('inboxHeadlessStatus',{},true);if(setup.status?.version!==1||setup.status.gmailTriggers!==1||setup.status.telegramTriggers!==1||!setup.status.writerKeyConfigured||!setup.status.notifyConfigured)throw Error('HEADLESS_INTAKE_SETUP_INCOMPLETE');replayIds=setup.status.replayIds||[];}
  const notify=async e=>call('inboxHeadlessNotify',{attempts:e.attempts,reason:e.reason},true);
- const results=await runQueue(call,{today,dryRun,record,notify,replayIds});
- if(process.env.VRT_HEADLESS_RECEIPT)fs.writeFileSync(process.env.VRT_HEADLESS_RECEIPT,JSON.stringify({checkedAt:new Date().toISOString(),logs},null,2));
+ const previewDelay=ms=>new Promise(resolve=>setTimeout(resolve,Math.min(ms,3000)));
+ const results=await runQueue(call,{today,dryRun,record,notify,replayIds,...(dryRun?{delay:previewDelay}:{})});
+ const summary=summarizeReceipts(logs,{dryRun});console.log(JSON.stringify({summary}));
+ if(process.env.VRT_HEADLESS_RECEIPT)fs.writeFileSync(process.env.VRT_HEADLESS_RECEIPT,JSON.stringify({checkedAt:new Date().toISOString(),summary,logs},null,2));
  if(results.some(r=>r?.status==='failed'))process.exitCode=1;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error(e.message);process.exitCode=1});

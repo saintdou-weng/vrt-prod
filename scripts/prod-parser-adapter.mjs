@@ -48,15 +48,16 @@ export async function parseFile(module,bytes,name){
     }
     result={records,kpi:[]};
    }else result=vm.runInContext('VRTImport40.qc(workbook,filename)',c);
-  }else result=await vm.runInContext('parseWorkbook(workbook,filename)',c);
+  }else if(module==='cutting'){result=vm.runInContext('parseCuttingDateTabs(workbook)',c)||await vm.runInContext('parseWorkbook(workbook,filename)',c);held=result?.held||[];}else result=await vm.runInContext('parseWorkbook(workbook,filename)',c);
  }
  if(!result)throw Error('PARSE_UNRECOGNIZED');
  let rows;
  if(module==='orders')rows=(result.snapshots||[]).map(r=>{c.row={...r,as_of_date:result.asOf,source_file:name};return vm.runInContext("ordEnvelope('weekly_snapshots',row)",c)});
  else if(module==='qc')rows=(result.records||[]).concat((result.kpi||[]).map(r=>({...r,_vrtEntity:'qc.kpi',_smartBucket:'kpi_'+r.date.slice(0,7)})));
  else rows=result.recs;
- if(!rows?.length)throw Error('PARSE_ZERO_ROWS');
- return JSON.parse(JSON.stringify({rows,held}));
+ if(!rows?.length&&!held.length)throw Error('PARSE_ZERO_ROWS');
+ if(result.sourceAccounting)for(const row of rows){row.sourceFormat=result.sourceAccounting.format;row.id='CUT-DT-'+await smart.hashText(contentPolicy.rowKey('cutting',row));}
+ return JSON.parse(JSON.stringify({rows,held,sourceAccounting:result.sourceAccounting}));
 }
 export function businessDate(r){return smart.recordDate(r._vrtValue||r)}
 export async function parseClassifiedFile(bytes,receivedAt){
@@ -66,11 +67,11 @@ export async function parseClassifiedFile(bytes,receivedAt){
  if(!classification.module)throw Error(classification.reason);
  if(classification.kind==='snapshot')throw Error('SNAPSHOT_HISTORY_ADAPTER_PENDING');
  // A neutral name prevents all existing filename-date fallbacks and filename routing.
- const {rows,held}=await parseFile(classification.module,bytes,'content.xlsx');
- if(held.length)throw Error('SOURCE_SHEETS_HELD');
+ const {rows,held,sourceAccounting}=await parseFile(classification.module,bytes,'content.xlsx');
+ if(held.length)throw Error(sourceAccounting?'CUTTING_DATE_TABS_REQUIRES_REVIEW':'SOURCE_SHEETS_HELD');
  const receipt=contentPolicy.dateFromReceived(receivedAt);let usedReceipt=false;
  for(const row of rows)if(!businessDate(row)||businessDate(row).startsWith('1900-')){if(!receipt)throw Error('BUSINESS_DATE_MISSING');row.date=receipt;usedReceipt=true;}
- return {...classification,rows,dateSource:usedReceipt?'receivedAt':'content'};
+ return {...classification,rows,sourceAccounting,dateSource:usedReceipt?'receivedAt':'content'};
 }
 export function mergeFile(module,cloud,incoming){
  const c=context(module);

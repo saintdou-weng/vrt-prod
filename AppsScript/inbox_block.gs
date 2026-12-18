@@ -171,19 +171,32 @@ function checkInboxSetup(){ const me=tgApi_('getMe',{}); const q=inboxLoad_(); c
 
 /* Headless transport support. The existing smartBucket/smartCommit handlers remain the only writers. */
 /* Scoped collector authentication: this credential cannot authorize smart writes. */
+function inboxCollectorSourceTime_(value,now){
+ const s=String(value||'');
+ const a=/^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.[0-9]{1,7})?(Z|([+-])([0-9]{2}):([0-9]{2}))$/.exec(s);
+ if(!a||a[7]==='-00:00')return '';
+ const y=+a[1],m=+a[2],d=+a[3],hh=+a[4],mm=+a[5],ss=+a[6],oh=+(a[9]||0),om=+(a[10]||0);
+ const days=[0,31,y%4===0&&(y%100!==0||y%400===0)?29:28,31,30,31,30,31,31,30,31,30,31];
+ if(y<1||m<1||m>12||d<1||d>days[m]||hh>23||mm>59||ss>59||oh>14||om>59||(oh===14&&om>0))return '';
+ const parsed=new Date(s);const t=parsed.getTime();
+ return Number.isFinite(t)&&t<=now.getTime()+300000?parsed.toISOString():'';
+}
 function inboxCollectorUpload_(p,source){
  const props=PropertiesService.getScriptProperties(),key=props.getProperty('INBOX_UPLOAD_KEY');
  if(!key||String(p.inboxUploadKey||'')!==key)return {ok:false,error:'COLLECTOR_UNAUTHORIZED'};
- const name=String(p.fileName||'').trim().slice(0,180),ref=String(p.sourceRef||'').trim().slice(0,512);
- if(!name||!ref)return {ok:false,error:'COLLECTOR_METADATA_REQUIRED'};
+ const name=String(p.fileName||''),ref=String(p.sourceRef||'').trim().slice(0,512);
+ if(!name.trim()||name.length>180||/[\u0000-\u001f/\\]/.test(name)||!ref)return {ok:false,error:'COLLECTOR_METADATA_REQUIRED'};
+ const now=new Date(),sourceReceivedAt=inboxCollectorSourceTime_(p.sourceReceivedAt,now);
+ if(!sourceReceivedAt)return {ok:false,error:'COLLECTOR_SOURCE_TIMESTAMP_INVALID'};
  let bytes;try{bytes=Utilities.base64Decode(String(p.base64||''))}catch(e){return {ok:false,error:'bad base64'}}
  if(!bytes.length||bytes.length>15*1024*1024)return {ok:false,error:'bad file size'};
  const contentHash=inboxHash_(bytes);if(String(p.contentHash||'').toLowerCase()!==contentHash)return {ok:false,error:'hash mismatch'};
  const q=inboxLoad_(),fileUniqueId=source+'_'+inboxHash_(Utilities.newBlob(ref+'|'+contentHash).getBytes());
  const same=q.find(e=>e.fileUniqueId===fileUniqueId);
+ if(same&&(same.fileName!==name||same.sourceReceivedAt!==sourceReceivedAt))return {ok:false,error:'COLLECTOR_PROVENANCE_CONFLICT'};
  if(same&&same.driveId)return {ok:true,duplicate:true,row:inboxPublic_(same)};
- const now=new Date(),date=Utilities.formatDate(now,CFG.TZ,'yyyy-MM-dd'),route=inboxRoute_(name);
- const e=same||{id:'ib_'+Utilities.formatDate(now,CFG.TZ,'yyyyMMddHHmmss')+'_'+fileUniqueId.slice(-20),receivedAt:Utilities.formatDate(now,CFG.TZ,"yyyy-MM-dd'T'HH:mm:ss"),group:source==='email'?'Email':'Telegram',chatId:'',messageId:'',sender:'collector',fileName:name,size:bytes.length,mime:String(p.mime||''),fileUniqueId,contentHash,contentHashes:[],module:route.module,moduleZh:route.zh,page:route.page,source,driveId:'',note:''};
+ const date=Utilities.formatDate(now,CFG.TZ,'yyyy-MM-dd'),route=inboxRoute_(name);
+ const e=same||{id:'ib_'+Utilities.formatDate(now,CFG.TZ,'yyyyMMddHHmmss')+'_'+fileUniqueId.slice(-20),receivedAt:sourceReceivedAt,sourceReceivedAt,ingestedAt:now.toISOString(),group:source==='email'?'Email':'Telegram',chatId:'',messageId:'',sender:'collector',fileName:name,size:bytes.length,mime:String(p.mime||''),fileUniqueId,contentHash,contentHashes:[],module:route.module,moduleZh:route.zh,page:route.page,source,driveId:'',note:''};
  e.status='pending';e.doneAt='';e.doneBy='';
  const prev=q.find(x=>x.id!==e.id&&x.contentHash===contentHash&&x.driveId);
  try{if(!inboxDupNote_(e,prev)){const f=inboxFolder_(e.group,date).createFile(Utilities.newBlob(bytes,e.mime||'application/octet-stream',name));e.driveId=f.getId();}if(!e.driveId)throw Error('DRIVE_FILE_MISSING')}

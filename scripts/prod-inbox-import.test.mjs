@@ -4,7 +4,7 @@ import {createRequire} from 'node:module';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {createHash} from 'node:crypto';
-import {importEntry,runQueue,guardRows,Review,makeClient,collectionDay} from './prod-inbox-import.mjs';
+import {importEntry,runQueue,guardRows,Review,makeClient,collectionDay,summarizeReceipts} from './prod-inbox-import.mjs';
 import {smart,mergeFile,contentPolicy} from './prod-parser-adapter.mjs';
 import {parseBounded} from './prod-bounded-parser.mjs';
 const XLSX=createRequire(import.meta.url)('../vendor/xlsx.full.min.js');
@@ -87,11 +87,15 @@ test('scoped email and telegram uploads preserve provenance, force pending and s
  },CFG:{TZ:'UTC'}});
  vm.runInContext(fs.readFileSync(new URL('../AppsScript/inbox_block.gs',import.meta.url),'utf8'),c);
  c.inboxLoad_=()=>rows;c.inboxSave_=()=>{};c.inboxSheetAppend_=()=>{};c.inboxSheetUpdate_=()=>{};c.inboxRoute_=()=>({module:'sewing',zh:'',page:''});c.inboxFolder_=()=>({createFile:()=>{files.push('file');return {getId:()=>String(files.length)}}});
- const bytes=Buffer.from('synthetic'),payload={fileName:'test.xlsx',sourceRef:'message-one',base64:bytes.toString('base64'),contentHash:createHash('sha256').update(bytes).digest('hex'),inboxUploadKey:props.INBOX_UPLOAD_KEY,status:'done'};
+ const bytes=Buffer.from('synthetic'),payload={fileName:'test.xlsx',sourceRef:'message-one',sourceReceivedAt:'2025-12-17T23:59:00.1234567+07:00',base64:bytes.toString('base64'),contentHash:createHash('sha256').update(bytes).digest('hex'),inboxUploadKey:props.INBOX_UPLOAD_KEY,status:'done'};
  assert.equal(c.inboxCollectorUpload_({...payload,inboxUploadKey:'wrong'},'email').ok,false);
- const mail=c.inboxCollectorUpload_(payload,'email');assert.equal(mail.row.status,'pending');assert.equal(mail.row.source,'email');
+ for(const bad of [undefined,'2025-12-17T23:59:00','2025-02-29T12:00:00Z','2025-12-17T23:59:00-00:00','2025-12-17T23:59:00+14:01','2099-01-01T00:00:00Z'])assert.equal(c.inboxCollectorUpload_({...payload,sourceReceivedAt:bad},'email').error,'COLLECTOR_SOURCE_TIMESTAMP_INVALID');
+ assert.equal(rows.length,0); assert.equal(files.length,0);
+ const mail=c.inboxCollectorUpload_(payload,'email');assert.equal(mail.row.status,'pending');assert.equal(mail.row.source,'email');assert.equal(mail.row.fileName,'test.xlsx');assert.equal(mail.row.receivedAt,'2025-12-17T16:59:00.123Z');assert.equal(mail.row.sourceReceivedAt,mail.row.receivedAt);assert.ok(Date.parse(mail.row.ingestedAt)>Date.parse(mail.row.receivedAt));
  const tg=c.inboxCollectorUpload_({...payload,sourceRef:'message-two'},'telegram');assert.equal(tg.row.source,'telegram');assert.equal(tg.row.status,'pending');assert.equal(tg.row.driveId,mail.row.driveId);assert.equal(files.length,1);
- assert.equal(c.inboxCollectorUpload_(payload,'email').row.id,mail.row.id);assert.equal(rows.length,2);
+ const retry=c.inboxCollectorUpload_({...payload,sourceReceivedAt:'2025-12-17T16:59:00.123Z'},'email');assert.equal(retry.row.id,mail.row.id);assert.equal(retry.row.ingestedAt,mail.row.ingestedAt);
+ for(const change of [{sourceReceivedAt:'2025-12-18T00:00:00+07:00'},{fileName:'renamed.xlsx'}])assert.equal(c.inboxCollectorUpload_({...payload,...change},'email').error,'COLLECTOR_PROVENANCE_CONFLICT');
+ assert.equal(rows.length,2);assert.equal(files.length,1);
 });
 test('QC daily workbook holds a conflicting or invalid sheet without accepting it',async()=>{
  const wb=XLSX.utils.book_new();
@@ -114,3 +118,7 @@ test('a duplicate completion receipt must point to an actual verified hash in th
  assert.equal(c.inboxVerifiedReceipt_([prior],entry,{...receipt,contentHash:'other'}),false);
  assert.equal(c.inboxVerifiedReceipt_([prior],entry,{...receipt,partial:true}),false);
 });
+
+test('dry-run returns planned row changes without writing or marking inbox',async()=>{const c=cloud();const [r]=await runQueue(c.call,{today:'2026-12-18',dryRun:true});assert.equal(r.added,1);assert.equal(r.uploaded,0);assert.equal(r.latestDate,'2026-12-17');assert.deepEqual(r.held,[]);assert.equal(c.calls.some(x=>x.write),false);assert.equal(c.done.length,0);});
+
+test('run totals separate row changes from complete bucket rewrites, previews and holds',()=>{const base={module:'sewing',added:2,overwritten:1,skipped:4,uploaded:300,latestDate:'2026-12-17'};const dry=summarizeReceipts([{...base,status:'preview',uploaded:0},{status:'review'}],{dryRun:true});assert.equal(dry.previewFiles,1);assert.equal(dry.completedFiles,0);assert.deepEqual(dry.latestImportedDates,{});assert.equal(dry.modules.sewing.bucketRowsRewritten,0);const live=summarizeReceipts([{...base,status:'done',verifiedCloud:true},{status:'failed'}]);assert.equal(live.failedFiles,1);assert.equal(live.modules.sewing.added,2);assert.equal(live.modules.sewing.bucketRowsRewritten,300);assert.equal(live.latestImportedDates.sewing,'2026-12-17');});
