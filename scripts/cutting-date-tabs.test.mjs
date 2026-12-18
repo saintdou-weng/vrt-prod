@@ -38,6 +38,16 @@ test('a clean date tab is held rather than double-counting legacy rows on the sa
  case 'smartBucket':return {records:[{date:'2026-12-17',lineNo:'C1',styleNo:'S1',pieces:24}]};
  default:throw new Error('unexpected '+action);
  }};
- await assert.rejects(importEntry(call,{id:'fixture'},[],{today:'2026-12-18'}),/CUTTING_CLOUD_IDENTITY_REVIEW/);
+ await assert.rejects(importEntry(call,{id:'fixture'},[],{today:'2026-12-18',dryRun:true}),/CUTTING_CLOUD_IDENTITY_REVIEW/);
+ assert.equal(calls.some(c=>c.write),false);
+});
+
+test('monthly lay detail never writes to the cutting production-piece route',async()=>{
+ const {importEntry}=await import('./prod-inbox-import.mjs');
+ const bytes=book({'12-17':dated(46373,[detail(24,'A1')],24)});
+ const calls=[];
+ const call=async(action,p,write)=>{calls.push({action,write});if(action==='inboxRoutes')return {routes:[{module:'cutting'}]};if(action==='inboxFile')return {base64:Buffer.from(bytes).toString('base64')};throw Error('unexpected '+action);};
+ await assert.rejects(importEntry(call,{id:'fixture'},[],{today:'2026-12-18'}),/CUTDETAIL_NATIVE_ROUTE_PENDING/);
+ assert.deepEqual(calls.map(c=>c.action),['inboxRoutes','inboxFile']);
  assert.equal(calls.some(c=>c.write),false);
 });

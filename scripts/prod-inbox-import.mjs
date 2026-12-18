@@ -36,6 +36,9 @@ export async function importEntry(call,entry,all,{today,dryRun=false}={}){
  // and compared with the actual cloud buckets before completion or zero-upload.
  let parsed;try{parsed=await parseBounded('auto',bytes,'content.xlsx',{receivedAt:entry.receivedAt,detailed:true})}catch(e){throw new Review(/^[A-Z_]+$/.test(e.message)?e.message:'PARSE_FAILED')}
  const {module,kind,dateSource,sourceAccounting,rows:incoming}=parsed;
+ // A monthly lay-detail workbook is only a preview until it can use native cutdetail identities.
+ // Never publish its Qty to the cutting production-piece module.
+ if(!dryRun&&sourceAccounting?.format==='vrt-cutting-date-tabs-v1')throw new Review('CUTDETAIL_NATIVE_ROUTE_PENDING');
  if(!routes.routes.some(r=>r.module===module))throw new Review('CONTENT_ROUTE_NOT_REGISTERED');
  guardRows(incoming,today);
  const manifest=await call('smartManifest',{tool:module});if(!manifest.exists&&manifest.legacy)throw new Review('LEGACY_BASELINE_NEEDS_RECONCILIATION');
