@@ -36,7 +36,8 @@ export async function importEntry(call,entry,all,{today,dryRun=false}={}){
  if(all.some(e=>e.id!==entry.id&&e.fileName===name&&e.contentHash&&e.contentHash.toLowerCase()!==contentHash))throw new Review('SAME_FILENAME_DIFFERENT_CONTENT');
  // An old queue status is not proof of cloud import. Even known hashes are parsed
  // and compared with the actual cloud buckets before completion or zero-upload.
- let incoming;try{incoming=await parseBounded(module,bytes,name)}catch(e){throw new Review(e.message==='PARSE_TIMEOUT'?'PARSE_TIMEOUT':'PARSE_FAILED')}
+ let incoming;try{incoming=await parseBounded(module,bytes,name,{detailed:true})}catch(e){throw new Review(e.message==='PARSE_TIMEOUT'?'PARSE_TIMEOUT':'PARSE_FAILED')}
+ const held=incoming.held||[];incoming=incoming.rows;
  guardRows(incoming,today);
  const manifest=await call('smartManifest',{tool:module});if(!manifest.exists&&manifest.legacy)throw new Review('LEGACY_BASELINE_NEEDS_RECONCILIATION');
  const initial=await smart.buildBuckets(incoming),keys=Object.keys(initial),oldBuckets={},cloud=[];
@@ -57,22 +58,25 @@ export async function importEntry(call,entry,all,{today,dryRun=false}={}){
  for(const k of changed){counts[k]=built[k].count;hashes[k]=built[k].hash;contentHashes[k]=await smart.hashText(JSON.stringify(built[k].records));}
  const recordCount=Object.values(counts).reduce((a,b)=>a+Number(b),0);
  if(recordCount<Number(manifest.recordCount||0))throw new Review('SHRINK_BLOCKED');
- if(dryRun)return {module,parsed:incoming.length,changedBuckets:changed.length,recordCount,latestDate:latest(incoming),dryRun:true,uploaded:0};
+ if(dryRun)return {module,parsed:incoming.length,changedBuckets:changed.length,recordCount,latestDate:latest(incoming),dryRun:true,uploaded:0,held,partial:held.length>0};
  for(const k of changed){const b=built[k];await call('smartBucket',{tool:module,uploadId,bucket:k,hash:b.hash,contentHash:contentHashes[k],count:b.count,records:b.records},true)}
  if(changed.length)await call('smartCommit',{tool:module,uploadId,baseRevision:manifest.revision||'',hashes,counts,contentHashes,deleted:[],changedBuckets:changed,recordCount,allowShrink:false,meta:manifest.meta||{},summary:manifest.summary||{}},true);
  const after=await call('smartManifest',{tool:module});
  if(Number(after.recordCount)!==recordCount)throw new Review('POST_COMMIT_COUNT_MISMATCH');
- for(const k of keys){if(Number(after.counts?.[k]||0)!==Number(counts[k]||0))throw new Review('POST_COMMIT_BUCKET_COUNT_MISMATCH');if(changed.includes(k)&&after.hashes?.[k]!==hashes[k])throw new Review('POST_COMMIT_HASH_MISMATCH');const read=await call('smartBucket',{tool:module,bucket:k,hash:after.hashes[k]});if(latest(read.records||[])!==latest(built[k]?.records||oldBuckets[k]||[]))throw new Review('POST_COMMIT_DATE_MISMATCH');}
- return {module,parsed:incoming.length,uploaded:changed.reduce((n,k)=>n+built[k].count,0),recordCount,latestDate:latest(incoming),revision:after.revision,contentHash};
+ for(const k of keys){if(Number(after.counts?.[k]||0)!==Number(counts[k]||0))throw new Review('POST_COMMIT_BUCKET_COUNT_MISMATCH');if(changed.includes(k)&&after.hashes?.[k]!==hashes[k])throw new Review('POST_COMMIT_HASH_MISMATCH');const read=await call('smartBucket',{tool:module,bucket:k,hash:after.hashes[k]});const expected=built[k]?.records||oldBuckets[k]||[];if(!Array.isArray(read.records)||read.records.length!==expected.length)throw new Review('POST_COMMIT_READBACK_COUNT_MISMATCH');const actual=await smart.buildBuckets(read.records);if(smart.stable(actual)!==smart.stable(await smart.buildBuckets(expected)))throw new Review('POST_COMMIT_READBACK_CONTENT_MISMATCH');if(latest(read.records)!==latest(expected))throw new Review('POST_COMMIT_DATE_MISMATCH');}
+ return {module,parsed:incoming.length,uploaded:changed.reduce((n,k)=>n+built[k].count,0),recordCount,latestDate:latest(incoming),revision:after.revision,contentHash,verification:'cloud-readback-v2',held,partial:held.length>0};
 }
-export async function runQueue(call,{today,dryRun=false,delay=ms=>new Promise(r=>setTimeout(r,ms)),notify=async()=>{throw Error('NOTIFIER_MISSING')},record=()=>{}}={}){
+export async function runQueue(call,{today,dryRun=false,delay=ms=>new Promise(r=>setTimeout(r,ms)),notify=async()=>{throw Error('NOTIFIER_MISSING')},record=()=>{},replayIds=[]}={}){
  const response=await call('inboxList',{status:'all',limit:2000});if(!Array.isArray(response.rows))throw Error('INBOX_LIST_SCHEMA_MISMATCH');const all=response.rows;
  // Never silently miss entries if the backend truncates the queue.
  if(Number(response.total)>all.length)throw Error('QUEUE_TRUNCATED');
  const results=[];
- for(const entry of all.filter(e=>e.status==='pending')){
+ const wanted=new Set(replayIds);
+ if([...wanted].some(id=>!all.some(e=>e.id===id)))throw Error('REPLAY_ID_NOT_FOUND');
+ for(const entry of all.filter(e=>e.status==='pending'||(wanted.has(e.id)&&e.status==='done'&&e.importResult?.verification!=='cloud-readback-v2'))){
+  if(wanted.has(entry.id)&&!dryRun&&entry.status==='done')await call('inboxDone',{id:entry.id,status:'pending',by:'headless-v1',note:'REPLAY_REQUIRES_CLOUD_VERIFICATION'},true);
   let result;for(let attempt=1;attempt<=3;attempt++){
-   try{result=await importEntry(call,entry,all,{today,dryRun});if(!dryRun){await call('inboxDone',{id:entry.id,status:'done',by:'headless-v1',note:JSON.stringify(result),importResult:result},true);entry.status='done';entry.contentHash=result.contentHash;}record({status:dryRun?'preview':'done',attempt,...result});break}
+   try{result=await importEntry(call,entry,all,{today,dryRun});if(!dryRun){await call('inboxDone',{id:entry.id,status:result.partial?'review':'done',by:'headless-v1',note:result.partial?'PARTIAL_VALID_ROWS_STORED_REMAINDER_HELD':'VERIFIED_CLOUD_READBACK',importResult:result},true);entry.status=result.partial?'review':'done';entry.contentHash=result.contentHash;}record({status:dryRun?'preview':result.partial?'review':'done',attempt,...result});break}
    catch(e){if(e instanceof Review){if(!dryRun)await call('inboxDone',{id:entry.id,status:'review',by:'headless-v1',note:'待人工:'+e.message},true);record({status:'review',reason:e.message});result={status:'review'};break}
     record({status:'retry',attempt,retryable:!!e.retryable});if(!e.retryable)throw e;if(attempt<3){await delay(600000);continue}
     if(!dryRun){await call('inboxDone',{id:entry.id,status:'error',by:'headless-v1',note:'HEADLESS_FAILED_'+attempt},true);await notify({attempts:attempt,reason:e.message});}record({status:'failed',attempts:attempt});result={status:'failed'};break;
@@ -84,10 +88,10 @@ async function main(){
  const dryRun=process.argv.includes('--dry-run'),url=process.env.VRT_GAS_URL,key=process.env.VRT_INBOX_WRITER_KEY;if(!url)throw Error('VRT_GAS_URL_MISSING');if(!dryRun&&!key)throw Error('WRITE_KEY_MISSING');
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok'}).format(new Date());
  if(!collectionDay(today)){console.log('SKIP_NON_WORKING_DAY');return;}
- const call=makeClient(url,key),logs=[];const record=e=>{logs.push({at:new Date().toISOString(),...e});console.log(JSON.stringify(e));};
- if(!dryRun){const setup=await call('inboxHeadlessStatus',{},true);if(setup.status?.version!==1||setup.status.gmailTriggers!==1||setup.status.telegramTriggers!==1||!setup.status.writerKeyConfigured||!setup.status.notifyConfigured)throw Error('HEADLESS_INTAKE_SETUP_INCOMPLETE');}
+ const call=makeClient(url,key),logs=[];const record=e=>{logs.push({at:new Date().toISOString(),...e});console.log(JSON.stringify({status:e.status,attempt:e.attempt,reason:e.reason&&/^[A-Z0-9_]+$/.test(e.reason)?e.reason:undefined}));};
+ let replayIds=[];if(!dryRun){const setup=await call('inboxHeadlessStatus',{},true);if(setup.status?.version!==1||!setup.status.writerKeyConfigured||!setup.status.notifyConfigured)throw Error('HEADLESS_INTAKE_SETUP_INCOMPLETE');replayIds=setup.status.replayIds||[];}
  const notify=async e=>call('inboxHeadlessNotify',{attempts:e.attempts,reason:e.reason},true);
- const results=await runQueue(call,{today,dryRun,record,notify});
+ const results=await runQueue(call,{today,dryRun,record,notify,replayIds});
  if(process.env.VRT_HEADLESS_RECEIPT)fs.writeFileSync(process.env.VRT_HEADLESS_RECEIPT,JSON.stringify({checkedAt:new Date().toISOString(),logs},null,2));
  if(results.some(r=>r?.status==='failed'))process.exitCode=1;
 }
