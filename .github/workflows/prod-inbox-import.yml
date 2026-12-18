@@ -1,9 +1,12 @@
 name: PROD inbox headless import
 on:
   schedule:
-    # Asia/Bangkok UTC+7: Mon–Sat 07:00 through 20:00 inclusive.
-    - cron: '0,30 0-12 * * 1-6'
-    - cron: '0 13 * * 1-6'
+    # Cambodia time (UTC+7), Mon–Sat: 09:00, 11:40, 14:20, 17:00.
+    # The runner also skips Cambodia public holidays. The 10:30 freshness workflow is separate.
+    - cron: '0 2 * * 1-6'
+    - cron: '40 4 * * 1-6'
+    - cron: '20 7 * * 1-6'
+    - cron: '0 10 * * 1-6'
   workflow_dispatch:
 permissions:
   contents: read
