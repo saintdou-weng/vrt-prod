@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const host=document.getElementById('prod-factory-menu');if(!host||host.shadowRoot)return;
+const host=document.getElementById('prod-factory-menu');if(!host||host.shadowRoot)return;document.getElementById("vhs-bar")?.after(host);host.dataset.noswipe="1";host.dataset.nobrick="1";
 const SOURCE='https://saintdou-weng.github.io/ac-admin/apps/world/island1.html';
 const items=[
  ['overview','總覽＋報告','Overview','ទិដ្ឋភាព','front-annex',6],
