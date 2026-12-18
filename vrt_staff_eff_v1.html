@@ -4,7 +4,7 @@
 <script src="vrt-platform-v40.js?v=4.60.7"></script>
 <script src="vrt-theme-v1.js?v=20261216.5"></script>
 <script src="vrt-smart-sync-v3.js?v=20261215.1"></script>
-<script src="vrt-people-v1.js?v=20261216"></script>
+<script src="vrt-people-v1.js?v=20261218"></script>
 <script src="vendor/xlsx.full.min.js"></script>
 <style>
 :root{--bg:#f4f6fb;--card:#fff;--ink:#0f172a;--mut:#5b6678;--line:#e2e8f0;--acc:#4f46e5;--acc2:#eef2ff;--ok:#047857;--warn:#b45309;--bad:#b91c1c;--chip:#f1f5f9}
@@ -57,7 +57,7 @@ const E=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','
 const today=()=>new Date(Date.now()+7*3600e3).toISOString().slice(0,10);
 const addD=(d,n)=>{const t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)};
 const pc=v=>v==null||isNaN(v)?'—':(+v).toFixed(1)+'%';
-let FORMER=false,DAY=today(),HR=null,MAP=null,H=null,GROUPS=[],CACHE={};
+let DAYSET=false,LATEST='',FORMER=false,DAY=today(),HR=null,MAP=null,H=null,GROUPS=[],CACHE={};
 function range(){if(PER==='d')return [DAY,DAY];if(PER==='w'){const t=new Date(DAY+'T00:00:00Z'),wd=(t.getUTCDay()+6)%7,a=addD(DAY,-wd);return [a,addD(a,6)]}if(PER==='m'){const y=+DAY.slice(0,4),m=+DAY.slice(5,7),ld=new Date(Date.UTC(y,m,0)).getUTCDate();return [DAY.slice(0,7)+'-01',DAY.slice(0,7)+'-'+String(ld).padStart(2,'0')]}return [DAY.slice(0,4)+'-01-01',DAY.slice(0,4)+'-12-31']}
 /* 2026-12-02 晚 Paul：再加整燙、成品、樣本（算法待定，先列人員）。原：只先列 6 個部門（車縫、倉庫、機修、品管、包裝、裁剪）；主管、Service on line、Training line 算進車縫，包裝獨立；其他等有效率算法再列 */
 const CATS=[['sew',/^l(ine)?\s*\d+$|supervisor|service\s*on\s*line|training\s*line|^sewing|line\s*leader/i,'🧵 車縫','🧵 Sewing','🧵 ដេរ'],['iron',/iron|press|整燙/i,'♨️ 整燙','♨️ Ironing','♨️ អ៊ុត'],['fgd',/finish\s*good|\bf\.?g\b|成品/i,'📦 成品','📦 Finished goods','📦 ផលិតផលសម្រេច'],['smp',/sample|樣品|樣衣/i,'🧪 樣本','🧪 Sample','🧪 គំរូ'],['wh',/warehouse|export|loading|shipping|store/i,'📦 倉庫','📦 Warehouse','📦 ឃ្លាំង'],
@@ -129,13 +129,13 @@ async function importX(f){try{const wb=XLSX.read(await f.arrayBuffer(),{type:'ar
 $('per').querySelectorAll('button').forEach(x=>x.onclick=()=>{PER=x.dataset.p;try{localStorage.setItem('vrt_se_per',PER)}catch(e){}CACHE={};render()});
 $('lng').querySelectorAll('button').forEach(x=>x.onclick=()=>{LG=x.dataset.l;try{localStorage.setItem('vrt_se_lang',LG)}catch(e){}render()});
 $('former').onclick=()=>{FORMER=!FORMER;render()};
-$('day').value=DAY;$('day').onchange=e=>{DAY=e.target.value||today();CACHE={};render()};
+$('day').value=DAY;$('day').onchange=e=>{DAYSET=true;DAY=e.target.value||today();CACHE={};render()};
 /* 2026-12-02 Paul：每月一份各組人員自己的績效報表——整月平均車縫達 45%／55%、裁剪達生產獎金設定 % 的人標出來 */
 /* 達標門檻依《生產獎金辦法》(2020.06)：成衣組 45%、圍裙組 65%（達標 $15/人，每多 5% 加 $5）；餐巾桌布個人計件不算達標；裁剪 55% $15、65% 起 $30，之後每 5% 加 $5 */
 const THR=(()=>{const d={sew1:45,ap:65,cut:55,apL:'L9,L10',noL:'L11'};try{const o=Object.assign(d,JSON.parse(localStorage.getItem('vrt_eff_thr2')||'{}'));return o}catch(_){return d}})();
 const lnNo=v=>{const m=String(v||'').match(/(\d{1,2})\s*$/);return m?'L'+(+m[1]):''};const inL=(G,lst)=>String(lst||'').split(/[\s,，、]+/).map(lnNo).filter(Boolean).includes(lnNo(G.line||G.g));
 const bonusOf=(eff,T,cut)=>{if(eff==null||eff<T)return 0;if(cut&&eff>=65)return 30+5*Math.floor((eff-65)/5);return 15+5*Math.floor((eff-T)/5)};
-async function monthReport(){const lm=new Date(Date.now()+7*36e5);const def=lm.toISOString().slice(0,7);
+async function monthReport(){const lm=new Date(Date.now()+7*36e5);const def=(LATEST||lm.toISOString()).slice(0,7);
  const ov=mk('📄 '+T('月績效報表','Monthly performance report',''));const box=ov.bc;
  box.innerHTML=`<div class="noprint" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:8px"><label>${T('月份','Month','')}<br><input type="month" id="mrM" value="${def}"></label><label>${T('成衣組達標','Garment target','')} %<br><input type="number" id="mr1" value="${THR.sew1}" style="width:64px"></label><label>${T('圍裙組達標','Apron target','')} %<br><input type="number" id="mr2" value="${THR.ap}" style="width:64px"></label><label>${T('裁剪達標','Cutting target','')} %<br><input type="number" id="mr3" value="${THR.cut}" style="width:64px"></label><label>${T('圍裙組','Apron lines','')}<br><input id="mr4" value="${E(THR.apL)}" style="width:90px"></label><label>${T('個人計件（不算達標）','Piece-rate lines (no target)','')}<br><input id="mr5" value="${E(THR.noL)}" style="width:80px"></label><button class="btn p" id="mrGo">▶ ${T('產生','Build','')}</button><button class="btn" id="mrX">⬇️ Excel</button><button class="btn" onclick="window.print()">🖨 ${T('列印','Print','')}</button></div><div id="mrOut"><p class="note">${T('選月份按「產生」。每個人用那個月的平均（沒來、停工的日子不算）。','Pick a month and press Build.','')}</p></div>`;
  let DATA=[];
@@ -154,5 +154,5 @@ async function monthReport(){const lm=new Date(Date.now()+7*36e5);const def=lm.t
  box.querySelector('#mrX').onclick=()=>{if(!DATA.length){box.querySelector('#mrGo').click();return}const ym=box.querySelector('#mrM').value,wb=XLSX.utils.book_new();SHOW.forEach(k=>{const c=CATS.find(x=>x[0]===k),D=DATA.filter(d=>d.G.cat===k);if(!D.length)return;const aoa=[[T('組別','Group',''),T('工號','ID',''),T('姓名','Name',''),T('職務','Position',''),T('負責組','Lines',''),T('整月平均效率 %','Month avg eff %',''),T('負責組瑕疵率 %','Defect rate %',''),T('有算天數','Days',''),T('沒來','Absent',''),T('達標','Target','')]];D.forEach(d=>d.rows.forEach(r=>aoa.push([d.G.g,r.p.id,r.p.name||r.p.en||'',r.p.pos||'',r.lines,r.eff==null?'':+r.eff.toFixed(1),r.rate==null?'':+r.rate.toFixed(2),r.days,r.absent,r.bonus?r.tg+'% $'+r.bonus:''])));XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),String(c[3]).replace(/[^\w ]/g,'').trim().slice(0,28)||k)});XLSX.writeFile(wb,'staff_performance_'+ym+'.xlsx')}}
 $('bM').onclick=monthReport;
 $('bX').onclick=exportX;$('bP').onclick=()=>window.print();$('fI').onchange=e=>{if(e.target.files[0])importX(e.target.files[0])};
-(async()=>{$('msg').textContent='⏳';try{await P.loadCloud()}catch(e){}HR=await P.loadHR();MAP=P.groupMap();render()})();
+(async()=>{$('msg').textContent='⏳';try{await P.loadCloud()}catch(e){}HR=await P.loadHR();MAP=P.groupMap();try{const L=P.latestDate&&await P.latestDate('sewing');if(L&&!DAYSET&&L<DAY){DAY=L;$('day').value=L;LATEST=L}}catch(e){}render()})();
 </script></body></html>

@@ -1959,7 +1959,7 @@ function renderMonthly(){
   if(!allYears.length)allYears.push(TODAY.slice(0,4));
   const yrSel=document.getElementById("mYear");
   const prevYr=yrSel.value;
-  yrSel.innerHTML=allYears.map(y=>`<option${y===prevYr||(!prevYr&&y===TODAY.slice(0,4))?" selected":""}>${y}</option>`).join("");
+  yrSel.innerHTML=allYears.map(y=>`<option${y===prevYr||(!prevYr&&y===cutLatestDate().slice(0,4))?" selected":""}>${y}</option>`).join("");
   const yr=yrSel.value||TODAY.slice(0,4);
 
   // Toggle button styles
@@ -2091,7 +2091,7 @@ let wipView="mo";
 function setWipView(v){
   wipView=v;
   if(v==="wk"&&!document.getElementById("wipWeek").value)
-    document.getElementById("wipWeek").value=TODAY;
+    document.getElementById("wipWeek").value=cutLatestDate();
   renderWIP();
 }
 
@@ -2902,21 +2902,27 @@ function normalizeKey(s){
 async function clearAll(){if(!await VRTDialog.confirm("確定清除所有裁剪資料？"))return;CUT=[];await saveCut();updateHdr();renderDBCard();}
 
 // ── Init ───────────────────────────────────────────────────
+/* v20261218 最新生產日：各報表預設開在最後一天有裁剪產量的日期（不是今天）。
+   使用者自己改過的日期不會被覆蓋；雲端拉到新資料後會跟著移到新的最後一天。 */
+function cutLatestDate(){let m="";for(const r of CUT){if(r&&r.date&&r.date>m&&isDailyRec(r))m=r.date;}return m||TODAY;}
+function cutLatestDefaults(){
+  const L=cutLatestDate(),LM=L.slice(0,7);let changed=false;
+  const set=(id,v)=>{const el=document.getElementById(id);if(!el)return;if(!el.dataset.autoInit||el.value===el.dataset.autoVal){if(el.value!==v){el.value=v;changed=true;}el.dataset.autoVal=v;el.dataset.autoInit="1";}};
+  set("dDate",L);set("wDate",L);set("mMonth",LM);set("recFrom",LM+"-01");set("recTo",L);set("wipWeek",L);
+  const ys=document.getElementById("wipYear");if(ys&&![...ys.options].some(o=>o.value===L.slice(0,4)))ys.insertAdjacentHTML("afterbegin",`<option>${L.slice(0,4)}</option>`);
+  set("wipYear",L.slice(0,4));set("wipMonth",LM.slice(5,7));
+  return changed;
+}
 async function init(){
   await loadCut();await loadSew();await loadStyles();
-  document.getElementById("dDate").value=TODAY;
-  document.getElementById("wDate").value=TODAY;
-  document.getElementById("mMonth").value=THIS_MONTH;
-  document.getElementById("recFrom").value=THIS_MONTH+"-01";
-  document.getElementById("recTo").value=TODAY;
   // Populate year selector
   const years=[...new Set([...CUT,...SEW].map(r=>r.date.slice(0,4)).filter(Boolean))];
   if(!years.includes(TODAY.slice(0,4)))years.unshift(TODAY.slice(0,4));
   years.sort().reverse();
   const ys=document.getElementById("wipYear");
-  ys.innerHTML=years.map(y=>`<option${y===TODAY.slice(0,4)?" selected":""}>${y}</option>`).join("");
-  // Set current month in WIP
-  document.getElementById("wipMonth").value=THIS_MONTH.slice(5,7);
+  ys.innerHTML=years.map(y=>`<option>${y}</option>`).join("");
+  // v20261218: open on the latest date that actually has cutting output, not today
+  cutLatestDefaults();
   updateHdr();renderDBCard();
   // Init folder scan
   initFolderScan();
@@ -3130,7 +3136,7 @@ async function scanAllFolders(silent=false){
     try{
       const local=(typeof CUT!=='undefined'&&CUT.length)?CUT:await vcIdbGetAll('CuttingProd',1,'cutting_records');
       const res=await VRTSmartSync.pull({url:gasUrl,tool:'cutting',localRecords:local,network:CUT_SYNC_NET43,resumeBuckets:true,onStatus:m=>vcLog(m,'i'),apply:async recs=>{await vcIdbPutAll('CuttingProd',1,'cutting_records',recs);if(typeof CUT!=='undefined'){CUT.length=0;recs.forEach(r=>CUT.push(r));}}});
-      if(!res.ok){if(res.noCloud)vcLog('雲端尚無裁剪資料','err');return;}vcLastMissing48=Array.isArray(res.missingBuckets)?res.missingBuckets:[];localStorage.setItem('vrt_cutting_missing_buckets_v48',JSON.stringify(vcLastMissing48));localStorage.setItem(LS_META,JSON.stringify({ts:Date.now(),count:res.records.length,smart:true}));vcLog(`✓ 智慧拉取完成 · ${res.records.length} · 下載 ${res.downloaded||0} · 未變 ${res.unchanged||0}${res.pendingUpload?' · 待上傳 '+res.pendingUpload:''}${vcLastMissing48.length?' · 雲端缺區 '+vcLastMissing48.length:''}`,vcLastMissing48.length?'err':'ok');if(res.pendingBuckets&&res.pendingBuckets.length)vcLog('待上傳區塊：'+res.pendingBuckets.map(x=>x.bucket+' '+x.count+'筆('+x.reason+')').join('；'),'i');if(vcLastMissing48.length)vcLog('缺少下載區塊：'+vcLastMissing48.map(x=>x.bucket+'（雲端應有 '+x.cloudCount+'，本機 '+x.localCount+'）').join('；')+'。其他完整分桶已照常拉取。','err');vcShowStatus();
+      if(!res.ok){if(res.noCloud)vcLog('雲端尚無裁剪資料','err');return;}vcLastMissing48=Array.isArray(res.missingBuckets)?res.missingBuckets:[];localStorage.setItem('vrt_cutting_missing_buckets_v48',JSON.stringify(vcLastMissing48));localStorage.setItem(LS_META,JSON.stringify({ts:Date.now(),count:res.records.length,smart:true}));vcLog(`✓ 智慧拉取完成 · ${res.records.length} · 下載 ${res.downloaded||0} · 未變 ${res.unchanged||0}${res.pendingUpload?' · 待上傳 '+res.pendingUpload:''}${vcLastMissing48.length?' · 雲端缺區 '+vcLastMissing48.length:''}`,vcLastMissing48.length?'err':'ok');if(res.pendingBuckets&&res.pendingBuckets.length)vcLog('待上傳區塊：'+res.pendingBuckets.map(x=>x.bucket+' '+x.count+'筆('+x.reason+')').join('；'),'i');if(vcLastMissing48.length)vcLog('缺少下載區塊：'+vcLastMissing48.map(x=>x.bucket+'（雲端應有 '+x.cloudCount+'，本機 '+x.localCount+'）').join('；')+'。其他完整分桶已照常拉取。','err');try{if(typeof cutLatestDefaults==='function'){cutLatestDefaults();updateHdr();renderDBCard();const on=document.querySelector('.sec.on');const n=on&&on.id.replace('sec-','');if(n==='daily')renderDaily();else if(n==='weekly')renderWeekly();else if(n==='monthly')renderMonthly();else if(n==='records')renderRecs();}}catch(_){}vcShowStatus();
     }catch(e){vcLog('✗ 拉取失敗：'+e.message,'err');}finally{vcSetBusy(false);}
   };
 

@@ -152,6 +152,9 @@ async function prodTool(tool,month){const k=tool+month;if(PT[k])return PT[k];ret
   const bs=await Promise.all(ks.map(async x=>{const h=live?H[x]:IX[x];if(IX[x]===h){try{const c=await iget('pb|'+tool+'|'+x);if(c&&c.h===h&&Array.isArray(c.rows))return c.rows}catch(_){}}
     if(!G||!live)return [];try{const j=await fetch(G+'?action=smartBucket&tool='+tool+'&bucket='+encodeURIComponent(x)+'&hash='+encodeURIComponent(h),{redirect:'follow'}).then(r=>r.json());const rows=((j.data&&j.data.records)||[]).map(r=>slimRec(r._vrtValue||r));
       iset('pb|'+tool+'|'+x,{h,rows}).then(()=>{IX[x]=h;pbIndexSave(tool)}).catch(()=>{});return rows}catch(_){return []}}));return bs.flat()}catch(_){return []}})()}
+/* v2.1.8 2026-12-18 Paul：頁面預設開在「最後一天有生產」的日期 → 從雲端索引找最新月份，回傳該模組最後一天有產量的日期（找不到回 ''）。 */
+async function latestDate(tool){try{const H=await manifest(tool),td=new Date(Date.now()+7*36e5).toISOString().slice(0,10);const ms=[...new Set(Object.keys(H).map(k=>(String(k).match(/\d{4}-\d{2}/)||[])[0]).filter(Boolean))].sort().reverse().slice(0,3);
+  for(const m of ms){const rs=await prodTool(tool,m);let d='';rs.forEach(r=>{const x=String(r.date||'').slice(0,10);if(/^\d{4}-\d{2}-\d{2}$/.test(x)&&x>d&&x<=td&&((+r.pieces||0)>0||(+r.inspected||0)>0))d=x});if(d)return d}}catch(_){}return ''}
 const effW=rows=>{let a=0,b=0;rows.forEach(r=>{const w=+r.workers||0,e=+r.efficiency;if(e>0&&w>0){a+=e*w;b+=w}});return b?a/b:null};
 async function production(date){const mo=date.slice(0,7);const [sw,ct]=await Promise.all([prodTool('sewing',mo),prodTool('cutting',mo)]);const ln=r=>'L'+String(r.lineNo||r.line||'').replace(/^Line\s*/i,'').replace(/^L/i,'').replace(/^0+/,'');
   const sd=sw.filter(r=>String(r.date).slice(0,10)===date),L=new Map();sd.forEach(r=>{const k=ln(r);if(!L.has(k))L.set(k,[]);L.get(k).push(r)});
@@ -227,5 +230,5 @@ let SKP=null;function skills(){return SKP||(SKP=(async()=>{const G=gas();if(!G)r
 /* 2026-12-02 Paul：部門主管（例：車間主任管裁剪／車縫／機修／品管；倉庫主管管倉庫＋包裝成品倉；廠協理＝全廠）——人名不寫進程式，存在雲端 head 列，可隨時換人 */
 function heads(){return ROWS.filter(r=>r.kind==='head'&&!r.deleted).sort((a,b)=>String(a.order||9).localeCompare(String(b.order||9))||String(a.from||'').localeCompare(String(b.from||'')))}
 function headsFor(dept){return heads().filter(h=>(h.depts||[]).indexOf('*')>=0||(h.depts||[]).indexOf(dept)>=0)}
-g.VRTPeople={version:'2.1.7',qcDutyFor,qcScopeName,qc3Range,qcThree,heads,headsFor,mechLines,linesFor,parseMechSheet,parseTechDaily,containers,effPerson,effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,employedDuring,formerOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
+g.VRTPeople={version:'2.1.8',latestDate,qcDutyFor,qcScopeName,qc3Range,qcThree,heads,headsFor,mechLines,linesFor,parseMechSheet,parseTechDaily,containers,effPerson,effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,employedDuring,formerOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
 })(window);
