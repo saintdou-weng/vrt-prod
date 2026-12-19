@@ -1,6 +1,7 @@
 <!DOCTYPE html>
-<html lang="zh-TW" data-vrt-group-fold>
+<html lang="zh-TW" data-vrt-group-fold data-vrt-local-menu-order>
 <head>
+<script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-local-menu-order-v1.js?v=20261219.1" defer></script>
 <script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-group-fold-v1.js?v=20261219.1" defer></script>
 <script src="vrt-deploy-config.js?v=20261216"></script>
 <script src="vrt-platform-v40.js?v=4.60.7"></script>
@@ -331,17 +332,17 @@ tbody tr:hover td{background:#f8fafc}
     <div class="kpi-row" id="kpiRow" data-vrt-fold-kind="cards"></div>
 
     <!-- TABS -->
-    <div class="tab-bar">
-      <button class="tab-btn tab-ship on" onclick="switchTab('shipped',this)">
+    <div class="tab-bar" data-vrt-menu-order="shipping-tabs">
+      <button class="tab-btn tab-ship on" onclick="switchTab('shipped',this)" data-vrt-menu-key="shipped">
         ✅ 已出明細 <span class="tab-count" id="cnt-shipped">0</span>
       </button>
-      <button class="tab-btn tab-out" onclick="switchTab('outstanding',this)">
+      <button class="tab-btn tab-out" onclick="switchTab('outstanding',this)" data-vrt-menu-key="outstanding">
         📋 未出明細 <span class="tab-count" id="cnt-outstanding">0</span>
       </button>
-      <button class="tab-btn tab-abn" onclick="switchTab('abnormal',this)">
+      <button class="tab-btn tab-abn" onclick="switchTab('abnormal',this)" data-vrt-menu-key="abnormal">
         🚨 異常分析 <span class="tab-count" id="cnt-abnormal">0</span>
       </button>
-      <button class="tab-btn" onclick="switchTab('trend',this)">📅 月年趨勢</button>
+      <button class="tab-btn" onclick="switchTab('trend',this)" data-vrt-menu-key="trend">📅 月年趨勢</button>
     </div>
 
     <div id="shipTrend48" style="display:none"></div>
