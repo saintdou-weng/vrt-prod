@@ -68,6 +68,18 @@ function swap(dir){
  notice=word('moved')+': '+caption(current[i])+' ⇄ '+caption(current[j]);refresh();
 }
 function put(e,s){if(e.textContent!==s)e.textContent=s;}
+let drag=null;
+function clearDrag(){if(!drag)return;drag.target?.classList.remove('pe-drop');drag.handle.classList.remove('pe-dragging');drag=null;}
+function hit(e,card){const found=D.elementFromPoint(e.clientX,e.clientY)?.closest(selector);return found!==card&&found?.parentElement===grid&&cards().includes(found)?found:null}
+function setupHandle(card){
+ if(card.querySelector('.pe-home-handle'))return;
+ const h=elem('span','pe-home-handle');h.textContent='⠿';h.setAttribute('aria-hidden','true');h.title='拖動交換 / Drag to swap';card.append(h);
+ h.addEventListener('click',e=>{e.preventDefault();e.stopPropagation()});
+ h.addEventListener('pointerdown',e=>{if(!editing||drag||e.button!==0)return;e.preventDefault();e.stopPropagation();h.setPointerCapture(e.pointerId);drag={handle:h,card,ptr:e.pointerId,target:null};h.classList.add('pe-dragging')});
+ h.addEventListener('pointermove',e=>{if(drag?.ptr!==e.pointerId)return;const next=hit(e,card);if(next===drag.target)return;drag.target?.classList.remove('pe-drop');drag.target=next;next?.classList.add('pe-drop')});
+ h.addEventListener('pointerup',e=>{if(drag?.ptr!==e.pointerId)return;const next=hit(e,card);clearDrag();if(!editing||!next)return;const current=cards(),keys=current.map(id),i=current.indexOf(card),j=current.indexOf(next);if(i<0||j<0)return;[keys[i],keys[j]]=[keys[j],keys[i]];selected=id(card);save(keys);notice=word('moved')+': '+caption(card)+' ⇄ '+caption(next);refresh()});
+ h.addEventListener('pointercancel',clearDrag);h.addEventListener('lostpointercapture',clearDrag);
+}
 function paint(){
  const current=cards(),visible=current.length>1&&grid.getClientRects().length>0;
  root.hidden=!visible;panel.hidden=!editing;toggle.setAttribute('aria-expanded',String(editing));
@@ -79,6 +91,8 @@ function paint(){
   labelSig=sig;pick.replaceChildren(...terms.map(([k,v])=>{const o=elem('option');o.value=k;o.textContent=v;return o;}));
  }
  pick.value=selected;
+ grid.classList.toggle('pe-home-editing',editing);
+ if(editing)current.forEach(setupHandle);else clearDrag();
  for(const e of current)e.classList.toggle('shco-selected',editing&&id(e)===selected);
  if(!editing||!visible)return;
  const g=geometry();
@@ -95,7 +109,7 @@ const ro=typeof ResizeObserver==='function'?new ResizeObserver(later):null;ro?.o
 window.addEventListener('resize',later,{passive:true});refresh();
 return ()=>{if(painting)cancelAnimationFrame(painting);mo.disconnect();lo.disconnect();ro?.disconnect();window.removeEventListener('resize',later);root.remove()};
 }
-const css=D.createElement('style');css.textContent="#pe-home-order[hidden],#pe-home-order .shco-panel[hidden]{display:none!important}\n#pe-home-order .shco-panel{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}\n#pe-home-order .shco-note,#pe-home-order .shco-live{font:11px system-ui}\n:is(#hub8,#page .quick-grid) .shco-selected{outline:3px solid #ffd76a!important;outline-offset:-4px}";D.head.append(css);
+const css=D.createElement('style');css.textContent="#pe-home-order[hidden],#pe-home-order .shco-panel[hidden]{display:none!important}\n#pe-home-order .shco-panel{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}\n#pe-home-order .shco-note,#pe-home-order .shco-live{font:11px system-ui}\n:is(#hub8,#page .quick-grid) .shco-selected{outline:3px solid #ffd76a!important;outline-offset:-4px}";css.textContent += '.pe-home-handle{display:none!important}.pe-home-editing>a:has(>.pe-home-handle){position:relative}.pe-home-editing>a>.pe-home-handle{position:absolute;inset-inline-end:4px;inset-block-end:4px;z-index:2;display:grid!important;place-items:center;min-width:34px;min-height:34px;border-radius:7px;background:#edf4fb;color:#173044;border:1px solid #819bb2;cursor:grab;touch-action:none;user-select:none}.pe-home-editing>a.pe-drop{outline:3px solid #299d70!important;outline-offset:-4px}.pe-home-handle.pe-dragging{cursor:grabbing}';D.head.append(css);
 function scan(){frame=0;const g=D.querySelector(selectGrid);if(active!==g){dispose?.();active=g;dispose=g?install(g):null}}
 new MutationObserver(()=>{if(!frame)frame=requestAnimationFrame(scan)}).observe(D.body,{childList:true,subtree:true});scan();
 })();
