@@ -1,6 +1,7 @@
 <!DOCTYPE html>
-<html lang="zh-TW" data-vrt-group-fold>
+<html lang="zh-TW" data-vrt-group-fold data-vrt-local-menu-order>
 <head>
+<script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-local-menu-order-v1.js?v=20261219.1" defer></script>
 <script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-group-fold-v1.js?v=20261219.1" defer></script>
 <script src="vrt-deploy-config.js?v=20261216"></script>
 <script src="vrt-platform-v40.js?v=4.60.7"></script>
@@ -210,14 +211,14 @@ body{background:var(--bg);color:var(--t1);font-family:var(--ui);min-height:100vh
 </div>
 
 <!-- TABS -->
-<div class="tbr">
-  <button class="tb on" onclick="go('progress',this)">📊 進度總表</button>
-  <button class="tb" onclick="go('gantt',this)">📅 排產甘特</button>
-  <button class="tb" onclick="go('queue',this)">📋 排產明細</button>
-  <button class="tb" onclick="go('smv',this)">📐 計畫 SMV</button>
-  <button class="tb" onclick="go('daily',this)" id="tb-daily">📰 生產日報</button>
-  <button class="tb" onclick="go('aps',this)" id="tb-aps">🤖 AI 排單比對</button>
-  <button class="tb" onclick="go('info',this)">ℹ️ 連動說明</button>
+<div class="tbr" data-vrt-menu-order="production-tabs">
+  <button class="tb on" onclick="go('progress',this)" data-vrt-menu-key="progress">📊 進度總表</button>
+  <button class="tb" onclick="go('gantt',this)" data-vrt-menu-key="gantt">📅 排產甘特</button>
+  <button class="tb" onclick="go('queue',this)" data-vrt-menu-key="queue">📋 排產明細</button>
+  <button class="tb" onclick="go('smv',this)" data-vrt-menu-key="smv">📐 計畫 SMV</button>
+  <button class="tb" onclick="go('daily',this)" id="tb-daily" data-vrt-menu-key="daily">📰 生產日報</button>
+  <button class="tb" onclick="go('aps',this)" id="tb-aps" data-vrt-menu-key="aps">🤖 AI 排單比對</button>
+  <button class="tb" onclick="go('info',this)" data-vrt-menu-key="info">ℹ️ 連動說明</button>
 </div>
 
 <!-- ════ PROGRESS ════ -->
