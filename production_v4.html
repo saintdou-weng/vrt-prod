@@ -1,6 +1,7 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="zh-TW" data-vrt-group-fold>
 <head>
+<script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-group-fold-v1.js?v=20261219.1" defer></script>
 <script src="vrt-deploy-config.js?v=20261216"></script>
 <script src="vrt-platform-v40.js?v=4.60.7"></script>
 <meta charset="UTF-8"><script src="vrt-dialog-v1.js?v=20261216"></script><script src="vrt-i18n-v1.js?v=20261216"></script>
@@ -220,10 +221,10 @@ body{background:var(--bg);color:var(--t1);font-family:var(--ui);min-height:100vh
 </div>
 
 <!-- ════ PROGRESS ════ -->
-<div id="pane-progress" class="pane on">
+<div id="pane-progress" class="pane on" data-vrt-fold-root="pane-progress" data-vrt-fold-explicit>
   <div id="vrtVisualProduction" aria-label="生產視覺總覽"></div>
-  <div class="krow" id="krow"></div>
-  <div class="fbar">
+  <div class="krow" id="krow" data-vrt-fold-kind="cards"></div>
+  <div class="fbar" data-vrt-fold-kind="filter">
     <select id="f-cu" multiple data-vrt-multi onchange="renderProgress()"><option value="">全部客戶</option></select>
     <select id="f-st" multiple data-vrt-multi onchange="renderProgress()">
       <option value="">全部狀態</option>
@@ -256,7 +257,7 @@ body{background:var(--bg);color:var(--t1);font-family:var(--ui);min-height:100vh
         <span style="display:inline-block;width:9px;height:9px;background:#34d399;border-radius:2px;vertical-align:middle;margin:0 3px 0 8px"></span>車縫
       </span>
     </div>
-    <div class="tw"><table class="dt">
+    <div class="tw" data-vrt-fold-kind="list"><table class="dt">
       <thead><tr>
         <th>優先</th><th>款號</th><th>客戶</th><th>PO</th>
         <th class="r">訂單量</th><th>下單日</th><th>交期</th>
@@ -269,8 +270,8 @@ body{background:var(--bg);color:var(--t1);font-family:var(--ui);min-height:100vh
 </div>
 
 <!-- ════ GANTT ════ -->
-<div id="pane-gantt" class="pane">
-  <div class="fbar">
+<div id="pane-gantt" class="pane" data-vrt-fold-root="pane-gantt" data-vrt-fold-explicit>
+  <div class="fbar" data-vrt-fold-kind="filter">
     <select id="g-sec" onchange="renderGantt()">
       <option value="">全部組別</option><option value="Garment">成衣組</option><option value="Apron">圍裙組</option>
     </select>
@@ -290,12 +291,12 @@ body{background:var(--bg);color:var(--t1);font-family:var(--ui);min-height:100vh
     <b>資料來源：Production Plan。</b> 不再用歷史訂單自動推算「建議排單」。日／週／月都只顯示已匯入排產表的 Line、款式、數量與 Start→End。
   </div>
   <div id="g-legend" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:9px;font-size:11px;align-items:center"></div>
-  <div id="g-wrap"></div>
+  <div id="g-wrap" data-vrt-fold-kind="charts"></div>
 </div>
 
 <!-- ════ PLAN DETAIL ════ -->
-<div id="pane-queue" class="pane">
-  <div class="fbar">
+<div id="pane-queue" class="pane" data-vrt-fold-root="pane-queue" data-vrt-fold-explicit>
+  <div class="fbar" data-vrt-fold-kind="filter">
     <select id="q-sec" onchange="renderQueue()"><option value="">全部組別</option><option value="Garment">成衣</option><option value="Apron">圍裙</option></select>
     <input id="q-search" placeholder="搜尋 Line / Style / PO / Customer" oninput="renderQueue()" style="min-width:220px">
     <span id="q-ct" style="font-size:11px;color:var(--muted)"></span>
@@ -305,7 +306,7 @@ body{background:var(--bg);color:var(--t1);font-family:var(--ui);min-height:100vh
   </div>
   <div class="card">
     <div class="chdr"><span class="ctit">📋 Production Plan 明細</span><span style="font-size:11px;color:var(--muted)" id="q-period-note"></span></div>
-    <div class="tw"><table class="dt" style="min-width:1050px">
+    <div class="tw" data-vrt-fold-kind="list"><table class="dt" style="min-width:1050px">
       <thead><tr><th>Start→End</th><th>Line</th><th>Customer</th><th>PO</th><th>Style</th><th>產品</th><th class="r">Plan pcs</th><th class="r">Manpower</th><th>Shipment</th><th class="r">車縫完成</th><th>狀態</th></tr></thead>
       <tbody id="qtbody"></tbody>
     </table></div>
@@ -313,9 +314,9 @@ body{background:var(--bg);color:var(--t1);font-family:var(--ui);min-height:100vh
 </div>
 
 <!-- ════ SMV ════ -->
-<div id="pane-smv" class="pane">
-  <div class="krow" id="smv-krow"></div>
-  <div class="fbar">
+<div id="pane-smv" class="pane" data-vrt-fold-root="pane-smv" data-vrt-fold-explicit>
+  <div class="krow" id="smv-krow" data-vrt-fold-kind="cards"></div>
+  <div class="fbar" data-vrt-fold-kind="filter">
     <input type="text" id="smv-q" placeholder="搜尋款號 / PO / Line…" oninput="renderSmv()" style="min-width:180px">
     <select id="smv-sec" onchange="renderSmv()"><option value="">全部 Section</option><option value="Garment">Garment</option><option value="Apron">Apron</option></select>
     <select id="smv-scope" onchange="renderSmv()"><option value="period">目前排產期間</option><option value="month">目前排產月份</option><option value="all">全部 Production Plan</option></select>
@@ -327,7 +328,7 @@ body{background:var(--bg);color:var(--t1);font-family:var(--ui);min-height:100vh
     只列 <b>Production Plan 有排到的款式</b>；不再把幾千個歷史 SMV 款式全部塞進來。產能＝計畫人數 × 每日分鐘 ÷ 正式 Current SMV。
   </div>
   <div class="card">
-    <div class="tw"><table class="dt" style="min-width:980px">
+    <div class="tw" data-vrt-fold-kind="list"><table class="dt" style="min-width:980px">
       <thead><tr><th>Style</th><th>Customer / PO</th><th>Line</th><th>Start→End</th><th class="r">Plan pcs</th><th class="r">人數</th><th class="r">Current SMV</th><th class="r">理論 pcs/日</th><th class="r">需求天數</th><th>資料狀態</th></tr></thead>
       <tbody id="smv-tbody"></tbody>
     </table></div>

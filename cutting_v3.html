@@ -1,6 +1,7 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="zh-TW" data-vrt-group-fold>
 <head>
+<script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-group-fold-v1.js?v=20261219.1" defer></script>
 <script src="vrt-deploy-config.js?v=20261216"></script>
 <script src="vrt-platform-v40.js?v=4.60.7"></script>
 <meta charset="UTF-8"><script src="vrt-dialog-v1.js?v=20261216"></script><script src="vrt-i18n-v1.js?v=20261216"></script>
@@ -345,8 +346,8 @@ select,input[type=date],input[type=month],input[type=text]{background:#fff;borde
 </div>
 
 <!-- ══ DAILY ══ -->
-<div class="sec" id="sec-daily">
-  <div class="frow">
+<div class="sec" id="sec-daily" data-vrt-fold-root="sec-daily" data-vrt-fold-explicit>
+  <div class="frow" data-vrt-fold-kind="filter">
     <label>日期</label><input type="date" id="dDate" onchange="renderDaily()">
     <label>Section</label>
     <select id="dSec" onchange="renderDaily()"><option value="">全部</option><option>Apron</option><option>Garment</option></select>
@@ -354,10 +355,10 @@ select,input[type=date],input[type=month],input[type=text]{background:#fff;borde
     <button class="btn btn-g btn-sm" onclick="shiftDay(1)">後日 ▶</button>
     <button class="btn btn-g btn-sm" onclick="xls('daily')" style="margin-left:auto;background:#e0f2fe;color:#0369a1;border-color:#7dd3fc">⬇ 匯出 Excel</button>
   </div>
-  <div id="dKpi" class="kpi-strip"></div>
+  <div id="dKpi" class="kpi-strip" data-vrt-fold-kind="cards"></div>
   <div class="card" id="dCard" style="display:none">
     <div class="ct">裁剪明細</div>
-    <div class="tw"><table>
+    <div class="tw" data-vrt-fold-kind="list"><table>
       <thead><tr><th>Section</th><th>線別</th><th>PO</th><th>款號</th><th>尺寸</th><th>顏色</th><th>品號</th><th class="r">Yds/Pcs</th><th class="r">總用量(Yds)</th><th class="r">裁量（件）</th><th class="r">人數</th><th class="r">效率%</th></tr></thead>
       <tbody id="dBody"></tbody>
     </table></div>
@@ -365,8 +366,8 @@ select,input[type=date],input[type=month],input[type=text]{background:#fff;borde
 </div>
 
 <!-- ══ WEEKLY ══ -->
-<div class="sec" id="sec-weekly">
-  <div class="frow">
+<div class="sec" id="sec-weekly" data-vrt-fold-root="sec-weekly" data-vrt-fold-explicit>
+  <div class="frow" data-vrt-fold-kind="filter">
     <label>週含日期</label><input type="date" id="wDate" onchange="renderWeekly()">
     <label>Section</label>
     <select id="wSec" onchange="renderWeekly()"><option value="">全部</option><option>Apron</option><option>Garment</option></select>
@@ -374,10 +375,10 @@ select,input[type=date],input[type=month],input[type=text]{background:#fff;borde
     <button class="btn btn-g btn-sm" onclick="shiftWeek(1)">下週 ▶</button>
     <button class="btn btn-g btn-sm" onclick="xls('weekly')" style="margin-left:auto;background:#e0f2fe;color:#0369a1;border-color:#7dd3fc">⬇ 匯出 Excel</button>
   </div>
-  <div id="wKpi" class="kpi-strip"></div>
+  <div id="wKpi" class="kpi-strip" data-vrt-fold-kind="cards"></div>
   <div id="wMeta" style="font-size:12px;color:#8b95b8;margin-bottom:10px"></div>
   <div class="card"><div class="ct">週別線別彙整</div>
-    <div class="tw"><table>
+    <div class="tw" data-vrt-fold-kind="list"><table>
       <thead><tr><th>Section</th><th>線別</th><th class="r">週裁量</th><th class="r">平均人數</th><th class="r">平均效率</th><th class="r">工作天</th></tr></thead>
       <tbody id="wBody"></tbody>
     </table></div>
@@ -385,12 +386,12 @@ select,input[type=date],input[type=month],input[type=text]{background:#fff;borde
 </div>
 
 <!-- ══ MONTHLY ══ -->
-<div class="sec" id="sec-monthly">
+<div class="sec" id="sec-monthly" data-vrt-fold-root="sec-monthly" data-vrt-fold-explicit>
   <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap;align-items:center">
     <button class="btn btn-sm" id="mBtnMo" onclick="mView='mo';renderMonthly()" style="background:#3b9ef5;color:#fff;border:none">📅 月報</button>
     <button class="btn btn-g btn-sm" id="mBtnYr" onclick="mView='yr';renderMonthly()">📊 年報</button>
   </div>
-  <div class="frow">
+  <div class="frow" data-vrt-fold-kind="filter">
     <label id="mYrLbl">年份</label>
     <select id="mYear" onchange="renderMonthly()" style="width:90px"></select>
     <label id="mMoLbl">月份</label>
@@ -401,20 +402,20 @@ select,input[type=date],input[type=month],input[type=text]{background:#fff;borde
     <button class="btn btn-g btn-sm" id="mNext" onclick="shiftMonth(1)">下月 ▶</button>
     <button class="btn btn-g btn-sm" onclick="xls('monthly')" style="margin-left:auto;background:#e0f2fe;color:#0369a1;border-color:#7dd3fc">⬇ 匯出 Excel</button>
   </div>
-  <div id="mKpi" class="kpi-strip"></div>
-  <div class="card"><div class="ct" id="mChartTitle">年度月別走勢</div>
+  <div id="mKpi" class="kpi-strip" data-vrt-fold-kind="cards"></div>
+  <div class="card" data-vrt-fold-kind="charts"><div class="ct" id="mChartTitle">年度月別走勢</div>
     <div id="mChart" style="display:grid;grid-template-columns:repeat(12,1fr);gap:4px;align-items:end;height:80px"></div>
     <div id="mLbl" style="display:grid;grid-template-columns:repeat(12,1fr);gap:4px;margin-top:3px;font-size:9px;color:#9ca3af;text-align:center"></div>
   </div>
   <div class="card" id="mMonListCard"><div class="ct" id="mMonListTitle">各月份彙整</div>
-    <div class="tw"><table>
+    <div class="tw" data-vrt-fold-kind="list"><table>
       <thead><tr><th>月份</th><th class="r">月裁量</th><th class="r">Apron</th><th class="r">Garment</th><th class="r">平均效率</th><th class="r">款號數</th><th class="r">工作天</th></tr></thead>
       <tbody id="mMonListBody"></tbody>
     </table></div>
   </div>
 
   <div class="card"><div class="ct" id="mTableTitle">月別線別彙整</div>
-    <div class="tw"><table>
+    <div class="tw" data-vrt-fold-kind="list"><table>
       <thead id="mThead"><tr><th>Section</th><th>線別</th><th class="r">月裁量</th><th class="r">平均效率</th><th class="r">款號數</th></tr></thead>
       <tbody id="mBody"></tbody>
     </table></div>
@@ -494,14 +495,14 @@ select,input[type=date],input[type=month],input[type=text]{background:#fff;borde
 </div>
 
 <!-- ══ QUERY ══ -->
-<div class="sec" id="sec-query">
+<div class="sec" id="sec-query" data-vrt-fold-root="sec-query" data-vrt-fold-explicit>
   <!-- View toggle + filters -->
   <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center">
     <button class="btn btn-sm" id="qBtnSty" onclick="qV='sty';renderQuery()" style="background:#3b9ef5;color:#fff;border:none">👕 按款號</button>
     <button class="btn btn-g btn-sm" id="qBtnFab" onclick="qV='fab';renderQuery()">📦 按布料</button>
     <button class="btn btn-g btn-sm" id="qBtnMo" onclick="qV='mo';renderQuery()">📅 按月份</button>
   </div>
-  <div class="frow">
+  <div class="frow" data-vrt-fold-kind="filter">
     <input type="text" id="qSearch" placeholder="款號 / PO / 顏色 / 品號..." oninput="renderQuery()" style="width:200px">
     <label>Section</label>
     <select id="qSec" onchange="renderQuery()"><option value="">全部</option><option>Apron</option><option>Garment</option><option>Napkin</option></select>
@@ -511,13 +512,13 @@ select,input[type=date],input[type=month],input[type=text]{background:#fff;borde
   </div>
 
   <!-- KPI summary strip -->
-  <div id="qKpi" class="kpi-strip" style="margin:10px 0 14px"></div>
+  <div id="qKpi" class="kpi-strip" style="margin:10px 0 14px" data-vrt-fold-kind="cards"></div>
 
   <!-- Style view -->
   <div id="qStyCard">
     <div class="card">
       <div class="ct">👕 款號彙整</div>
-      <div class="tw"><table>
+      <div class="tw" data-vrt-fold-kind="list"><table>
         <thead><tr>
           <th>款號</th><th>PO</th><th>顏色</th><th>尺寸</th><th>品號</th>
           <th class="r">總裁量（件）</th><th class="r">總用量（Yds）</th>
@@ -532,7 +533,7 @@ select,input[type=date],input[type=month],input[type=text]{background:#fff;borde
   <div id="qFabCard" style="display:none">
     <div class="card">
       <div class="ct">📦 布料品號彙整</div>
-      <div class="tw"><table>
+      <div class="tw" data-vrt-fold-kind="list"><table>
         <thead><tr>
           <th>品號 (Item)</th><th>布規格</th>
           <th class="r">總裁量（件）</th><th class="r">總用量（Yds）</th>
@@ -547,7 +548,7 @@ select,input[type=date],input[type=month],input[type=text]{background:#fff;borde
   <div id="qMoCard" style="display:none">
     <div class="card">
       <div class="ct">📅 月份裁剪 vs 車縫 比對</div>
-      <div class="tw"><table>
+      <div class="tw" data-vrt-fold-kind="list"><table>
         <thead><tr>
           <th>月份</th><th>Section</th>
           <th class="r">總裁量（件）</th><th class="r">總用量（Yds）</th>
