@@ -1,0 +1,125 @@
+import fs from 'node:fs';
+import {createHash,randomUUID} from 'node:crypto';
+import {pathToFileURL} from 'node:url';
+import {mergeFile,smart,businessDate,contentPolicy} from './prod-parser-adapter.mjs';
+import {parseBounded} from './prod-bounded-parser.mjs';
+export class Review extends Error{}
+export function collectionDay(date,calendar=fs.readFileSync(new URL('./Cambodia-public-holidays.txt',import.meta.url),'utf8')){
+ const from=calendar.match(/^# coverageFrom=(\d{4}-\d{2}-\d{2})$/m)?.[1],through=calendar.match(/^# coverageThrough=(\d{4}-\d{2}-\d{2})$/m)?.[1];
+ if(!from||!through||date<from||date>through)throw Error('HOLIDAY_CALENDAR_OUT_OF_COVERAGE');
+ if(new Date(date+'T00:00:00Z').getUTCDay()===0)return false;
+ return !calendar.split(/\r?\n/).some(line=>line.startsWith(date+' |'));
+}
+export function guardRows(rows,today){
+ const floor=new Date(today+'T00:00:00Z');floor.setUTCDate(floor.getUTCDate()-60);const min=floor.toISOString().slice(0,10);
+ for(const r of rows){const d=businessDate(r);if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||!Number.isFinite(Date.parse(d+'T00:00:00Z'))||new Date(d+'T00:00:00Z').toISOString().slice(0,10)!==d)throw new Review('INVALID_BUSINESS_DATE');if(d>today||d<min)throw new Review('DATE_OUTSIDE_60_DAY_WINDOW');}
+}
+export function makeClient(url,key,fetcher=fetch){
+ return async function call(action,p={},write=false){
+  let response;
+  try{const payload={action,...p};if(write){if(!key)throw Error('WRITE_KEY_MISSING');payload.inboxWriterKey=key;payload.inboxWriter='headless-v1';}if(write||action.startsWith('inbox')){response=await fetcher(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload),signal:AbortSignal.timeout(90000),redirect:'follow'})}else{const u=new URL(url);for(const [k,v]of Object.entries(payload))u.searchParams.set(k,String(v));response=await fetcher(u,{signal:AbortSignal.timeout(90000),redirect:'follow'})}
+   if(!response.ok)throw Error('HTTP_'+response.status);const j=await response.json();if(j.ok===false||(j.data&&j.data.ok===false))throw Error(String(j.error||j.data?.error||'CLOUD_ERROR'));return j.data||j;
+  }catch(e){if(e.message==='WRITE_KEY_MISSING')throw e;const transient=/busy|timeout|timed out|abort|fetch failed|HTTP_(408|429|5\d\d)|revision|conflict|non-JSON|Unexpected token/i.test(e.message+' '+e.name);const error=Error(transient?'CLOUD_TRANSIENT':'CLOUD_REQUEST_FAILED');error.retryable=transient;throw error;}
+ };
+}
+const hash=b=>createHash('sha256').update(b).digest('hex');
+const clean=x=>JSON.parse(JSON.stringify(x));
+const latest=rows=>rows.map(businessDate).filter(Boolean).sort().pop()||'';
+export async function importEntry(call,entry,all,{today,dryRun=false}={}){
+ const routes=await call('inboxRoutes');const name=String(entry.fileName||'');
+ if(!Array.isArray(routes.routes))throw Error('INBOX_ROUTES_SCHEMA_MISMATCH');
+ const f=await call('inboxFile',{id:entry.id});const bytes=Buffer.from(f.base64||'','base64');if(!bytes.length)throw new Review('EMPTY_ATTACHMENT');const contentHash=hash(bytes);
+ if(entry.contentHash&&entry.contentHash.toLowerCase()!==contentHash)throw new Review('CONTENT_HASH_MISMATCH');
+ const verified=all.find(e=>e.id!==entry.id&&e.status==='done'&&e.contentHash===contentHash&&e.importResult?.verification==='cloud-readback-v2'&&e.importResult?.verifiedCloud===true);
+ if(verified){const previous=verified.importResult,m=await call('smartManifest',{tool:previous.module});if(!m.exists||Number(m.recordCount)<Number(previous.recordCount))throw new Review('VERIFIED_CLOUD_BASELINE_MISSING');return {fileName:name,module:previous.module,kind:previous.kind,contentHash,version:contentHash,revision:m.revision,verifiedCloud:true,verification:'cloud-hash-duplicate-v1',duplicateOf:verified.id,partial:false,added:0,overwritten:0,skipped:previous.parsed||0,parsed:previous.parsed||0,recordCount:m.recordCount,uploaded:0,duplicate:true};}
+ // An old queue status is not proof of cloud import. Even known hashes are parsed
+ // and compared with the actual cloud buckets before completion or zero-upload.
+ let parsed;try{parsed=await parseBounded('auto',bytes,'content.xlsx',{receivedAt:entry.receivedAt,detailed:true})}catch(e){throw new Review(/^[A-Z_]+$/.test(e.message)?e.message:'PARSE_FAILED')}
+ const {module,kind,dateSource,sourceAccounting,rows:incoming}=parsed;
+ // A monthly lay-detail workbook is only a preview until it can use native cutdetail identities.
+ // Never publish its Qty to the cutting production-piece module.
+ if(!dryRun&&sourceAccounting?.format==='vrt-cutting-date-tabs-v1')throw new Review('CUTDETAIL_NATIVE_ROUTE_PENDING');
+ if(!routes.routes.some(r=>r.module===module))throw new Review('CONTENT_ROUTE_NOT_REGISTERED');
+ guardRows(incoming,today);
+ const manifest=await call('smartManifest',{tool:module});if(!manifest.exists&&manifest.legacy)throw new Review('LEGACY_BASELINE_NEEDS_RECONCILIATION');
+ const initial=await smart.buildBuckets(incoming),keys=Object.keys(initial),oldBuckets={},cloud=[];
+ for(const key of keys){if(!manifest.hashes?.[key])continue;const b=await call('smartBucket',{tool:module,bucket:key,hash:manifest.hashes[key]});const rows=b.records;if(!Array.isArray(rows)||rows.length!==Number(manifest.counts[key]))throw new Review('CLOUD_BUCKET_COUNT_MISMATCH');oldBuckets[key]=rows;cloud.push(...rows)}
+ if(sourceAccounting?.format==='vrt-cutting-date-tabs-v1'){
+  const incomingDays=new Set(incoming.map(businessDate));
+  if(cloud.some(r=>incomingDays.has(businessDate(r))&&r.sourceFormat!==sourceAccounting.format))throw new Review('CUTTING_CLOUD_IDENTITY_REVIEW');
+ }
+ let merged;try{merged=clean(mergeFile(module,cloud,incoming))}catch{throw new Review('MERGE_VALIDATION_FAILED')}const built=await smart.buildBuckets(merged),changed=[];
+ const oldMap=new Map(cloud.map(r=>[contentPolicy.rowKey(module,r),r]));let added=0,overwritten=0,skipped=0;
+ for(const r of merged){const old=oldMap.get(contentPolicy.rowKey(module,r));if(!old)added++;else if(contentPolicy.comparable(old)!==contentPolicy.comparable(r))overwritten++;}
+ skipped=Math.max(0,incoming.length-added-overwritten);
+ // Protect each business date as well as the whole month from a partial report.
+ const dayCounts=rs=>{const m={};for(const r of rs){const d=businessDate(r);m[d]=(m[d]||0)+1}return m};
+ const oldDays=dayCounts(cloud),newDays=dayCounts(merged);
+ for(const d of Object.keys(oldDays))if((newDays[d]||0)<oldDays[d])throw new Review('SHRINK_BLOCKED');
+ for(const k of Object.keys(built)){
+  if(built[k].count<Number(manifest.counts?.[k]||0))throw new Review('SHRINK_BLOCKED');
+  // Compare normalized content, since old manifests may use a different hash implementation.
+  const old=oldBuckets[k]||[];
+  if(smart.stable(await smart.buildBuckets(old))===smart.stable(await smart.buildBuckets(built[k].records)))continue;
+  changed.push(k);
+ }
+ const counts={...manifest.counts},hashes={...manifest.hashes},contentHashes={},uploadId=randomUUID();
+ for(const k of changed){counts[k]=built[k].count;hashes[k]=built[k].hash;contentHashes[k]=await smart.hashText(JSON.stringify(built[k].records));}
+ const recordCount=Object.values(counts).reduce((a,b)=>a+Number(b),0);
+ if(recordCount<Number(manifest.recordCount||0))throw new Review('SHRINK_BLOCKED');
+ if(dryRun)return {module,sourceAccounting,parsed:incoming.length,added,overwritten,skipped,changedBuckets:changed.length,recordCount,latestDate:latest(incoming),dryRun:true,uploaded:0,held:[],partial:false};
+ for(const k of changed){const b=built[k];await call('smartBucket',{tool:module,uploadId,bucket:k,hash:b.hash,contentHash:contentHashes[k],count:b.count,records:b.records},true)}
+ if(changed.length)await call('smartCommit',{tool:module,uploadId,baseRevision:manifest.revision||'',hashes,counts,contentHashes,deleted:[],changedBuckets:changed,recordCount,allowShrink:false,meta:manifest.meta||{},summary:manifest.summary||{}},true);
+ const after=await call('smartManifest',{tool:module});
+ if(Number(after.recordCount)!==recordCount)throw new Review('POST_COMMIT_COUNT_MISMATCH');
+ for(const k of keys){if(Number(after.counts?.[k]||0)!==Number(counts[k]||0))throw new Review('POST_COMMIT_BUCKET_COUNT_MISMATCH');if(changed.includes(k)&&after.hashes?.[k]!==hashes[k])throw new Review('POST_COMMIT_HASH_MISMATCH');const read=await call('smartBucket',{tool:module,bucket:k,hash:after.hashes[k]});const expected=built[k]?.records||oldBuckets[k]||[];if(!Array.isArray(read.records)||read.records.length!==expected.length)throw new Review('POST_COMMIT_READBACK_COUNT_MISMATCH');if(smart.stable(await smart.buildBuckets(read.records))!==smart.stable(await smart.buildBuckets(expected)))throw new Review('POST_COMMIT_READBACK_CONTENT_MISMATCH');if(latest(read.records)!==latest(expected))throw new Review('POST_COMMIT_DATE_MISMATCH');}
+ return {fileName:name,module,kind,dateSource,sourceAccounting,parsed:incoming.length,added,overwritten,skipped,uploaded:changed.reduce((n,k)=>n+built[k].count,0),recordCount,latestDate:latest(incoming),revision:after.revision,version:contentHash,contentHash,verifiedCloud:true,verification:'cloud-readback-v2',held:[],partial:false};
+}
+export async function runQueue(call,{today,dryRun=false,delay=ms=>new Promise(r=>setTimeout(r,ms)),notify=async()=>{throw Error('NOTIFIER_MISSING')},record=()=>{},replayIds=[]}={}){
+ const response=await call('inboxList',{status:'all',limit:2000});if(!Array.isArray(response.rows))throw Error('INBOX_LIST_SCHEMA_MISMATCH');const all=response.rows;
+ // Never silently miss entries if the backend truncates the queue.
+ if(Number(response.total)>all.length)throw Error('QUEUE_TRUNCATED');
+ const results=[];
+ const wanted=new Set(replayIds);if([...wanted].some(id=>!all.some(e=>e.id===id)))throw Error('REPLAY_ID_NOT_FOUND');
+ const pending=all.slice().reverse().filter(e=>e.status==='pending'||(wanted.has(e.id)&&e.status==='done'&&e.importResult?.verification!=='cloud-readback-v2'&&!e.importResult?.verifiedCloud)).sort((a,b)=>(contentPolicy.receivedTimestamp(a.receivedAt)||0)-(contentPolicy.receivedTimestamp(b.receivedAt)||0));
+ for(const entry of pending){
+  if(wanted.has(entry.id)&&!dryRun&&entry.status==='done')await call('inboxDone',{id:entry.id,status:'pending',by:'headless-v1',note:'REPLAY_REQUIRES_CLOUD_VERIFICATION'},true);
+  let result;for(let attempt=1;attempt<=3;attempt++){
+   try{result=await importEntry(call,entry,all,{today,dryRun});if(!dryRun){await call('inboxDone',{id:entry.id,status:'done',module:result.module,by:'headless-v1',note:JSON.stringify(result),importResult:result},true);entry.status='done';entry.contentHash=result.contentHash;entry.importResult=result;}record({status:dryRun?'preview':'done',attempt,...result});break}
+   catch(e){if(e instanceof Review){const receipt={fileName:entry.fileName,contentHash:entry.contentHash||null,classification:null,added:0,overwritten:0,skipped:0,version:entry.contentHash||null,status:'review',reason:e.message};if(!dryRun)await call('inboxDone',{id:entry.id,status:'review',by:'headless-v1',note:(e.message.startsWith('NEW_FORMAT')?'新格式・待人工:':'待人工:')+e.message,importResult:receipt},true);record(receipt);result={status:'review'};break}
+    record({status:'retry',attempt,retryable:!!e.retryable});if(!e.retryable)throw e;if(attempt<3){await delay(600000);continue}
+    if(!dryRun){await call('inboxDone',{id:entry.id,status:'error',by:'headless-v1',note:'HEADLESS_FAILED_'+attempt},true);await notify({attempts:attempt,reason:e.message});}record({status:'failed',attempts:attempt});result={status:'failed'};break;
+   }
+  }results.push(result);
+ }return results;
+}
+export function summarizeReceipts(logs,{dryRun=false}={}){
+ const summary={dryRun,completedFiles:0,previewFiles:0,reviewFiles:0,failedFiles:0,latestImportedDates:{},modules:{}};
+ for(const row of logs){
+  if(row.status==='review'){summary.reviewFiles++;continue}
+  if(row.status==='failed'){summary.failedFiles++;continue}
+  if(row.status!=='done'&&row.status!=='preview')continue;
+  if(row.status==='done')summary.completedFiles++;else summary.previewFiles++;
+  const m=summary.modules[row.module]??={added:0,overwritten:0,skipped:0,bucketRowsRewritten:0,latestSourceDate:null};
+  m.added+=Number(row.added)||0;m.overwritten+=Number(row.overwritten)||0;m.skipped+=Number(row.skipped)||0;m.bucketRowsRewritten+=Number(row.uploaded)||0;
+  if(row.latestDate&&(!m.latestSourceDate||row.latestDate>m.latestSourceDate))m.latestSourceDate=row.latestDate;
+  if(row.status==='done'&&row.verifiedCloud===true&&row.latestDate&&(!summary.latestImportedDates[row.module]||row.latestDate>summary.latestImportedDates[row.module]))summary.latestImportedDates[row.module]=row.latestDate;
+ }
+ return summary;
+}
+async function main(){
+ const dryRun=process.argv.includes('--dry-run'),url=process.env.VRT_GAS_URL,key=process.env.VRT_INBOX_WRITER_KEY;if(!url)throw Error('VRT_GAS_URL_MISSING');if(!dryRun&&!key)throw Error('WRITE_KEY_MISSING');
+ const policy=JSON.parse(fs.readFileSync(new URL('./inbox-content-policy.json',import.meta.url),'utf8'));
+ if(!dryRun&&policy.status!=='accepted')throw Error('CONTENT_POLICY_ADAPTERS_INCOMPLETE');
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok'}).format(new Date());
+ if(!collectionDay(today)){console.log('SKIP_NON_WORKING_DAY');return;}
+ const call=makeClient(url,key),logs=[];const record=e=>{logs.push({at:new Date().toISOString(),...e});console.log(JSON.stringify({status:e.status,module:e.module,attempt:e.attempt,reason:e.reason}));};
+ let replayIds=[];if(!dryRun){const setup=await call('inboxHeadlessStatus',{},true);if(setup.status?.version!==1||setup.status.gmailTriggers!==1||setup.status.telegramTriggers!==1||!setup.status.writerKeyConfigured||!setup.status.notifyConfigured)throw Error('HEADLESS_INTAKE_SETUP_INCOMPLETE');replayIds=setup.status.replayIds||[];}
+ const notify=async e=>call('inboxHeadlessNotify',{attempts:e.attempts,reason:e.reason},true);
+ const previewDelay=ms=>new Promise(resolve=>setTimeout(resolve,Math.min(ms,3000)));
+ const results=await runQueue(call,{today,dryRun,record,notify,replayIds,...(dryRun?{delay:previewDelay}:{})});
+ const summary=summarizeReceipts(logs,{dryRun});console.log(JSON.stringify({summary}));
+ if(process.env.VRT_HEADLESS_RECEIPT)fs.writeFileSync(process.env.VRT_HEADLESS_RECEIPT,JSON.stringify({checkedAt:new Date().toISOString(),summary,logs},null,2));
+ if(results.some(r=>r?.status==='failed'))process.exitCode=1;
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error(e.message);process.exitCode=1});

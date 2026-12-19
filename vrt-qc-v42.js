@@ -155,13 +155,7 @@ if(tab==='import')el('qcPreview').innerHTML=previewHTML();
  const cloudSource=s=>({id:s.id,name:s.name,size:s.size,hash:s.hash||s.id,updatedAt:s.updatedAt||'',hasLocalAttachment:!!s.base64});/* v4.30（Paul 11/14「一直上不了」）：雲端後端會擋「檢驗−不良−產出 ≠ 0 又沒寫備註」的列，只要一列不合格整批 Push 失敗、一直重來。
     上傳前先整理：差額重算；有未完成產出但報表沒寫原因 → 自動補一句備註（標明是系統補的，數字不改）；
     算不出或產出比檢驗還多（不合理，不能亂改）→ 這幾列先不上傳、本機保留，畫面列出來給人修，其他照常上傳。 */
- let qcHeld=[];
- function qcCloudReady(r){if(!r||r._vrtEntity)return r;const n=x=>x==null||x===''?null:Number(x);const ins=n(r.inspected),rej=n(r.rejected),out=n(r.output);
-  const bad=m=>{qcHeld.push((r.date||'')+' '+(r.line||'')+'：'+m);return null};
-  if(ins==null||rej==null||out==null||!isFinite(ins+rej+out))return bad('檢驗／不良／產出缺數字');
-  if([r.attendanceMinutes,r.producedMinutes].some(v=>v!=null&&v!==''&&Number(v)<0))return bad('分鐘是負數');
-  const gap=ins-rej-out;if(gap<0)return bad('產出比「檢驗−不良」多 '+(-gap)+' 件');
-  const x=Object.assign({},r,{reconciliationGap:gap});if(gap>0&&!String(r.notes||'').trim())x.notes='未完成產出 '+gap+' 件（報表未註明原因，系統上傳時自動標註）';return x}
+ /* qcHeld and qcCloudReady: shared/qc-cloud.js */
  const cloudRows=()=>records.map(qcCloudReady).filter(Boolean).concat(kpi.map(k=>({...k,_vrtEntity:'qc.kpi',_smartBucket:'kpi_'+String(k.date||'').slice(0,7)})),sources.map(s=>({id:s.id,_vrtEntity:'qc.source',_vrtValue:cloudSource(s),_smartBucket:qcSourceBucket(s.id)})));
  /* v4.30（Paul 11/14）：每個來源檔原本各自一個雲端區塊（365 份＝365 次上傳，一次要一小時）→ 依 id 固定分 8 區；資料不變，只是裝在較少的區塊裡 */
  function qcSourceBucket(id){let h=2166136261>>>0;const t=String(id||'');for(let i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,16777619)}return 'qc_source_'+((h>>>0)%8)}

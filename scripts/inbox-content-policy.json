@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "status": "implementation-in-progress-do-not-enable-production-writes",
+  "classificationBasis": "content-only",
+  "duplicateIdentity": "sha256",
+  "sameFilenameDifferentHash": "new-version",
+  "datePriority": ["content", "source-received-at", "review"],
+  "filenameDateIsEvidence": false,
+  "daily": {"modules":["sewing","cutting","qc"],"writeMode":"row-upsert-new-values-win-no-addition"},
+  "snapshot": {"modules":["cuttingplan","prodplan","orders","fabricstock","fg"],"writeMode":"replace-active-snapshot-preserve-complete-history","sameDay":"latest-version"},
+  "po": {"identity":"content-po-number","writeMode":"revision","diffFields":["quantity","delivery-date","unit-price"],"missingIdentity":"review"},
+  "unknownSchema": {"status":"new-format-review","notification":"once-per-format-fingerprint","activation":"Paul-approval-required","testSample":"synthetic-or-deidentified"},
+  "receipt": ["fileName","contentHash","classification","added","overwritten","skipped","version","status"],
+  "rolloutGate": ["content-schema-registry","snapshot-native-history-adapters","po-native-revision-adapter","review-notification-deduplication","GAS-key-pairing","end-to-end-acceptance"]
+}

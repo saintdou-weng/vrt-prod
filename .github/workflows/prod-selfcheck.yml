@@ -47,3 +47,5 @@ jobs:
           if (r.ok !== true || r.syntax.length || r.missing.length || r.tests.some(t => !t.ok)) process.exitCode = 1;
           NODE
           exit "$status"
+      - name: Test headless inbox safeguards
+        run: node --test scripts/*.test.mjs
