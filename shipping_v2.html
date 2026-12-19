@@ -1,6 +1,7 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="zh-TW" data-vrt-group-fold>
 <head>
+<script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-group-fold-v1.js?v=20261219.1" defer></script>
 <script src="vrt-deploy-config.js?v=20261216"></script>
 <script src="vrt-platform-v40.js?v=4.60.7"></script>
 <meta charset="UTF-8"><script src="vrt-dialog-v1.js?v=20261216"></script><script src="vrt-i18n-v1.js?v=20261216"></script>
@@ -303,7 +304,7 @@ tbody tr:hover td{background:#f8fafc}
 </div>
 
 <!-- DASHBOARD -->
-<div id="dashboard" style="display:none">
+<div id="dashboard" style="display:none" data-vrt-fold-root="shipping-report" data-vrt-fold-explicit>
   <div class="main">
     <!-- FILTER BAR -->
     <div class="filter-bar">
@@ -327,7 +328,7 @@ tbody tr:hover td{background:#f8fafc}
     </div>
 
     <!-- KPI CARDS -->
-    <div class="kpi-row" id="kpiRow"></div>
+    <div class="kpi-row" id="kpiRow" data-vrt-fold-kind="cards"></div>
 
     <!-- TABS -->
     <div class="tab-bar">
@@ -343,9 +344,9 @@ tbody tr:hover td{background:#f8fafc}
       <button class="tab-btn" onclick="switchTab('trend',this)">📅 月年趨勢</button>
     </div>
 
-    <div id="shipTrend48" style="display:none"></div>
+    <div id="shipTrend48" style="display:none" data-vrt-fold-kind="charts"></div>
     <!-- TABLE -->
-    <div class="tbl-card" id="shipDetailCard48">
+    <div class="tbl-card" id="shipDetailCard48" data-vrt-fold-kind="list">
       <div class="tbl-head">
         <span class="tbl-title" id="tblTitle">已出明細</span>
         <div style="display:flex;gap:8px;align-items:center">
