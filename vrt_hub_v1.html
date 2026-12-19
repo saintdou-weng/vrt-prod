@@ -1,6 +1,7 @@
 <!DOCTYPE html>
-<html lang="zh-TW" data-vrt-themed>
+<html lang="zh-TW" data-vrt-themed data-vrt-local-menu-order>
 <head>
+<script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-local-menu-order-v1.js?v=20261219.1" defer></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>VRT 生產平台</title>
@@ -287,7 +288,15 @@ function render(){
   $('#hubSub').textContent=hub.tabs.length+' 個原本的頁面合在這裡'+(hub.drill?(hub.id==='plan'?' ＋ 📊 整頁甘特圖':' ＋ 📊 一覽'):'');
   $('#hubPick').innerHTML=HUBS.map((h,i)=>`<a href="#${h.id}" class="${h===hub?'on':''}">${i+1} ${h.ic} ${E(h.name)}</a>`).join('');
   const dT=['drill',hub.id==='plan'?'📊 甘特圖（整頁）':hub.id==='style'?'📐 款式清單':hub.id==='overview'?'📷 照片＋SMV 狀況':'📊 一覽',null];const tabs=hub.drillAfter?[hub.tabs[0],dT,...hub.tabs.slice(1)]:(hub.drill?[dT]:[]).concat(hub.tabs);
-  $('#tabs').innerHTML=tabs.map(t=>`<button data-t="${t[0]}" class="${t[0]===tab?'on':''}">${E(t[1])}</button>`).join('');
+  let menuTabs=$('#tabs');
+  const menuScope='prod-hub-'+hub.id;
+  if(menuTabs.dataset.vrtMenuOrder&&menuTabs.dataset.vrtMenuOrder!==menuScope){
+    const nextMenu=menuTabs.cloneNode(false);
+    menuTabs.replaceWith(nextMenu);
+    menuTabs=nextMenu;
+  }
+  menuTabs.dataset.vrtMenuOrder=menuScope;
+  menuTabs.innerHTML=tabs.map(t=>`<button type="button" data-t="${t[0]}" data-vrt-menu-key="${t[0]}"${/^(settings|data|manage|admin)$/.test(t[0])?' data-vrt-menu-fixed':''} class="${t[0]===tab?'on':''}">${E(t[1])}</button>`).join('');
   $('#tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{location.hash=hub.id+'/'+b.dataset.t});
   const st=$('#stage');
   if(cur.hub!==hub.id){st.innerHTML='';}

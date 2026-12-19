@@ -1,6 +1,8 @@
 <!DOCTYPE html>
-<html lang="zh-TW" data-vrt-group-fold>
+<html lang="zh-TW" data-vrt-group-fold data-vrt-local-menu-order>
 <head>
+<script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-local-menu-order-v1.js?v=20261219.1" defer></script>
+<style>:where(button.tab[data-vrt-menu-key]){appearance:none;background-color:transparent;border-top:0;border-right:0;border-left:0;font-family:inherit;text-align:start}:where(button.tab[data-vrt-menu-key]:focus-visible){outline:2px solid #2478a0;outline-offset:-3px}</style>
 <script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-group-fold-v1.js?v=20261219.1" defer></script>
 <script src="vrt-deploy-config.js?v=20261216"></script>
 <script src="vrt-platform-v40.js?v=4.60.7"></script>
@@ -245,21 +247,21 @@ window.sewWeekCompare=function(db,picks,key,linePick,secPick){
            transition:all .2s;font-family:inherit"
     title="Switch Language / 切換語言">🌐 EN</button>
 </div>
-<div class="tabs">
-  <div class="tab on" onclick="goTab('dashboard',this)" data-zh="📊 儀錶板" data-en="📊 Dashboard" data-i18n="tabDashboard">📊 儀錶板</div>
-  <div class="tab" onclick="goTab('upload',this)" data-zh="📥 上傳報表" data-en="📥 Upload">📥 上傳報表</div>
-  <div class="tab" onclick="goTab('daily',this)" data-zh="📊 每日報告" data-en="📊 Daily">📊 每日報告</div>
-  <div class="tab" onclick="goTab('weekly',this)" data-zh="📅 週統計" data-en="📅 Weekly">📅 週統計</div>
-  <div class="tab" onclick="goTab('monthly',this)" data-zh="📆 月年趨勢" data-en="📆 Monthly">📆 月年趨勢</div>
-  <div class="tab" onclick="goTab('target',this)" data-zh="🎯 目標&根因" data-en="🎯 Target & RCA">🎯 目標&根因</div>
-  <div class="tab" onclick="goTab('eff',this)" data-zh="📈 效率報表" data-en="📈 Efficiency">📈 效率報表</div>
-  <div class="tab" onclick="goTab('smvcompare',this)" data-zh="📐 SMV情境比較" data-en="📐 SMV Scenarios">📐 SMV情境比較</div>
-  <div class="tab" onclick="goTab('validate',this)" data-zh="🔍 數據比對" data-en="🔍 Validation">🔍 數據比對</div>
-  <div class="tab" onclick="goTab('styles',this)" data-zh="🎯 款式追蹤" data-en="🎯 Styles">🎯 款式追蹤</div>
-  <div class="tab" onclick="goTab('records',this)" data-zh="📋 所有記錄" data-en="📋 Records">📋 所有記錄</div>
-  <div class="tab" onclick="goTab('smv',this)" data-zh="📊 產能分析" data-en="📊 Productivity">📊 產能分析</div>
-  <div class="tab" onclick="goTab('changeover',this)" data-zh="🔄 Changeover" data-en="🔄 Changeover">🔄 Changeover</div>
-  <div class="tab" onclick="goTab('wreport',this)" data-zh="📝 週報生成" data-en="📝 Weekly Report">📝 週報生成</div>
+<div class="tabs" data-vrt-menu-order="sewing-tabs">
+  <button type="button" class="tab on" onclick="goTab('dashboard',this)" data-zh="📊 儀錶板" data-en="📊 Dashboard" data-i18n="tabDashboard" data-vrt-menu-key="dashboard">📊 儀錶板</button>
+  <button type="button" class="tab" onclick="goTab('upload',this)" data-zh="📥 上傳報表" data-en="📥 Upload" data-vrt-menu-key="upload">📥 上傳報表</button>
+  <button type="button" class="tab" onclick="goTab('daily',this)" data-zh="📊 每日報告" data-en="📊 Daily" data-vrt-menu-key="daily">📊 每日報告</button>
+  <button type="button" class="tab" onclick="goTab('weekly',this)" data-zh="📅 週統計" data-en="📅 Weekly" data-vrt-menu-key="weekly">📅 週統計</button>
+  <button type="button" class="tab" onclick="goTab('monthly',this)" data-zh="📆 月年趨勢" data-en="📆 Monthly" data-vrt-menu-key="monthly">📆 月年趨勢</button>
+  <button type="button" class="tab" onclick="goTab('target',this)" data-zh="🎯 目標&根因" data-en="🎯 Target & RCA" data-vrt-menu-key="target">🎯 目標&根因</button>
+  <button type="button" class="tab" onclick="goTab('eff',this)" data-zh="📈 效率報表" data-en="📈 Efficiency" data-vrt-menu-key="eff">📈 效率報表</button>
+  <button type="button" class="tab" onclick="goTab('smvcompare',this)" data-zh="📐 SMV情境比較" data-en="📐 SMV Scenarios" data-vrt-menu-key="smvcompare">📐 SMV情境比較</button>
+  <button type="button" class="tab" onclick="goTab('validate',this)" data-zh="🔍 數據比對" data-en="🔍 Validation" data-vrt-menu-key="validate">🔍 數據比對</button>
+  <button type="button" class="tab" onclick="goTab('styles',this)" data-zh="🎯 款式追蹤" data-en="🎯 Styles" data-vrt-menu-key="styles">🎯 款式追蹤</button>
+  <button type="button" class="tab" onclick="goTab('records',this)" data-zh="📋 所有記錄" data-en="📋 Records" data-vrt-menu-key="records">📋 所有記錄</button>
+  <button type="button" class="tab" onclick="goTab('smv',this)" data-zh="📊 產能分析" data-en="📊 Productivity" data-vrt-menu-key="smv">📊 產能分析</button>
+  <button type="button" class="tab" onclick="goTab('changeover',this)" data-zh="🔄 Changeover" data-en="🔄 Changeover" data-vrt-menu-key="changeover">🔄 Changeover</button>
+  <button type="button" class="tab" onclick="goTab('wreport',this)" data-zh="📝 週報生成" data-en="📝 Weekly Report" data-vrt-menu-key="wreport">📝 週報生成</button>
 </div>
 
 <!-- ══ DASHBOARD ══ -->

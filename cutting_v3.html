@@ -1,6 +1,8 @@
 <!DOCTYPE html>
-<html lang="zh-TW" data-vrt-group-fold>
+<html lang="zh-TW" data-vrt-group-fold data-vrt-local-menu-order>
 <head>
+<script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-local-menu-order-v1.js?v=20261219.1" defer></script>
+<style>:where(button.tab[data-vrt-menu-key]){appearance:none;background-color:transparent;border-top:0;border-right:0;border-left:0;font-family:inherit;text-align:start}:where(button.tab[data-vrt-menu-key]:focus-visible){outline:2px solid #2478a0;outline-offset:-3px}</style>
 <script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-group-fold-v1.js?v=20261219.1" defer></script>
 <script src="vrt-deploy-config.js?v=20261216"></script>
 <script src="vrt-platform-v40.js?v=4.60.7"></script>
@@ -168,15 +170,15 @@ select,input[type=date],input[type=month],input[type=text]{background:#fff;borde
   </div>
 </div>
 
-<div class="tabs">
-  <div class="tab on" onclick="goTab('upload',this)">📥 匯入裁剪報表</div>
-  <div class="tab" onclick="goTab('daily',this)">📊 每日報告</div>
-  <div class="tab" onclick="goTab('weekly',this)">📅 週統計</div>
-  <div class="tab" onclick="goTab('monthly',this)">📆 月年趨勢</div>
-  <div class="tab" onclick="goTab('wip',this)">🔗 裁縫連動 WIP</div>
-  <div class="tab" onclick="goTab('query',this)">🔎 款式 / 布料查詢</div>
-  <div class="tab" onclick="goTab('records',this)">📋 所有記錄</div>
-  <div class="tab" onclick="goTab('staff',this)">👷 裁剪人員</div>
+<div class="tabs" data-vrt-menu-order="cutting-tabs">
+  <button type="button" class="tab on" onclick="goTab('upload',this)" data-vrt-menu-key="upload">📥 匯入裁剪報表</button>
+  <button type="button" class="tab" onclick="goTab('daily',this)" data-vrt-menu-key="daily">📊 每日報告</button>
+  <button type="button" class="tab" onclick="goTab('weekly',this)" data-vrt-menu-key="weekly">📅 週統計</button>
+  <button type="button" class="tab" onclick="goTab('monthly',this)" data-vrt-menu-key="monthly">📆 月年趨勢</button>
+  <button type="button" class="tab" onclick="goTab('wip',this)" data-vrt-menu-key="wip">🔗 裁縫連動 WIP</button>
+  <button type="button" class="tab" onclick="goTab('query',this)" data-vrt-menu-key="query">🔎 款式 / 布料查詢</button>
+  <button type="button" class="tab" onclick="goTab('records',this)" data-vrt-menu-key="records">📋 所有記錄</button>
+  <button type="button" class="tab" onclick="goTab('staff',this)" data-vrt-menu-key="staff">👷 裁剪人員</button>
 </div>
 
 <div class="sec" id="sec-staff"><div class="card"><div class="ct">👷 裁剪人員・效率</div><div id="cutStaff"></div></div></div>
