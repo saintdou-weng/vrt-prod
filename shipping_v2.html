@@ -344,7 +344,7 @@ tbody tr:hover td{background:#f8fafc}
       <button class="tab-btn" onclick="switchTab('trend',this)">📅 月年趨勢</button>
     </div>
 
-    <div id="shipTrend48" style="display:none" data-vrt-fold-kind="charts"></div>
+    <div id="shipTrend48" style="display:none"></div>
     <!-- TABLE -->
     <div class="tbl-card" id="shipDetailCard48" data-vrt-fold-kind="list">
       <div class="tbl-head">
@@ -886,6 +886,18 @@ window.shipTrendMode48=shipTrendMode48;window.shipTrendNav48=shipTrendNav48;wind
 // ══════════════════════════════════════════════
 function renderTab(){
   const trend=document.getElementById('shipTrend48'),table=document.getElementById('shipDetailCard48'),kpi=document.getElementById('kpiRow');
+  // Display only: adopt sections for the selected tab, never their data or actions.
+  const foldHost=document.getElementById('dashboard');
+  if(foldHost)foldHost.setAttribute('data-vrt-fold-root','shipping-'+TAB);
+  if(TAB==='trend'){
+    if(trend)trend.setAttribute('data-vrt-fold-kind','charts');
+    if(table)table.removeAttribute('data-vrt-fold-kind');
+    if(kpi)kpi.removeAttribute('data-vrt-fold-kind');
+  }else{
+    if(trend)trend.removeAttribute('data-vrt-fold-kind');
+    if(table)table.setAttribute('data-vrt-fold-kind','list');
+    if(kpi)kpi.setAttribute('data-vrt-fold-kind','cards');
+  }
   if(TAB==='trend'){if(trend)trend.style.display='block';if(table)table.style.display='none';if(kpi)kpi.style.display='none';renderShipTrend48();return;}
   if(trend)trend.style.display='none';if(table)table.style.display='block';if(kpi)kpi.style.display='grid';
   const rows=FILTERED.filter(r=>r.status===TAB);
