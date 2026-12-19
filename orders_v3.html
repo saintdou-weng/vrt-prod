@@ -1,6 +1,7 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="zh-TW" data-vrt-group-fold>
 <head>
+<script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-group-fold-v1.js?v=20261219.1" defer></script>
 <script>function mselVals(id){const e=document.getElementById(id);return e?[...e.selectedOptions].map(o=>o.value).filter(Boolean):[]}</script>
 <script src="vrt-deploy-config.js?v=20261216"></script>
 <script src="vrt-platform-v40.js?v=4.60.7"></script>
@@ -352,9 +353,9 @@ body{background:var(--bg);color:var(--tx);font-family:var(--ui);font-size:13px;m
 
 
 <!-- ══════════════════════ CUSTOMER PDF ORDERS ══════════════════════ -->
-<div id="pnl-pdforders" class="pnl">
+<div id="pnl-pdforders" class="pnl" data-vrt-fold-root="pnl-pdforders" data-vrt-fold-explicit>
   <div class="info-box" style="margin-bottom:12px"><strong>📄 客戶 PDF / MSG PO 專區</strong>：只顯示客戶原始 PO，不把 Weekly Summary 數量加進來。日期全部顯示 YYYY-MM-DD，預設依「客戶要求出貨日」分日／週／月／年。</div>
-  <div class="fb" style="align-items:center">
+  <div class="fb" style="align-items:center" data-vrt-fold-kind="filter">
     <select id="pdf-date-basis" onchange="pdfBasisChange()"><option value="ship">依出貨日</option><option value="order">依下單日</option></select>
     <div class="period-seg" id="pdf-gran-seg"><button data-g="day" onclick="setPdfGran('day')">日</button><button data-g="week" onclick="setPdfGran('week')">週</button><button data-g="month" class="on" onclick="setPdfGran('month')">月</button><button data-g="year" onclick="setPdfGran('year')">年</button></div>
     <div class="pt" onclick="pdfPeriodNav(-1)" style="padding:5px 9px;font-weight:700">◀</div>
@@ -364,19 +365,19 @@ body{background:var(--bg);color:var(--tx);font-family:var(--ui);font-size:13px;m
     <select id="pdf-customer" multiple data-vrt-multi aria-label="多選 / Multi-select" onchange="renderPdfOrders()"><option value="">全部客戶</option></select><select id="pdf-po" multiple data-vrt-multi aria-label="多選 / Multi-select" onchange="renderPdfOrders()"><option value="">全部 PO</option></select>
     <input id="pdf-search" placeholder="PO / 款式 / 客戶 / 檔名" oninput="renderPdfOrders()" style="min-width:180px">
   </div>
-  <div class="pdf-kpis" id="pdf-kpis"></div>
+  <div class="pdf-kpis" id="pdf-kpis" data-vrt-fold-kind="cards"></div>
   <div class="sec"><div class="sh"><span class="st">客戶 PDF PO 清單</span><span id="pdf-count" style="font-size:10px;color:var(--mu)"></span></div>
-    <div class="tw"><table class="dt pdf-table"><thead><tr><th>客戶 / PO</th><th>下單日 → 要求出貨日</th><th>款式 / 明細</th><th class="num">數量</th><th class="num">金額</th><th>PDF來源</th></tr></thead><tbody id="pdf-orders-body"></tbody></table></div>
+    <div class="tw" data-vrt-fold-kind="list"><table class="dt pdf-table"><thead><tr><th>客戶 / PO</th><th>下單日 → 要求出貨日</th><th>款式 / 明細</th><th class="num">數量</th><th class="num">金額</th><th>PDF來源</th></tr></thead><tbody id="pdf-orders-body"></tbody></table></div>
   </div>
 </div>
 
 <!-- ══════════════════════ PDF / WEEKLY RECONCILIATION ══════════════════════ -->
-<div id="pnl-reconcile" class="pnl">
+<div id="pnl-reconcile" class="pnl" data-vrt-fold-root="pnl-reconcile" data-vrt-fold-explicit>
   <div class="info-box" style="margin-bottom:12px"><strong>🔎 用途＝檢查 PDF 是否漏送／漏讀</strong>：Weekly Summary 仍是開放訂單基準；PDF 是客戶原始下單證據。本頁用客戶層級比較數量。<br><strong>限制：</strong>若 Weekly Summary 本身沒有 PO Number，就只能指出「哪個客戶、差多少數量」，不能憑空判斷缺的是哪一張 PO；點客戶可看到目前已讀到的 PDF PO 清單。</div>
-  <div class="fb"><span style="font-size:11px;font-weight:700">週報日期</span><select id="rec-week" onchange="renderReconcile()"></select><select id="rec-customer" multiple data-vrt-multi onchange="renderReconcile()"><option value="">全部客戶</option></select></div>
-  <div class="rec-kpis" id="rec-kpis"></div>
+  <div class="fb" data-vrt-fold-kind="filter"><span style="font-size:11px;font-weight:700">週報日期</span><select id="rec-week" onchange="renderReconcile()"></select><select id="rec-customer" multiple data-vrt-multi onchange="renderReconcile()"><option value="">全部客戶</option></select></div>
+  <div class="rec-kpis" id="rec-kpis" data-vrt-fold-kind="cards"></div>
   <div class="sec"><div class="sh"><span class="st">Weekly vs PDF 覆蓋核對</span><span id="rec-count" style="font-size:10px;color:var(--mu)"></span></div>
-    <div class="tw"><table class="dt rec-table"><thead><tr><th>客戶</th><th class="num">Weekly Open pcs</th><th class="num">已讀 PDF pcs</th><th class="num">差異 Weekly-PDF</th><th class="num">PDF PO</th><th>狀態</th></tr></thead><tbody id="rec-body"></tbody></table></div>
+    <div class="tw" data-vrt-fold-kind="list"><table class="dt rec-table"><thead><tr><th>客戶</th><th class="num">Weekly Open pcs</th><th class="num">已讀 PDF pcs</th><th class="num">差異 Weekly-PDF</th><th class="num">PDF PO</th><th>狀態</th></tr></thead><tbody id="rec-body"></tbody></table></div>
   </div>
 </div>
 
