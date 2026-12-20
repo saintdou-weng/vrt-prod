@@ -1,0 +1,31 @@
+name: PROD inbox headless import
+on:
+  schedule:
+    # Cambodia time (UTC+7), Mon–Sat: 10:30 and 14:30.
+    # The runner also skips Cambodia public holidays. The freshness workflow is separate and unchanged.
+    - cron: '30 3,7 * * 1-6'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: prod-inbox-single-writer
+  cancel-in-progress: false
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Regression checks (synthetic inputs only)
+        run: node --test scripts/*.test.mjs
+      - name: Import and verify PROD inbox
+        env:
+          VRT_GAS_URL: ${{ secrets.VRT_GAS_URL }}
+          VRT_INBOX_WRITER_KEY: ${{ secrets.VRT_INBOX_WRITER_KEY }}
+        run: node scripts/prod-inbox-import.mjs
+      # Attachments, mail, raw rows and credentials are never written to artifacts or git.

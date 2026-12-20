@@ -5,7 +5,7 @@
    - 檔案 ≤ 20 MB（Bot API getFile 上限）→ 下載 → Drive：VRT_Production_Data/PROD_Inbox/<群組>/<yyyy-MM-dd>/<檔名>
    - 佇列：inbox_queue.json（網頁讀這份）＋ Google Sheet「import_queue」工作表（給人看：群組、傳送者、時間、檔名、Drive ID、模組、狀態）
    - 檔名分流表 INBOX_ROUTES（可用指令碼屬性 INBOX_ROUTES_JSON 追加／覆蓋：[{"re":"regex","module":"..."}]）
-   - 同一檔（file_unique_id）只收一次；收到後 setMessageReaction 👍（失敗就略過，不影響收件）
+   - 同一檔（file_unique_id）只收一次；不按表情、不發收件確認訊息。
    - 網頁 action：inboxList / inboxFile（base64 下載給該頁原本的解析器）/ inboxDone / inboxRoutes / inboxRetry
    - Email 附件（C.5）：inboxGmailPoll() 每 15 分鐘讀 Gmail 標籤 PROD_Inbox（Outlook 規則自動轉寄到這個信箱）；installInboxGmailTrigger() 安裝
    - 前提：收件的機器人要在群組裡（管理員或關閉 privacy mode：BotFather /setprivacy → Disable），否則群組裡的檔案訊息不會送到機器人
@@ -52,10 +52,10 @@ function inboxRoute_(fileName){ const n=String(fileName||'').replace(/\.[a-z0-9]
 function inboxHash_(bytes){ const d=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,bytes); return d.map(b=>((b<0?b+256:b).toString(16)).padStart(2,'0')).join(''); }
 function inboxFindHash_(q,h){ if(!h) return null; let best=null; q.forEach(e=>{ if(e.contentHash===h||(Array.isArray(e.contentHashes)&&e.contentHashes.indexOf(h)>=0)){ if(!best||(best.status!=='done'&&e.status==='done')) best=e; } }); return best; }
 /* a duplicate is recorded (so the sheet shows it) but not stored again and not offered for import again */
-function inboxDupNote_(e,prev){ e.duplicateOf=prev.id; if(prev.status==='done'){ e.status='done'; e.doneAt=new Date().toISOString(); e.doneBy='auto'; e.note='同一個檔已匯入過 same file already imported ('+prev.id+(prev.source?' · '+prev.source:'')+')'; } else { e.status='skipped'; e.note='重複 duplicate of '+prev.id; } }
+function inboxDupNote_(e,prev){ if(!prev||!prev.driveId)return false; e.duplicateOf=prev.id; e.driveId=prev.driveId; e.status='pending'; e.note='同檔原件共用；待核對匯入 / shared original; verification pending'; return true; }
 /* ── queue storage ── */
-function inboxLoad_(){ const raw=loadFromDrive(INBOX_QUEUE_); let q=[]; try{ q=raw?JSON.parse(raw):[]; }catch(_){ q=[]; } return Array.isArray(q)?q:[]; }
-function inboxSave_(q){ if(q.length>2000) q=q.slice(-2000); saveToDrive(INBOX_QUEUE_, JSON.stringify(q)); return q; }
+function inboxLoad_(){ const raw=loadFromDrive(INBOX_QUEUE_); const q=raw?JSON.parse(raw):[]; if(!Array.isArray(q))throw Error('INBOX_QUEUE_CORRUPT'); return q; }
+function inboxSave_(q){ saveToDrive(INBOX_QUEUE_, JSON.stringify(q)); return q; }
 function inboxSheet_(){ const ss=getOrCreateSpreadsheet(); let sh=ss.getSheetByName(INBOX_SHEET_); if(!sh){ sh=ss.insertSheet(INBOX_SHEET_); sh.appendRow(['id','received_at','group','sender','file_name','size','drive_id','module','page','status','done_at','done_by','note','chat_id','message_id','file_unique_id','mime','source']); sh.setFrozenRows(1); } return sh; }
 function inboxSheetAppend_(e){ try{ inboxSheet_().appendRow([e.id,e.receivedAt,e.group,e.sender,e.fileName,e.size,e.driveId,e.module,e.page,e.status,e.doneAt||'',e.doneBy||'',e.note||'',e.chatId,e.messageId,e.fileUniqueId||'',e.mime||'',e.source||'telegram']); }catch(err){ console.warn('import_queue sheet append failed: '+err); } }
 function inboxSheetUpdate_(e){ try{ const sh=inboxSheet_(); const rows=sh.getDataRange().getValues(); for(let i=1;i<rows.length;i++){ if(String(rows[i][0])===String(e.id)){ sh.getRange(i+1,10,1,4).setValues([[e.status,e.doneAt||'',e.doneBy||'',e.note||'']]); return true; } } }catch(err){ console.warn('import_queue sheet update failed: '+err); } return false; }
@@ -73,17 +73,19 @@ function inboxBots_(){
 function tgBot_(token,method,payload){ const res=UrlFetchApp.fetch('https://api.telegram.org/bot'+token+'/'+method,{method:'post',contentType:'application/json',muteHttpExceptions:true,payload:JSON.stringify(payload||{})}); let body={}; try{ body=JSON.parse(res.getContentText()||'{}'); }catch(_){} return body; }
 function inboxMaxAgeDays_(){ return Number(PropertiesService.getScriptProperties().getProperty('INBOX_MAX_AGE_DAYS')||3); }
 // 每 30 分鐘：其他收件機器人各自輪詢（不動 PROD 機器人的 pollTelegram）
-function inboxPollBots(){
+function inboxPollBotsCore_(){
   const bots=inboxBots_().filter(b=>!b.main); if(!bots.length) return {bots:0};
   let lock=null; try{ lock=LockService.getScriptLock(); if(!lock.tryLock(3000)) return {locked:true};
     const props=PropertiesService.getScriptProperties(); const report={};
     for(const bot of bots){ const key='inbox_tg_offset_'+bot.id; const r={files:0,skipped:0,updates:0};
       try{
-        const wh=tgBot_(bot.token,'getWebhookInfo',{}); if(wh.ok&&wh.result&&wh.result.url){ r.webhook=wh.result.url; r.note='webhook owned by another system — not polled (no deleteWebhook)'; report[bot.id]=r; continue; }
+        const expected=JSON.parse(props.getProperty('INBOX_EXPECTED_BOTS_JSON')||'[{"id":"8685420985","username":"ga_po_adminpw_bot"}]');
+        const me=tgBot_(bot.token,'getMe',{});if(!me.ok||!expected.some(x=>String(x.id)===String(me.result&&me.result.id)&&x.username===(me.result&&me.result.username))){r.error='BOT_IDENTITY_MISMATCH';report[bot.id]=r;return report;}
+        const wh=tgBot_(bot.token,'getWebhookInfo',{}); if(wh.ok&&wh.result&&wh.result.url){ r.webhook=true; r.note='webhook owned by another system — not polled (no deleteWebhook)'; report[bot.id]=r; return report; }
         let offset=parseInt(props.getProperty(key)||'0',10)||0; const data=tgBot_(bot.token,'getUpdates',{offset:offset,timeout:0,limit:100});
-        if(!data.ok||!Array.isArray(data.result)){ r.error=data.description||'getUpdates failed'; report[bot.id]=r; continue; }
-        const minTs=Date.now()/1000-inboxMaxAgeDays_()*86400;
-        for(const upd of data.result){ offset=upd.update_id+1; r.updates++; const m=upd.message||upd.channel_post; if(!m||!m.document) continue; if(Number(m.date||0)<minTs){ r.skipped++; continue; }
+        if(!data.ok||!Array.isArray(data.result)){ r.error=data.error_code===409?'TG_HTTP_409':(data.description||'getUpdates failed'); report[bot.id]=r; return report; }
+        const minTs=Math.max(Date.now()/1000-inboxMaxAgeDays_()*86400,Date.parse(props.getProperty('INBOX_COLLECTION_START')||'2026-12-15T00:00:00+07:00')/1000);
+        for(const upd of data.result){ offset=upd.update_id+1; r.updates++; const m=upd.message||upd.channel_post||upd.edited_message||upd.edited_channel_post; if(!m||!m.document) continue; if(Math.max(Number(m.date||0),Number(m.edit_date||0))<minTs){ r.skipped++; continue; }
           try{ const e=inboxIntake_(m,bot); if(e&&!e.skipped) r.files++; }catch(err){ console.warn('inbox intake ('+bot.name+') failed: '+err); } }
         props.setProperty(key,String(offset)); r.offset=offset;
       }catch(err){ r.error=String(err&&err.message||err); }
@@ -99,54 +101,63 @@ function checkInboxBots(){ const out=inboxBots_().map(b=>{ const me=tgBot_(b.tok
 function inboxIntake_(msg,bot){
   bot=bot||inboxBots_()[0];
   const doc=msg.document; if(!doc) return null;
+  const allowed=JSON.parse(PropertiesService.getScriptProperties().getProperty('INBOX_ALLOWED_CHAT_IDS')||'["-5085666675","-5349210462","-5561581636","-5419501013","-5437119163","-5487337519"]');
+  if(CFG.CHAT_ID)allowed.push(String(CFG.CHAT_ID));
+  if(!allowed.includes(String(msg.chat&&msg.chat.id||'')))return {skipped:'outside authorized groups'};
   const chatId=String(msg.chat&&msg.chat.id||''), group=String((msg.chat&&(msg.chat.title||msg.chat.username))||chatId), sender=String(msg.from&&((msg.from.first_name||'')+' '+(msg.from.last_name||'')).trim()||msg.from&&msg.from.username||'');
   const fileName=String(doc.file_name||('file_'+doc.file_unique_id)), size=Number(doc.file_size||0), when=new Date((Number(msg.date)||Date.now()/1000)*1000), date=Utilities.formatDate(when,CFG.TZ,'yyyy-MM-dd');
   const q=inboxLoad_();
   if(doc.file_unique_id && q.some(e=>e.fileUniqueId===doc.file_unique_id)) return {skipped:'duplicate'};
   const route=inboxRoute_(fileName);
-  const e={id:'ib_'+Utilities.formatDate(when,CFG.TZ,'yyyyMMddHHmmss')+'_'+String(msg.message_id||''),receivedAt:Utilities.formatDate(when,CFG.TZ,"yyyy-MM-dd'T'HH:mm:ss"),group,chatId,messageId:msg.message_id,sender,fileName,size,mime:String(doc.mime_type||''),fileUniqueId:doc.file_unique_id||'',module:route.module,moduleZh:route.zh,page:route.page,status:'pending',driveId:'',note:'',source:'telegram',bot:bot.name,caption:String(msg.caption||'').slice(0,300)};
+  const e={id:'ib_'+Utilities.formatDate(when,CFG.TZ,'yyyyMMddHHmmss')+'_'+String(msg.message_id||'')+'_'+String(doc.file_unique_id||'').replace(/[^a-zA-Z0-9_-]/g,'').slice(-12),receivedAt:Utilities.formatDate(when,CFG.TZ,"yyyy-MM-dd'T'HH:mm:ss"),group,chatId,messageId:msg.message_id,sender,fileName,size,mime:String(doc.mime_type||''),fileUniqueId:doc.file_unique_id||'',module:route.module,moduleZh:route.zh,page:route.page,status:'pending',driveId:'',note:'',source:'telegram',bot:bot.name,caption:String(msg.caption||'').slice(0,300)};
   if(size>INBOX_MAX_BYTES_){ e.status='skipped'; e.note='超過 20 MB（Bot API 上限），請用網頁手動匯入 / over 20 MB'; }
   else{
     try{
       const gf=tgBot_(bot.token,'getFile',{file_id:doc.file_id}); if(!gf.ok||!gf.result||!gf.result.file_path) throw new Error('getFile: '+(gf.description||'no file_path'));
       const res=UrlFetchApp.fetch('https://api.telegram.org/file/bot'+bot.token+'/'+gf.result.file_path,{muteHttpExceptions:true}); if(res.getResponseCode()>=300) throw new Error('download HTTP '+res.getResponseCode());
       const blob=res.getBlob().setName(fileName); e.contentHash=inboxHash_(blob.getBytes()); const prev=inboxFindHash_(q,e.contentHash);
-      if(prev) inboxDupNote_(e,prev); else { const folder=inboxFolder_(group,date); const f=folder.createFile(blob); e.driveId=f.getId(); e.driveName=f.getName(); }
+      if(!inboxDupNote_(e,prev)) { const folder=inboxFolder_(group,date); const f=folder.createFile(blob); e.driveId=f.getId(); e.driveName=f.getName(); }
     }catch(err){ e.status='error'; e.note=String(err&&err.message||err); }
   }
   q.push(e); inboxSave_(q); inboxSheetAppend_(e);
-  try{ if(e.status==='pending') tgBot_(bot.token,'setMessageReaction',{chat_id:chatId,message_id:msg.message_id,reaction:[{type:'emoji',emoji:'👍'}]}); }catch(_){}
-  try{ if(PropertiesService.getScriptProperties().getProperty('INBOX_REPLY')==='1' && e.status==='pending') tgBot_(bot.token,'sendMessage',{chat_id:chatId,text:'📥 已收到 <b>'+esc_(fileName)+'</b> → '+esc_(route.zh)+'（PROD 待匯入 pending import）',parse_mode:'HTML'}); }catch(_){}
+  // Paul: no reactions or receipt messages, including newly collected files.
+
   return e;
 }
 /* ── Gmail intake (C.5): Outlook rule forwards to this Gmail; label PROD_Inbox (or Script Property INBOX_GMAIL_QUERY) ── */
-function inboxGmailPoll(){
+function inboxGmailPollCore_(){
   const props=PropertiesService.getScriptProperties(); const query=props.getProperty('INBOX_GMAIL_QUERY')||'label:PROD_Inbox has:attachment newer_than:3d';
   const q=inboxLoad_(); const seen=new Set(q.map(e=>e.fileUniqueId)); let added=0;
   const threads=GmailApp.search(query,0,30);
   threads.forEach(t=>{ t.getMessages().forEach(m=>{ const mid=m.getId(); m.getAttachments({includeInlineImages:false}).forEach(att=>{
     const uid='gm_'+mid+'_'+att.getName(); if(seen.has(uid)) return; const fileName=att.getName(); const route=inboxRoute_(fileName); const when=m.getDate(); const date=Utilities.formatDate(when,CFG.TZ,'yyyy-MM-dd');
     const subj=m.getSubject()||''; const subjDate=(TGS&&TGS.anyDate&&(subj.match(/\d{4}-\d{2}-\d{2}/)||[])[0])||'';
-    const e={id:'ib_'+Utilities.formatDate(when,CFG.TZ,'yyyyMMddHHmmss')+'_'+mid.slice(-6)+'_'+added,receivedAt:Utilities.formatDate(when,CFG.TZ,"yyyy-MM-dd'T'HH:mm:ss"),group:'Email',chatId:'',messageId:mid,sender:m.getFrom(),fileName,size:att.getSize(),mime:att.getContentType(),fileUniqueId:uid,module:route.module,moduleZh:route.zh,page:route.page,status:'pending',driveId:'',note:'',source:'gmail',subject:subj.slice(0,200),subjectDate:subjDate};
-    if(att.getSize()>INBOX_MAX_BYTES_){ e.status='skipped'; e.note='over 20 MB'; } else { try{ const blob=att.copyBlob().setName(fileName); e.contentHash=inboxHash_(blob.getBytes()); const prev=inboxFindHash_(q,e.contentHash); if(prev) inboxDupNote_(e,prev); else { const f=inboxFolder_('Email',date).createFile(blob); e.driveId=f.getId(); } }catch(err){ e.status='error'; e.note=String(err&&err.message||err); } }
+    const e={id:'ib_'+Utilities.formatDate(when,CFG.TZ,'yyyyMMddHHmmss')+'_'+mid.slice(-6)+'_'+added,receivedAt:Utilities.formatDate(when,CFG.TZ,"yyyy-MM-dd'T'HH:mm:ss"),group:'Email',chatId:'',messageId:mid,sender:m.getFrom(),fileName,size:att.getSize(),mime:att.getContentType(),fileUniqueId:uid,module:route.module,moduleZh:route.zh,page:route.page,status:'pending',driveId:'',note:'',source:'email',subject:subj.slice(0,200),subjectDate:subjDate};
+    if(att.getSize()>INBOX_MAX_BYTES_){ e.status='skipped'; e.note='over 20 MB'; } else { try{ const blob=att.copyBlob().setName(fileName); e.contentHash=inboxHash_(blob.getBytes()); const prev=inboxFindHash_(q,e.contentHash); if(!inboxDupNote_(e,prev)) { const f=inboxFolder_('Email',date).createFile(blob); e.driveId=f.getId(); } }catch(err){ e.status='error'; e.note=String(err&&err.message||err); } }
     q.push(e); seen.add(uid); added++; inboxSheetAppend_(e); }); }); });
   if(added) inboxSave_(q); return added;
 }
 function installInboxGmailTrigger(){ const has=ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='inboxGmailPoll'); if(has) return 'already installed'; ScriptApp.newTrigger('inboxGmailPoll').timeBased().everyMinutes(15).create(); return 'installed: inboxGmailPoll every 15 min'; }
 /* ── web actions ── */
 function inboxPublic_(e){ const o=Object.assign({},e); return o; }
-function handleInbox_(p){
+function handleInboxCore_(p){
   const a=String(p.action||'');
+  if(p.inboxWriter) inboxHeadlessAuth_(p);
+  if(a==='inboxHeadlessStatus'){ inboxHeadlessAuth_(p); return okCors({ok:true,status:inboxHeadlessStatus_()}); }
+  if(a==='inboxHeadlessNotify'){ inboxHeadlessAuth_(p); return okCors(inboxHeadlessNotify_(p)); }
   if(a==='inboxList'){ const q=inboxLoad_(); const module=p.module?String(p.module):''; const status=p.status?String(p.status):'pending'; let rows=q.filter(e=>(!module||e.module===module||(module!=='unrouted'&&p.includeUnrouted&&e.module==='unrouted'))&&(status==='all'||e.status===status)); rows=rows.slice(-Number(p.limit||200)).reverse(); const counts={}; q.forEach(e=>{ if(e.status==='pending'){ counts[e.module]=(counts[e.module]||0)+1; } }); return okCors({ok:true,rows:rows.map(inboxPublic_),counts,total:q.length}); }
   if(a==='inboxFile'){ const q=inboxLoad_(); const e=q.find(x=>x.id===p.id); if(!e) return okCors({ok:false,error:'not found'}); if(!e.driveId) return okCors({ok:false,error:'no Drive file ('+(e.note||e.status)+')'}); try{ const f=DriveApp.getFileById(e.driveId); const blob=f.getBlob(); return okCors({ok:true,id:e.id,fileName:e.fileName,mime:blob.getContentType()||e.mime,size:blob.getBytes().length,base64:Utilities.base64Encode(blob.getBytes())}); }catch(err){ return okCors({ok:false,error:String(err&&err.message||err)}); } }
-  if(a==='inboxDone'){ const q=inboxLoad_(); const e=q.find(x=>x.id===p.id); if(!e) return okCors({ok:false,error:'not found'}); const st=String(p.status||'done'); if(!/^(done|skipped|pending|error)$/.test(st)) return okCors({ok:false,error:'bad status'}); e.status=st; e.doneAt=st==='pending'?'':new Date().toISOString(); e.doneBy=String(p.by||'').slice(0,80); e.note=String(p.note||'').slice(0,300); if(p.module){ const r=inboxRoutes_().find(x=>x.module===p.module); e.module=String(p.module); e.page=r?r.page:''; e.moduleZh=r?r.zh:e.module; } inboxSave_(q); inboxSheetUpdate_(e); return okCors({ok:true,row:inboxPublic_(e)}); }
+  if(a==='inboxDone'){ const q=inboxLoad_(); const e=q.find(x=>x.id===p.id); if(!e) return okCors({ok:false,error:'not found'}); const st=String(p.status||'done'); if(!/^(done|skipped|pending|error|review)$/.test(st)) return okCors({ok:false,error:'bad status'}); if(p.inboxWriter&&st==='done'&&!inboxVerifiedReceipt_(q,e,p.importResult))return okCors({ok:false,error:'verified readback required'}); e.status=st; e.lastAttemptAt=new Date().toISOString(); e.doneAt=st==='done'?e.lastAttemptAt:''; e.doneBy=String(p.by||'').slice(0,80); e.note=String(p.note||'').slice(0,300); if(p.inboxWriter){e.importResult=p.importResult||null;inboxHeadlessLedger_({id:e.id,status:st,result:e.importResult,reason:e.note});} if(p.module){ const r=inboxRoutes_().find(x=>x.module===p.module); e.module=String(p.module); e.page=r?r.page:''; e.moduleZh=r?r.zh:e.module; } inboxSave_(q); inboxSheetUpdate_(e); return okCors({ok:true,row:inboxPublic_(e)}); }
   if(a==='inboxRoutes') return okCors({ok:true,routes:inboxRoutes_().map(r=>({re:r.re.source,module:r.module,page:r.page,zh:r.zh,ext:r.ext||null,custom:!!r.custom}))});
   /* v4.9 智慧匯入: which of these fingerprints are already known (imported / waiting), and a web upload into the same queue */
   if(a==='inboxLedger'){ const q=inboxLoad_(); const found={}; (Array.isArray(p.hashes)?p.hashes:[]).slice(0,500).forEach(h=>{ const e=inboxFindHash_(q,String(h)); if(e) found[h]={id:e.id,status:e.status,module:e.module,fileName:e.fileName,doneAt:e.doneAt||'',receivedAt:e.receivedAt||'',source:e.source||'',group:e.group||''}; }); return okCors({ok:true,found}); }
-  if(a==='inboxUpload'){ const name=String(p.fileName||'file').slice(0,180); let bytes; try{ bytes=Utilities.base64Decode(String(p.base64||'')); }catch(err){ return okCors({ok:false,error:'bad base64'}); }
+  if(a==='inboxUpload'){ const source=String(p.source||'web').toLowerCase();
+    if(!/^(web|email|telegram)$/.test(source))return okCors({ok:false,error:'bad source'});
+    if(source!=='web')return okCors(inboxCollectorUpload_(p,source));
+    const name=String(p.fileName||'file').slice(0,180); let bytes; try{ bytes=Utilities.base64Decode(String(p.base64||'')); }catch(err){ return okCors({ok:false,error:'bad base64'}); }
     if(!bytes.length) return okCors({ok:false,error:'empty file'}); if(bytes.length>15*1024*1024) return okCors({ok:false,error:'over 15 MB'});
     const h=inboxHash_(bytes); if(p.contentHash&&String(p.contentHash)!==h) return okCors({ok:false,error:'hash mismatch'});
-    const q=inboxLoad_(); const st=/^(done|pending)$/.test(String(p.status||''))?String(p.status):'done'; const prev=inboxFindHash_(q,h);
+    const q=inboxLoad_(); const st=/^(done|pending)$/.test(String(p.status||''))?String(p.status):'pending'; const prev=inboxFindHash_(q,h);
     if(prev){ if(st==='done'&&prev.status!=='done'){ prev.status='done'; prev.doneAt=new Date().toISOString(); prev.doneBy=String(p.by||'web').slice(0,80); prev.note=String(p.note||'智慧匯入 smart import').slice(0,300); inboxSave_(q); inboxSheetUpdate_(prev); } return okCors({ok:true,dup:true,row:inboxPublic_(prev)}); }
     const now=new Date(); const date=Utilities.formatDate(now,CFG.TZ,'yyyy-MM-dd'); const route=p.module&&INBOX_PAGES_[p.module]?{module:String(p.module),page:INBOX_PAGES_[p.module][0],zh:INBOX_PAGES_[p.module][1]}:inboxRoute_(name);
     const e={id:'ib_'+Utilities.formatDate(now,CFG.TZ,'yyyyMMddHHmmss')+'_w'+h.slice(0,6),receivedAt:Utilities.formatDate(now,CFG.TZ,"yyyy-MM-dd'T'HH:mm:ss"),group:'Web 智慧匯入',chatId:'',messageId:'',sender:String(p.by||'web').slice(0,80),fileName:name,size:bytes.length,mime:String(p.mime||''),fileUniqueId:'web_'+h,contentHash:h,contentHashes:(Array.isArray(p.alsoHashes)?p.alsoHashes:[]).map(String).filter(x=>/^[0-9a-f]{64}$/.test(x)).slice(0,50),module:route.module,moduleZh:route.zh,page:route.page,status:st,driveId:'',note:String(p.note||'').slice(0,300),source:'web'};
@@ -157,3 +168,87 @@ function handleInbox_(p){
   return okCors({ok:false,error:'unknown inbox action '+a});
 }
 function checkInboxSetup(){ const me=tgApi_('getMe',{}); const q=inboxLoad_(); const r={bot:me.result&&me.result.username,intakeBots:inboxBots_().map(b=>b.name),queue:q.length,pending:q.filter(e=>e.status==='pending').length,byModule:{},gmailTrigger:ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='inboxGmailPoll'),botsTrigger:ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='inboxPollBots'),note:'群組裡要把機器人設為管理員或關閉 privacy mode（BotFather /setprivacy Disable），否則收不到檔案訊息。'}; q.forEach(e=>{ r.byModule[e.module]=(r.byModule[e.module]||0)+1; }); console.log(JSON.stringify(r,null,2)); return r; }
+
+/* Headless transport support. The existing smartBucket/smartCommit handlers remain the only writers. */
+/* Scoped collector authentication: this credential cannot authorize smart writes. */
+function inboxCollectorSourceTime_(value,now){
+ const s=String(value||'');
+ const a=/^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.[0-9]{1,7})?(Z|([+-])([0-9]{2}):([0-9]{2}))$/.exec(s);
+ if(!a||a[7]==='-00:00')return '';
+ const y=+a[1],m=+a[2],d=+a[3],hh=+a[4],mm=+a[5],ss=+a[6],oh=+(a[9]||0),om=+(a[10]||0);
+ const days=[0,31,y%4===0&&(y%100!==0||y%400===0)?29:28,31,30,31,30,31,31,30,31,30,31];
+ if(y<1||m<1||m>12||d<1||d>days[m]||hh>23||mm>59||ss>59||oh>14||om>59||(oh===14&&om>0))return '';
+ const parsed=new Date(s);const t=parsed.getTime();
+ return Number.isFinite(t)&&t<=now.getTime()+300000?parsed.toISOString():'';
+}
+function inboxCollectorUpload_(p,source){
+ const props=PropertiesService.getScriptProperties(),key=props.getProperty('INBOX_UPLOAD_KEY');
+ if(!key||String(p.inboxUploadKey||'')!==key)return {ok:false,error:'COLLECTOR_UNAUTHORIZED'};
+ const name=String(p.fileName||''),ref=String(p.sourceRef||'').trim().slice(0,512);
+ if(!name.trim()||name.length>180||/[\u0000-\u001f/\\]/.test(name)||!ref)return {ok:false,error:'COLLECTOR_METADATA_REQUIRED'};
+ const now=new Date(),sourceReceivedAt=inboxCollectorSourceTime_(p.sourceReceivedAt,now);
+ if(!sourceReceivedAt)return {ok:false,error:'COLLECTOR_SOURCE_TIMESTAMP_INVALID'};
+ let bytes;try{bytes=Utilities.base64Decode(String(p.base64||''))}catch(e){return {ok:false,error:'bad base64'}}
+ if(!bytes.length||bytes.length>15*1024*1024)return {ok:false,error:'bad file size'};
+ const contentHash=inboxHash_(bytes);if(String(p.contentHash||'').toLowerCase()!==contentHash)return {ok:false,error:'hash mismatch'};
+ const q=inboxLoad_(),fileUniqueId=source+'_'+inboxHash_(Utilities.newBlob(ref+'|'+contentHash).getBytes());
+ const same=q.find(e=>e.fileUniqueId===fileUniqueId);
+ if(same&&(same.fileName!==name||same.sourceReceivedAt!==sourceReceivedAt))return {ok:false,error:'COLLECTOR_PROVENANCE_CONFLICT'};
+ if(same&&same.driveId)return {ok:true,duplicate:true,row:inboxPublic_(same)};
+ const date=Utilities.formatDate(now,CFG.TZ,'yyyy-MM-dd'),route=inboxRoute_(name);
+ const e=same||{id:'ib_'+Utilities.formatDate(now,CFG.TZ,'yyyyMMddHHmmss')+'_'+fileUniqueId.slice(-20),receivedAt:sourceReceivedAt,sourceReceivedAt,ingestedAt:now.toISOString(),group:source==='email'?'Email':'Telegram',chatId:'',messageId:'',sender:'collector',fileName:name,size:bytes.length,mime:String(p.mime||''),fileUniqueId,contentHash,contentHashes:[],module:route.module,moduleZh:route.zh,page:route.page,source,driveId:'',note:''};
+ e.status='pending';e.doneAt='';e.doneBy='';
+ const prev=q.find(x=>x.id!==e.id&&x.contentHash===contentHash&&x.driveId);
+ try{if(!inboxDupNote_(e,prev)){const f=inboxFolder_(e.group,date).createFile(Utilities.newBlob(bytes,e.mime||'application/octet-stream',name));e.driveId=f.getId();}if(!e.driveId)throw Error('DRIVE_FILE_MISSING')}
+ catch(err){return {ok:false,error:'COLLECTOR_DRIVE_WRITE_FAILED'}}
+ if(!same)q.push(e);inboxSave_(q);if(same)inboxSheetUpdate_(e);else inboxSheetAppend_(e);
+ return {ok:true,duplicate:!!prev,row:inboxPublic_(e)};
+}
+function inboxReplayIds_(props){
+ const raw=props.getProperty('INBOX_REPLAY_IDS')||'[]';let ids;try{ids=JSON.parse(raw)}catch(e){throw Error('REPLAY_CONFIG_INVALID')}
+ if(!Array.isArray(ids)||ids.length>100||ids.some(x=>typeof x!=='string'||!/^ib_[A-Za-z0-9_-]{1,100}$/.test(x)))throw Error('REPLAY_CONFIG_INVALID');
+ return [...new Set(ids)];
+}
+function inboxHeadlessAuth_(p){
+ const key=PropertiesService.getScriptProperties().getProperty('INBOX_WRITER_KEY');
+ if(!key||!p||String(p.inboxWriterKey||'')!==key)throw new Error('HEADLESS_UNAUTHORIZED');
+ if(p.allowShrink)throw new Error('HEADLESS_SHRINK_FORBIDDEN');
+ return true;
+}
+function handleInbox_(p){
+ const mutating=/^(inboxDone|inboxUpload|inboxHeadlessNotify)$/.test(String(p.action||''));
+ if(!mutating)return handleInboxCore_(p);
+ const lock=LockService.getScriptLock();if(!lock.tryLock(3000))throw new Error('CLOUD_BUSY');
+ try{return handleInboxCore_(p)}finally{lock.releaseLock()}
+}
+function inboxHeadlessLedger_(event){
+ const filename='inbox_headless_ledger.json';let rows=[];
+ try{rows=JSON.parse(loadFromDrive(filename)||'[]')}catch(_){}
+ rows.push(Object.assign({at:new Date().toISOString()},event));saveToDrive(filename,JSON.stringify(rows.slice(-3000)));
+}
+function inboxHeadlessNotify_(p){
+ const props=PropertiesService.getScriptProperties(),to=props.getProperty('INBOX_HEADLESS_NOTIFY_EMAIL');
+ if(!to)throw new Error('HEADLESS_NOTIFY_EMAIL_MISSING');
+ const reason=String(p.reason||'CLOUD_FAILED').replace(/[^A-Z0-9_]/g,'').slice(0,80),attempts=Number(p.attempts)||3;
+ if(attempts<3)throw new Error('HEADLESS_NOTIFY_BEFORE_RETRY_EXHAUSTION');
+ inboxHeadlessLedger_({status:'failed',attempts:attempts,reason:reason});
+ GmailApp.sendEmail(to,'PROD 自動匯入失敗（已重試 3 次）','PROD 自動匯入已停止處理該檔。原因：'+reason+'。請查看 PROD_Inbox 待人工及 inbox_headless_ledger.json。');
+ return {ok:true,notified:true};
+}
+function inboxHeadlessCollect_(name,collect){
+ const props=PropertiesService.getScriptProperties(),at=new Date().toISOString();
+ try{const result=collect();props.setProperty('HEADLESS_LAST_'+name,JSON.stringify({at:at,result:result}));return result}
+ catch(e){props.setProperty('HEADLESS_LAST_'+name,JSON.stringify({at:at,error:String(e.message||e)}));throw e}
+}
+function inboxPollBots(){return inboxHeadlessCollect_('telegram',inboxPollBotsCore_);}
+function inboxGmailPoll(){
+ const lock=LockService.getScriptLock();if(!lock.tryLock(3000))return {locked:true};
+ try{return inboxHeadlessCollect_('gmail',inboxGmailPollCore_)}finally{lock.releaseLock()}
+}
+function inboxHeadlessStatus_(){
+ const props=PropertiesService.getScriptProperties(),handlers=ScriptApp.getProjectTriggers().map(t=>t.getHandlerFunction());
+ return {version:1,gmailTriggers:handlers.filter(x=>x==='inboxGmailPoll').length,telegramTriggers:handlers.filter(x=>x==='inboxPollBots').length,lastGmail:props.getProperty('HEADLESS_LAST_gmail'),lastTelegram:props.getProperty('HEADLESS_LAST_telegram'),writerKeyConfigured:!!props.getProperty('INBOX_WRITER_KEY'),notifyConfigured:!!props.getProperty('INBOX_HEADLESS_NOTIFY_EMAIL'),uploadKeyConfigured:!!props.getProperty('INBOX_UPLOAD_KEY'),replayIds:inboxReplayIds_(props)};
+}
+function checkInboxHeadless(){const r=inboxHeadlessStatus_();console.log(JSON.stringify(r));return r;}
+
+function inboxVerifiedReceipt_(q,e,r){if(!r||r.partial)return false;if(r.verification==='cloud-readback-v2')return true;if(r.verification!=='cloud-hash-duplicate-v1'||!r.duplicateOf)return false;const prior=q.find(x=>x.id===r.duplicateOf);return !!(prior&&prior.status==='done'&&prior.contentHash&&prior.contentHash===e.contentHash&&prior.contentHash===r.contentHash&&prior.importResult&&prior.importResult.verification==='cloud-readback-v2'&&prior.importResult.verifiedCloud===true&&!prior.importResult.partial&&prior.importResult.module===r.module);}
