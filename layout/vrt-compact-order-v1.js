@@ -150,19 +150,23 @@ function scan(){
  const active=hosts.find(h=>controllers.get(h)?.root.parentElement===slot);
  if(compactOK&&active){
    if(!compact.isConnected)D.body.append(compact);
-   if(topbar.nextElementSibling!==active)active.before(topbar);
+   /* 12/20 驗收：頁首已有共用「頁面工具」（調色盤＋特效）時，不再多一整列；只把「排序」放進同一組 */
+   const shared=D.querySelector('.psj-shared-tools');
+   if(shared){if(topbar.isConnected)topbar.remove();if(sortBtn.parentElement!==shared){sortBtn.classList.add('pe-order-docked');shared.append(sortBtn)}}
+   else{if(sortBtn.parentElement!==topbar){sortBtn.classList.remove('pe-order-docked');topbar.insertBefore(sortBtn,paletteBtn)}if(topbar.nextElementSibling!==active)active.before(topbar);}
    const [fx,palette]=nativeBtns();
    const lang=/^en/i.test(H.lang)?1:/^(km|kh)/i.test(H.lang)?2:0;
    function label(b,a){if(b.textContent!==a[lang])b.textContent=a[lang]}
-   label(sortBtn,['排序','Order','លំដាប់']);label(fxBtn,['特效','Effects','បែបផែន']);label(paletteBtn,['調色盤','Palette','ពណ៌']);
+   label(sortBtn,['排序','Order','លំដាប់']);if(sortBtn.title!==sortBtn.textContent){sortBtn.title=sortBtn.textContent;sortBtn.setAttribute('aria-label',sortBtn.textContent)}label(fxBtn,['特效','Effects','បែបផែន']);label(paletteBtn,['調色盤','Palette','ពណ៌']);
    const wire=(b,n)=>{b.hidden=!n;b.onclick=n?()=>n.click():null};
    wire(fxBtn,fx);wire(paletteBtn,palette);
- }else if(topbar.isConnected){if(compact.open)compact.close();topbar.remove();}
+ }else{if(topbar.isConnected){if(compact.open)compact.close();topbar.remove();}if(sortBtn.classList.contains('pe-order-docked')&&sortBtn.isConnected){sortBtn.remove();sortBtn.classList.remove('pe-order-docked');topbar.insertBefore(sortBtn,paletteBtn)}}
  for(const pane of D.querySelectorAll('.sec-order-ui[data-vrt-order-id]'))if(![...D.querySelectorAll('[data-vrt-menu-order]')].some(h=>controllers.get(h)?.root===pane))pane.remove();
 }
 function queue(){if(queued)return;queued=true;requestAnimationFrame(scan);}
 function boot(){
  const css=node('style','','.sec-order-ui[data-vrt-order-id]{margin:3px 0;min-width:0;color:var(--ink,#183446)}.sec-order-ui[data-vrt-order-id] .sec-order-panel[hidden]{display:none!important}.sec-order-ui[data-vrt-order-id] .sec-order-panel{box-sizing:border-box;display:grid;gap:4px;max-width:490px;margin-top:5px;padding:6px;border:1px solid #658197;border-radius:8px;background:var(--bg2,#edf5ff);color:var(--ink,#173044)}.sec-order-ui[data-vrt-order-id] .sec-order-item{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:5px;align-items:center;padding:1px 3px}.sec-order-ui[data-vrt-order-id] .sec-order-item>span{overflow-wrap:anywhere}.sec-order-ui[data-vrt-order-id] .sec-order-fixed{grid-template-columns:minmax(0,1fr) auto}.sec-order-ui[data-vrt-order-id] .sec-order-btn{font:700 12px system-ui;padding:4px 8px;min-width:36px;min-height:36px;max-width:100%;color:#173044;background:#eaf0f7;border:1px solid #839aae;border-radius:7px;cursor:pointer}.sec-order-ui[data-vrt-order-id] .sec-order-btn:disabled{opacity:.42;cursor:default}.sec-order-ui[data-vrt-order-id] .sec-order-btn:focus-visible{outline:2px solid #58b2f1;outline-offset:1px}@media print{.sec-order-ui[data-vrt-order-id]{display:none!important}}');
+ css.textContent += '.psj-shared-tools>button.pe-order-docked{width:auto!important;min-width:34px!important;padding:0 5px!important;font:700 11px system-ui!important;white-space:nowrap}';
  css.textContent += '.pe-order-bar{display:flex;align-items:center;gap:4px;flex-wrap:wrap;max-width:100%;margin:2px 0;padding-inline:4px}.pe-order-bar>button,.pe-order-dialog>button{min-height:34px;padding:3px 8px;border:1px solid #8095a8;border-radius:8px;color:#173044;background:#edf4fb;font:700 12px system-ui;cursor:pointer}.pe-order-bar>button[hidden]{display:none!important}dialog.pe-order-dialog{box-sizing:border-box;position:fixed;inset:0;margin:auto;padding:12px;width:min(94vw,470px);max-height:75vh;max-height:75dvh;overflow:auto;overscroll-behavior:contain;z-index:999999;border:1px solid #7091ad;border-radius:12px;background:#f7fbff;color:#173044}dialog.pe-order-dialog:not([open]){display:none!important}.pe-order-dialog::backdrop{background:#121b2b66}.pe-order-dialog>button{float:inline-end}@media print{.pe-order-bar,.pe-order-dialog{display:none!important}}';
  D.head.append(css);
  new MutationObserver(ms=>{

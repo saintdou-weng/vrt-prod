@@ -67,6 +67,7 @@ html[data-vx-depth="1"] body :is(.card,.kpi,.sh-hero,.vx-tile){box-shadow:0 3px 
 html[data-vx-depth="2"] body :is(.card,.kpi,.sh-hero,.sh-box,.vx-section,.vx-tile){box-shadow:0 7px 15px #13233c40,0 2px 3px #13233c50,inset 0 1px 2px #ffffff60!important}
 html[data-vx-depth="2"] body .vx-fill{box-shadow:inset 0 2px #ffffff66,inset 0 -2px #172d4266!important}
 html[data-vx-depth="0"] .uifx-tilt{transform:none!important;will-change:auto!important}
+html body .vx-settings-btn[data-vx-merged]{display:none!important}
 html body [data-vrt-effects-switch],html body .vx-settings-btn{visibility:visible!important;opacity:1!important;display:inline-flex!important;align-items:center;justify-content:center;min-height:32px;white-space:nowrap;border:1.5px solid var(--vx-border)!important;border-radius:7px!important;padding:5px 8px!important;font-size:12px!important;background:var(--vx-panel)!important;color:var(--vx-ink)!important}
 .vx-sheet-tools{display:flex;align-items:center;justify-content:flex-end;gap:6px;padding:3px 9px;border-bottom:1px solid var(--vx-border);font-size:11px;color:var(--vx-muted)}
 .vx-controls{width:min(390px,calc(100vw - 26px));margin:auto;padding:18px;border:2px solid var(--vx-border);border-radius:13px;color:var(--vx-ink);background:var(--vx-panel);box-shadow:0 14px 48px #0006;font:14px/1.5 system-ui,sans-serif}
@@ -143,8 +144,13 @@ x.querySelector('[data-vx-close]').onclick=()=>{if(x.close)x.close();else x.remo
 if(!x.open){if(x.showModal)x.showModal();else x.setAttribute('open','')}
 }
 function settingsButton(){const b=d.createElement('button');b.type='button';b.className='vx-settings-btn';b.textContent='⚙ '+L('特效','FX')+' '+speed()+'×';b.onclick=e=>{e.stopPropagation();settings()};return b}
+/* 12/20 驗收：頁首已有共用「頁面工具」（調色盤＋特效）時只留那一組：特效鈕改開本頁的特效設定（開關＋速度＋3D），頁首／浮動的「⚙ 特效 0.5×」和浮動 🎨 收起，不再重複 */
+const sharedTool=k=>d.querySelector('.psj-shared-tools>button[data-psj-compact-tool="'+k+'"]:not([hidden])');
+d.addEventListener('click',e=>{const t=e.target&&e.target.closest&&e.target.closest('.psj-shared-tools>button[data-psj-compact-tool="fx"]');if(!t)return;e.preventDefault();e.stopImmediatePropagation();settings()},true);
+function mergeShared(){const fx=!!sharedTool('fx'),pal=!!sharedTool('pal');d.querySelectorAll('.vx-settings-btn').forEach(x=>{if(x.closest('.vx-sheet-tools,dialog'))return;if(fx)x.setAttribute('data-vx-merged','');else x.removeAttribute('data-vx-merged')});const vp=d.getElementById('vpBtn');if(vp){if(pal){if(vp.style.getPropertyValue('display')!=='none'){vp.dataset.vxMerged='1';vp.style.setProperty('display','none','important')}}else if(vp.dataset.vxMerged){delete vp.dataset.vxMerged;vp.style.removeProperty('display')}}}
 function ensureControls(){
  const b=d.querySelector('[data-vrt-effects-switch]');if(b&&!b.parentElement.querySelector('.vx-settings-btn'))b.after(settingsButton());
+ mergeShared();
  d.querySelectorAll('.sheet.on .sh-box').forEach(box=>{if(box.querySelector('.vx-sheet-tools'))return;const row=d.createElement('div');row.className='vx-sheet-tools';const state=d.createElement('span');state.className='vx-sheet-state';state.textContent=(enabled()?L('特效：開','Effects: on'):L('特效：關','Effects: off'))+' · '+speed()+'×';row.append(state,settingsButton());box.querySelector('.sh-hd')?.after(row)});
 }
 const ns='http://www.w3.org/2000/svg',svg=(tag,attrs)=>{const a=d.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>a.setAttribute(k,v));return a};
