@@ -1,0 +1,34 @@
+/* Reserve the lower-right lane for scroll arrows; cloud has its own space. */
+#cloudBtn,#vcFab {right:calc(66px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom))}
+#cloudPanel {right:calc(12px + env(safe-area-inset-right));max-width:calc(100vw - 24px)}
+#sec-accessory .prod-fold {min-width:0;margin:0 0 10px}
+#sec-accessory .prod-fold summary,.prod-acc-categories summary {cursor:pointer;font-weight:700;padding:6px 0;overflow-wrap:anywhere}
+#accCategoryCards {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#accCategoryCards > * {min-width:0;margin:0;overflow-wrap:anywhere}
+@media(max-width:700px){
+ .accmj {grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .accm {min-width:0;padding:6px;overflow-wrap:anywhere}
+ .accm-s button {max-width:100%;white-space:normal;overflow-wrap:anywhere}
+ .accm-h span {font-size:10px}
+}
+@media(max-width:700px) {
+ body[data-prod-delivery] .header {position:static;gap:6px 8px;padding:7px 9px}
+ body[data-prod-delivery] .header-title {flex:1;min-width:0;overflow-wrap:anywhere}
+ body[data-prod-delivery] .hgrow,body[data-prod-delivery] .hstat {display:none}
+ body[data-prod-delivery] .header-tools {flex:0 0 100%;min-width:0}
+ body[data-prod-delivery] .tabbar {position:static;flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding:4px 8px}
+ body[data-prod-delivery] .tabbar button {flex:none}
+ body[data-prod-delivery] .wrap,body[data-prod-delivery] .chbox,body[data-prod-delivery] .panel {min-width:0;max-width:100%}
+ body[data-prod-delivery] .tblwrap {max-width:100%;overflow:auto}
+ body[data-prod-arrival] main {width:100%;min-width:0;padding:8px}
+ body[data-prod-arrival] .toolbar {min-width:0}
+ body[data-prod-arrival] .arrival-nav {flex-wrap:nowrap;overflow:auto}
+ body[data-prod-arrival] .arrival-nav>a {flex:none;white-space:nowrap}
+ body[data-prod-arrival] .toolbar input[type=search] {min-width:0;max-width:100%;flex:1 1 100%}
+ body[data-prod-arrival] .card {min-width:0}
+}
+body[data-prod-delivery] .header-tools {max-width:100%;min-width:0;color:#fff}
+body[data-prod-delivery] .header-tools summary {cursor:pointer;padding:5px 7px;font-weight:700}
+body[data-prod-delivery] .header-tools .hicons {padding:3px 0}
+body #cloudBtn,body #vcFab { right:calc(66px + env(safe-area-inset-right)) !important; bottom:calc(18px + env(safe-area-inset-bottom)) !important}
+body #vcPanel {right:calc(12px + env(safe-area-inset-right)) !important;max-width:calc(100vw - 24px)}

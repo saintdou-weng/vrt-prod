@@ -159,12 +159,16 @@ td[contenteditable]:focus{outline:2px solid #f59e0b;background:#fff}
 <script src="vrt-auto-sync-v3.js?v=4.19.0"></script>
 <script src="vrt-theme-v1.js?v=20261216.5"></script>
 <link rel="icon" type="image/svg+xml" href="psj-w-brand.svg?v=20261220.1">
+<link rel="stylesheet" href="prod-mobile-layout.css?v=20261220.2">
+<script src="prod-disclosure.js?v=20261220.2" defer></script>
+<script src="vrt-effects-v1.js?v=20261203.1"></script>
+<script src="prod-canvas-motion.js?v=20261220.2"></script>
 </head>
-<body>
+<body data-prod-delivery>
 
 <div class="header">
   <div class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="26" height="26" aria-hidden="true" focusable="false" data-psj-w style="display:inline-block;vertical-align:middle;flex:none"><circle cx="32" cy="32" r="29" fill="#14385c" stroke="#78a8cb" stroke-width="2"/><path d="M14.5 22.5 23.2 43 32 28.6 40.8 43 49.5 22.5" fill="none" stroke="#fff" stroke-width="4.3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-  <div>
+  <div class="header-title">
     <div class="h-title">PSJ <b>Fabric Delivery & Greige Inventory</b> Summary Center</div><a href="vrt_fabric_arrival_source.html" style="display:inline-block;color:inherit;font-weight:700">📅 布料到廠明細</a>
     <div class="h-sub" id="hSub">布料交期與胚布庫存分析中心 · Fabric Material Control Center · v1.1</div>
   </div>
@@ -172,6 +176,8 @@ td[contenteditable]:focus{outline:2px solid #f59e0b;background:#fff}
   <div class="hstat"><div class="hstat-v" id="hsDemand">-</div><div class="hstat-l" data-i18n="totalDemand">總需求 yds</div></div>
   <div class="hstat"><div class="hstat-v" id="hsStock">-</div><div class="hstat-l" data-i18n="greigeStock">胚布庫存 yds</div></div>
   <div class="hstat"><div class="hstat-v" id="hsRisk" style="color:#fca5a5">-</div><div class="hstat-l" data-i18n="highRisk">高風險項</div></div>
+    <div class="hicon" id="langBtn" title="Language" onclick="cycleLang()">中</div>
+  <details class="header-tools" data-prod-fold="prod_delivery_tools"><summary data-i18n="mobileTools">⚙ 工具 · Tools</summary>
   <div class="hicons">
     <div class="hicon" title="Import PDF" onclick="openImport('pdf')">📥</div>
     <div class="hicon" title="Import Excel / CSV" onclick="openImport('excel')">📗</div>
@@ -184,8 +190,7 @@ td[contenteditable]:focus{outline:2px solid #f59e0b;background:#fff}
     <div class="hicon" title="Compare Version" onclick="showTab('version')">🔄</div>
     <div class="hicon" title="Telegram Summary" onclick="sendTG()">📲</div>
     <div class="hicon" title="Settings" onclick="showTab('settings')">⚙️</div>
-    <div class="hicon" id="langBtn" title="Language" onclick="cycleLang()">中</div>
-  </div>
+  </div></details>
 </div>
 
 <div class="tabbar" id="tabbar">
@@ -684,7 +689,7 @@ function renderDash(){
   $("pg-dash").innerHTML=h;
   drawCharts();
 }
-function killCharts(){Object.values(charts).forEach(c=>{try{c.destroy()}catch(e){}});charts={}}
+function killCharts(){window.PRODCanvasMotion?.clear();Object.values(charts).forEach(c=>{try{c.destroy()}catch(e){}});charts={}}
 function drawCharts(){
   killCharts();
   const hasChart=typeof Chart!=="undefined";
@@ -704,6 +709,7 @@ function drawCharts(){
   const mon={};S.orders.forEach(o=>{if(o._ship){const k=(o._ship.getMonth()+1)+"月";mon[k]=(mon[k]||0)+(+o.qty||0)}});
   const mk=Object.keys(mon).sort((a,b)=>parseInt(a)-parseInt(b));
   charts.mon=new Chart($("chMon"),{type:"line",data:{labels:mk,datasets:[{label:"yds",data:mk.map(k=>mon[k]),borderColor:"#f59e0b",backgroundColor:"rgba(245,158,11,.15)",fill:true,tension:.3}]},options:{plugins:{legend:{display:false}},scales:{y:{ticks:{callback:v=>fmtN(v)}}}}});
+  window.PRODCanvasMotion?.start(charts);
 }
 
 /* ---------- 通用篩選列 ---------- */

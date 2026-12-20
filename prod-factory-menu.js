@@ -24,8 +24,8 @@ q('.factory').textContent=['開啟既有西港工廠 3D・訪客站 ↗','Open e
 q('p').textContent=['在新分頁開啟；PROD 首頁不載入廠區模型。','Opens in a new tab; no factory scene loads on the PROD homepage.','បើកក្នុងផ្ទាំងថ្មី'][i];
 for(const [a,n] of nav)a.textContent=n[i];};
 try{details.open=localStorage.getItem(key)==='1'}catch(_){}
-details.addEventListener('toggle',()=>{try{localStorage.setItem(key,details.open?'1':'0')}catch(_){}});
-d.addEventListener('click',e=>{const b=e.target.closest?.('button');if(b&&/^(全部收起|Collapse all|បិទទាំងអស់)$/.test((b.textContent||'').trim()))details.open=false},true);
+q('summary').addEventListener('click',e=>{e.preventDefault();details.open=!details.open;try{localStorage.setItem(key,details.open?'1':'0')}catch(_){}});
+d.addEventListener('click',e=>{const b=e.target.closest?.('button');if(b?.closest('#vhs-bar')&&/^(全部收起|Collapse all|បិទទាំងអស់)$/.test((b.textContent||'').trim()))details.open=false},true);
 new MutationObserver(t).observe(d.documentElement,{attributes:true,attributeFilter:['lang']});
 t();
 })();

@@ -178,6 +178,8 @@ html,body{overflow-x:clip!important}
 .sh-cont-hd b{font-size:16px!important}.sh-body .sh-more{white-space:normal!important}
 }
 </style><style>.sty-qr{margin-top:5px;white-space:nowrap;padding:4px 8px;font-size:12px}.sty-tx{min-width:0;overflow-wrap:anywhere}.sty-v{flex-shrink:0}.sty-f{min-width:0;max-width:100%;flex-wrap:wrap}.sty-q,.sty-s{min-width:0;max-width:100%}.sty-cu{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}.tblw{max-width:100%;overflow-x:auto}.tblw .dt th:first-child,.tblw .dt td:first-child{position:sticky;left:0;background:var(--card,var(--bg,#fff));z-index:2;box-shadow:2px 0 3px #0002}.tblw td[colspan]{position:static!important;box-shadow:none!important}[data-qr-item][hidden]{display:none!important}</style><link rel="icon" type="image/svg+xml" href="psj-w-brand.svg?v=20261220.1">
+<link rel="stylesheet" href="prod-mobile-layout.css?v=20261220.2">
+<script src="prod-disclosure.js?v=20261220.2" defer></script>
 </head>
 <body>
 <div class="hdr">
@@ -507,7 +509,7 @@ const DRILL={
   cards.addEventListener('click',e=>{const c=e.target.closest('.card');if(!c)return;const a=filtered();const idx=a.findIndex(x=>String(x.key)===c.dataset.k);if(idx>=0)SHEET.open(a,idx)});
   new IntersectionObserver(es=>{if(es.some(x=>x.isIntersecting))more1()},{root:p,rootMargin:'300px'}).observe(more);
   const load=async()=>{drawSeg();cards.className='cards '+(segs[si].cls||'');cards.innerHTML='';top.innerHTML='';loading=true;more.textContent='⏳ 讀取雲端資料…（第一次比較久，之後只抓有變的）';
-    try{const r=await segs[si].build();loading=false;list=r.groups;const pd=segs[si].photo,pk=segs[si].photoKey;if(pd)list.forEach(g=>{if(!g.photo)g.photo={domain:pd,key:pk?pk(g):(g.photoKey||g.key),name:g.photoName||g.title,tip:segs[si].photoTip||''}});top.innerHTML=r.top||'';window.VRTVisualPlus?.hub(top,list,g=>SHEET.open(list,list.indexOf(g)));shown=0;reset()}catch(e){more.innerHTML='⚠️ '+E(e.message||e)}};
+    try{const r=await segs[si].build();loading=false;list=r.groups;const pd=segs[si].photo,pk=segs[si].photoKey;if(pd)list.forEach(g=>{if(!g.photo)g.photo={domain:pd,key:pk?pk(g):(g.photoKey||g.key),name:g.photoName||g.title,tip:segs[si].photoTip||''}});top.innerHTML=r.top||'';window.PRODRememberDisclosure?.(top.querySelector('.prod-acc-categories'),'prod_hub_accessory_categories',true);window.VRTVisualPlus?.hub(top,list,g=>SHEET.open(list,list.indexOf(g)));shown=0;reset()}catch(e){more.innerHTML='⚠️ '+E(e.message||e)}};
   load()}
 };
 
@@ -1050,7 +1052,7 @@ const SPECS={
    build:async()=>{const l=await accGroups();const ph=g=>window.VRTPhotos&&VRTPhotos.summary('accessory',g.key).total?1:0;
     const M=[...groupBy(l,g=>g.major)].map(([m,a])=>({m,n:a.length,ph:a.filter(ph).length,subs:[...groupBy(a,g=>g.cat)].map(([c,b])=>({c,n:b.length})).sort((x,y)=>y.n-x.n)})).sort((x,y)=>y.n-x.n);
     return {groups:l,top:`<p class="note">最近一次副料盤點的每個料號。先點<b>大類</b>，或大類裡的<b>小分類</b>（再點一次取消），就只看那一類有哪些料號、各多少、有沒有照片；點卡片看顏色／尺寸結存、哪些款在用、照片。</p>
-     <div class="accmj">${M.map(x=>`<div class="accm"><button data-q="${E(x.m)}" class="accm-h"><b>${E(x.m)}</b><span>${x.n} 個料號・📷 ${x.ph}/${x.n}</span></button><div class="accm-s">${x.subs.map(y=>`<button data-q="${E(y.c)}">${E(y.c)} <small>${y.n}</small></button>`).join('')}</div></div>`).join('')}</div>`}}}
+     <details class="prod-acc-categories" open><summary>輔料分類 · Accessory categories</summary><div class="accmj">${M.map(x=>`<div class="accm"><button data-q="${E(x.m)}" class="accm-h"><b>${E(x.m)}</b><span>${x.n} 個料號・📷 ${x.ph}/${x.n}</span></button><div class="accm-s">${x.subs.map(y=>`<button data-q="${E(y.c)}">${E(y.c)} <small>${y.n}</small></button>`).join('')}</div></div>`).join('')}</div></details>`}}}
  ]},
  parts:{segments:[
   {label:'🔧 零件（依類別）',sorts:[['低於安全量',(a,b)=>b.low-a.low],['品項數',(a,b)=>b.n-a.n]],
