@@ -90,3 +90,16 @@ new MutationObserver(rs=>{if(rs.some(r=>!box.contains(r.target)))ask()}).observe
 }
 if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();
+
+/* 20261220 (Paul): floating helpers that must stay on screen are stacked in one bottom-right column so they never
+   cover each other: jump arrows at the bottom, the page's cloud button above them, sync status above that.
+   Presentation only: no sync, data or button behaviour changes. */
+(function(){'use strict';const d=document;if(d.getElementById('vrt-float-stack-css'))return;
+const s=d.createElement('style');s.id='vrt-float-stack-css';s.textContent=
+'#vcFab{right:max(14px,env(safe-area-inset-right))!important;left:auto!important;bottom:calc(18px + env(safe-area-inset-bottom))!important;width:42px!important;height:42px!important;font-size:19px!important}'+
+'html[data-vrt-scroll-ends="1"] #vcFab{bottom:calc(106px + env(safe-area-inset-bottom))!important}'+
+'#vrtSmartSyncStatus{right:max(12px,env(safe-area-inset-right))!important;left:auto!important;bottom:calc(18px + env(safe-area-inset-bottom))!important;align-items:flex-end!important;max-width:min(240px,calc(100vw - 24px))!important}'+
+'html[data-vrt-scroll-ends="1"] #vrtSmartSyncStatus{bottom:calc(106px + env(safe-area-inset-bottom))!important}'+
+'html:has(#vcFab) #vrtSmartSyncStatus{bottom:calc(68px + env(safe-area-inset-bottom))!important}'+
+'html[data-vrt-scroll-ends="1"]:has(#vcFab) #vrtSmartSyncStatus{bottom:calc(156px + env(safe-area-inset-bottom))!important}';
+(d.head||d.documentElement).appendChild(s)})();
