@@ -182,11 +182,11 @@ html,body{overflow-x:clip!important}
 <body>
 <div class="hdr">
   <a class="home" href="portal_v2.html?v=4.25.0" title="回生產平台入口">🏭</a>
-  <div><h1 id="hubTitle"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="26" height="26" aria-hidden="true" focusable="false" data-psj-w style="display:inline-block;vertical-align:middle;flex:none"><circle cx="32" cy="32" r="29" fill="#14385c" stroke="#78a8cb" stroke-width="2"/><path d="M14.5 22.5 23.2 43 32 28.6 40.8 43 49.5 22.5" fill="none" stroke="#fff" stroke-width="4.3" stroke-linecap="round" stroke-linejoin="round"/></svg> PSJ 生產平台</h1><div class="sub" id="hubSub">8 個入口 · 舊頁面和資料都不動</div></div>
+  <div><h1 id="hubTitle"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="26" height="26" aria-hidden="true" focusable="false" data-psj-w style="display:inline-block;vertical-align:middle;flex:none"><circle cx="32" cy="32" r="29" fill="#14385c" stroke="#78a8cb" stroke-width="2"/><path d="M14.5 22.5 23.2 43 32 28.6 40.8 43 49.5 22.5" fill="none" stroke="#fff" stroke-width="4.3" stroke-linecap="round" stroke-linejoin="round"/></svg> <span id="hubTitleText">PSJ 生產平台</span></h1><div class="sub" id="hubSub">8 個入口 · 舊頁面和資料都不動</div></div>
   <nav class="hub-pick" id="hubPick"></nav>
   <div class="tools">
     <button class="btn" type="button" data-vrt-effects-switch>特效：開</button>
-    <a class="btn" href="https://saintdou-weng.github.io/PSJERP/" target="_blank" rel="noopener" title="VRT ERP（PSJERP）">🏢 PSJERP ↗</a>
+    <a class="btn" href="https://saintdou-weng.github.io/PSJERP/" target="_blank" rel="noopener" title="PSJERP">🏢 PSJERP ↗</a>
     <button class="btn" id="photoLibBtn" title="照片庫 Photo library：布料、零件、針、瑕疵、客戶…依類別分頁">📷 照片庫</button>
     <button class="btn" id="themeBtn" title="淡色／深色">🌙</button>
   </div>
@@ -285,7 +285,7 @@ function parse(){const h=decodeURIComponent(location.hash.slice(1)).split('/');c
   const ids=hub.drillAfter?[hub.tabs[0][0],'drill',...hub.tabs.slice(1).map(t=>t[0])]:(hub.drill?['drill']:[]).concat(hub.tabs.map(t=>t[0]));if(tab==='smv')tab='ie';if(tab==='cost')tab='bom';if(!ids.includes(tab))tab=ids[0];return {hub,tab,q:h[2]||''}}
 function render(){
   const {hub,tab,q}=parse();
-  document.title=hub.name+' · VRT 生產平台';$('#hubTitle').textContent=hub.ic+' '+hub.name;
+  document.title=hub.name+' · PSJ 生產平台';$('#hubTitleText').textContent=hub.ic+' '+hub.name;
   $('#hubSub').textContent=hub.tabs.length+' 個原本的頁面合在這裡'+(hub.drill?(hub.id==='plan'?' ＋ 📊 整頁甘特圖':' ＋ 📊 一覽'):'');
   $('#hubPick').innerHTML=HUBS.map((h,i)=>`<a href="#${h.id}" class="${h===hub?'on':''}">${i+1} ${h.ic} ${E(h.name)}</a>`).join('');
   const dT=['drill',hub.id==='plan'?'📊 甘特圖（整頁）':hub.id==='style'?'📐 款式清單':hub.id==='overview'?'📷 照片＋SMV 狀況':'📊 一覽',null];const tabs=hub.drillAfter?[hub.tabs[0],dT,...hub.tabs.slice(1)]:(hub.drill?[dT]:[]).concat(hub.tabs);
@@ -1293,6 +1293,7 @@ try{window.VRTPhotos&&VRTPhotos.seed&&VRTPhotos.seed('photo_seed_fabric_20261117
 if(QR_SCAN){(async()=>{try{const raw=location.hash.slice(4).split('|');if(raw.length!==2)throw Error('Invalid QR');const k=decodeURIComponent(raw[0]),id=decodeURIComponent(raw[1]);if(!QR_KINDS.has(k)||!id||id.length>180||!REF[k])throw Error('Invalid QR');const rows=await REF[k]();const matches=rows.filter(x=>String(x.key)===id);if(matches.length!==1)throw Error('找不到唯一物品 / No unique matching record: '+id);SHEET.open([matches[0]],0)}catch(e){const st=$('#stage');st.textContent='⚠ '+e.message;const a=document.createElement('a');a.href='#'+HUBS[0].id;a.textContent='　返回 / Return';st.appendChild(a)}})()}else{if(!location.hash)location.replace('#'+HUBS[0].id);render();}
 })();
 </script>
-<script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-report-ref-v1.js?v=20261214.5" defer></script>
+<script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-report-ref-v1.js?v=20261220.allfoot1" defer></script>
+<script src="https://saintdou-weng.github.io/ac-admin/shared/psj-compact-tools-v1.js?v=20261220.allrow1" defer></script>
 </body>
 </html>

@@ -245,4 +245,4 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',boot,{once:tru
 }catch(e){}})();
 
 /* Scoped compact toolbar on existing PSJ layouts. */
-(()=>{const d=document,id='psj-compact-tools-loader-v1';if(window.top!==window.self||d.getElementById(id)||new URLSearchParams(location.search).has('qr'))return;const s=d.createElement('script');s.id=id;s.src='/ac-admin/shared/psj-compact-tools-v1.js?v=20261220.1';s.defer=true;(d.head||d.documentElement).append(s);})();
+(()=>{const d=document,id='psj-compact-tools-loader-v1';if(window.top!==window.self||d.getElementById(id)||d.querySelector('script[src*="psj-compact-tools-v1.js"]')||new URLSearchParams(location.search).has('qr'))return;const s=d.createElement('script');s.id=id;s.src='/ac-admin/shared/psj-compact-tools-v1.js?v=20261220.allrow1';s.defer=true;(d.head||d.documentElement).append(s);})();
