@@ -62,10 +62,13 @@ const t=()=>{
  for(const [a,n] of nav)a.textContent=n[locale()];
  paint();
 };
-try{details.open=localStorage.getItem(key)==='1'}catch(_){}
-q('summary').addEventListener('click',e=>{e.preventDefault();details.open=!details.open;try{localStorage.setItem(key,details.open?'1':'0')}catch(_){}sync()});
+function storedOpen(){try{return localStorage.getItem(key)==='1'}catch(_){return false}}
+function setOpen(open,persist=false){details.open=!!open;if(persist)try{localStorage.setItem(key,open?'1':'0')}catch(_){}sync()}
+details.open=storedOpen();
+q('summary').addEventListener('click',e=>{e.preventDefault();setOpen(!details.open,true)});
 details.addEventListener('toggle',sync);
-d.addEventListener('click',e=>{const b=e.target.closest?.('button');if(b?.closest('#vhs-bar')&&/^(全部收起|Collapse all|បិទទាំងអស់)$/.test((b.textContent||'').trim())){details.open=false;sync()}},true);
+d.addEventListener('click',e=>{if(e.target.closest?.('#vhs-bar button[data-prod-factory-collapse]'))setOpen(false,true)},true);
+window.addEventListener('pageshow',e=>{if(e.persisted)setOpen(storedOpen())});
 new MutationObserver(t).observe(d.documentElement,{attributes:true,attributeFilter:['lang']});
 t();sync();
 })();
