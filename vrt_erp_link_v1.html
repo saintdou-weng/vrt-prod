@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="zh-TW"><head>
 <script src="vrt-deploy-config.js?v=20261216"></script>
 <script src="vrt-platform-v40.js?v=4.60.7"></script><meta charset="UTF-8"><script src="vrt-dialog-v1.js?v=20261216"></script><script src="vrt-i18n-v1.js?v=20261216"></script><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>VRT ERP 對照中心 v1.1</title><script src="vendor/xlsx.full.min.js"></script><style>
+<title>PSJ ERP 對照中心 v1.1</title><script src="vendor/xlsx.full.min.js"></script><style>
 *{box-sizing:border-box}html,body{margin:0;padding:0}body{font-family:"Microsoft JhengHei","Noto Sans TC","Noto Sans Khmer",Arial,sans-serif;background:#eef1f7;color:#1e2640;font-size:13px}
 .header{background:linear-gradient(135deg,#1e2640,#2d3658);padding:12px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .logo{width:44px;height:44px;border-radius:11px;background:linear-gradient(135deg,#8b5cf6,#6d28d9);display:grid;place-items:center;font-size:23px;box-shadow:0 4px 16px #0003}
@@ -38,14 +38,15 @@ small.hint{color:#6b7a9e}.nw{white-space:nowrap}
 details.more summary{cursor:pointer;color:#4a5578;font-weight:700;margin:6px 0}.psjrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 @media(max-width:760px){.hstats{display:none}.wrap{padding:12px 8px 90px}.grid2{grid-template-columns:1fr}.card{padding:12px}.tabs{padding:0 6px}.tab{padding:11px 10px}.kpis{grid-template-columns:repeat(2,1fr)}.tbl{overflow-x:auto}.search{min-width:100%}th,td{padding:7px 6px}.modal{padding:8px}.modalbox{margin-top:2vh}}
 </style><script src="vrt-theme-v1.js?v=20261216.5"></script>
+<link rel="icon" type="image/svg+xml" href="psj-w-brand.svg?v=20261220.1">
 </head><body>
 <div class="header">
-  <div class="logo">🔗</div>
+  <div class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="26" height="26" aria-hidden="true" focusable="false" data-psj-w style="display:inline-block;vertical-align:middle;flex:none"><circle cx="32" cy="32" r="29" fill="#14385c" stroke="#78a8cb" stroke-width="2"/><path d="M14.5 22.5 23.2 43 32 28.6 40.8 43 49.5 22.5" fill="none" stroke="#fff" stroke-width="4.3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
   <div><div class="htitle">ERP 對照中心 <span style="font-size:12px;font-weight:400;color:#c4b5fd">ERP LINK · v1.1</span></div><div class="hsub">PSJERP 雲端（唯讀）↔ PROD · 訂單／出貨 · 客戶下單出貨比 · BOM 核查 · 日報草稿 · 不寫回 ERP、不改 PROD 資料</div></div>
   <div class="grow"></div>
   <div class="hstats"><div class="hstat"><b id="hsOrders">0</b><span>ERP 訂單行</span></div><div class="hstat"><b id="hsShip">0</b><span>ERP 出貨行</span></div><div class="hstat"><b id="hsAsOf">—</b><span>ERP 資料日</span></div></div>
   <a class="hbtn" href="portal_v2.html?v=4.19.0">🏭 入口</a>
-  <a class="hbtn erp" href="https://saintdou-weng.github.io/PSJERP/" target="_blank" rel="noopener">🏢 VRT ERP ↗</a>
+  <a class="hbtn erp" href="https://saintdou-weng.github.io/PSJERP/" target="_blank" rel="noopener">🏢 PSJERP ↗</a>
   <button class="hbtn erp" onclick="psjUpdate(true)" title="叫 PROD GAS 檢查 PSJERP 雲端，有更新就下載">↻ PSJERP</button>
   <button class="hbtn" onclick="cloudPull()">☁↓ 拉取</button><button class="hbtn" onclick="cloudPush()">☁↑ 推送</button>
 </div>

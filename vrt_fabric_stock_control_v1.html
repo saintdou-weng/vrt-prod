@@ -5,7 +5,7 @@
 <script src="vrt-platform-v40.js?v=4.60.7"></script>
 <meta charset="UTF-8"><script src="vrt-dialog-v1.js?v=20261216"></script><script src="vrt-i18n-v1.js?v=20261216"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>VRT 布料庫存管理 · Fabric Stock</title>
+<title>PSJ 布料庫存管理 · Fabric Stock</title>
 <script src="vendor/xlsx.full.min.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -102,9 +102,10 @@ table.old-list col:nth-child(1){width:17%}table.old-list col:nth-child(2){width:
 <script src="vrt-auto-sync-v3.js?v=4.19.0"></script>
 <style>.movement-tools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}#sec-movements input{min-height:44px;max-width:100%;padding:10px;font-size:16px}#sec-movements .tw{overflow:auto}#movementError43{color:#b91c1c}.detailgrid input,.detailgrid select{min-height:44px;max-width:100%}</style><script src="vrt-theme-v1.js?v=20261216.5"></script>
 <script>function fabMv(el){return el?[...el.selectedOptions].map(o=>o.value).filter(Boolean):[]}function fabPick(el,v){[...el.options].forEach(o=>{o.selected=o.value===v});if(el._vrtMfRepaint)el._vrtMfRepaint()}</script>
+<link rel="icon" type="image/svg+xml" href="psj-w-brand.svg?v=20261220.1">
 </head><body>
 <div class="header">
-  <div class="logo">🧶</div><div><div class="h-title" data-i="title">布料／輔料庫存管理</div><div class="h-sub">FABRIC + ACCESSORY STOCK · v4.2</div></div>
+  <div class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="26" height="26" aria-hidden="true" focusable="false" data-psj-w style="display:inline-block;vertical-align:middle;flex:none"><circle cx="32" cy="32" r="29" fill="#14385c" stroke="#78a8cb" stroke-width="2"/><path d="M14.5 22.5 23.2 43 32 28.6 40.8 43 49.5 22.5" fill="none" stroke="#fff" stroke-width="4.3" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div><div class="h-title" data-i="title">布料／輔料庫存管理</div><div class="h-sub">FABRIC + ACCESSORY STOCK · v4.2</div></div>
   <div class="h-stats"><div class="hstat"><div id="hCur" class="hstat-v">0</div><div class="hstat-l" data-i="currentQty">現有布料 YD</div></div><div class="hstat"><div id="hOld" class="hstat-v">0</div><div class="hstat-l" data-i="oldUsed">舊布已用 YD</div></div><div class="hstat"><div id="hItems" class="hstat-v">0</div><div class="hstat-l" data-i="items">布料項目</div></div><div class="hstat"><div id="hAcc" class="hstat-v">0</div><div class="hstat-l" data-i="accessoryRows">輔料明細</div></div></div>
   <div class="lang-sw"><button class="lang-b on" data-l="zh" onclick="setLang('zh',this)">中</button><button class="lang-b" data-l="en" onclick="setLang('en',this)">EN</button><button class="lang-b" data-l="km" onclick="setLang('km',this)">ខ្មែរ</button></div>
 </div>

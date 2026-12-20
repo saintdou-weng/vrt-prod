@@ -226,11 +226,12 @@ window.sewWeekCompare=function(db,picks,key,linePick,secPick){
   return {value:v,label:label.get(v)||v,from:dates[0]||'',to:dates.at(-1)||'',days:dates.filter(d=>new Date(d+'T00:00:00').getDay()!==0).length,lines:lines.length,personDays:pd,pieces:pcs,otPcs:ot,eff:Math.round(m.eff*10)/10,perCap:pd>0?Math.round(pcs/pd*10)/10:0,records:recs.length};
  });
 };
-</script><style>.sew-ms{position:relative;display:inline-block;min-width:116px;max-width:100%;vertical-align:middle;font-size:12px;color:#24354a}.sew-ms summary{cursor:pointer;background:#fff;border:1px solid #cbd5e1;border-radius:7px;padding:8px;white-space:normal;list-style:none}.sew-ms summary:after{content:' ▾'}.sew-ms-body{background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:7px;min-width:160px;max-width:100%;box-shadow:0 4px 12px #0001}.sew-ms-body input[type=search]{width:100%;min-width:0;padding:5px}.sew-ms-actions{display:flex;gap:5px;margin:5px 0}.sew-ms-actions button{font-size:11px;padding:4px 7px}.sew-ms-list{max-height:220px;overflow:auto}.sew-ms-list label{display:flex;gap:7px;align-items:center;padding:5px;word-break:break-word}.sew-ms-list input{width:auto!important;flex:none}</style></head>
+</script><style>.sew-ms{position:relative;display:inline-block;min-width:116px;max-width:100%;vertical-align:middle;font-size:12px;color:#24354a}.sew-ms summary{cursor:pointer;background:#fff;border:1px solid #cbd5e1;border-radius:7px;padding:8px;white-space:normal;list-style:none}.sew-ms summary:after{content:' ▾'}.sew-ms-body{background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:7px;min-width:160px;max-width:100%;box-shadow:0 4px 12px #0001}.sew-ms-body input[type=search]{width:100%;min-width:0;padding:5px}.sew-ms-actions{display:flex;gap:5px;margin:5px 0}.sew-ms-actions button{font-size:11px;padding:4px 7px}.sew-ms-list{max-height:220px;overflow:auto}.sew-ms-list label{display:flex;gap:7px;align-items:center;padding:5px;word-break:break-word}.sew-ms-list input{width:auto!important;flex:none}</style><link rel="icon" type="image/svg+xml" href="psj-w-brand.svg?v=20261220.1">
+</head>
 <body>
 
 <div class="header">
-  <div class="logo">🏭</div>
+  <div class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="26" height="26" aria-hidden="true" focusable="false" data-psj-w style="display:inline-block;vertical-align:middle;flex:none"><circle cx="32" cy="32" r="29" fill="#14385c" stroke="#78a8cb" stroke-width="2"/><path d="M14.5 22.5 23.2 43 32 28.6 40.8 43 49.5 22.5" fill="none" stroke="#fff" stroke-width="4.3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
   <div><div class="h-title" data-i18n="sysTitle">車縫生產分析系統</div><div class="h-sub">SEWING PRODUCTION · v5.19 · AUTO SYNC</div></div>
   <div class="h-stats">
     <div class="hstat"><div class="hstat-v" id="hRecs">0</div><div class="hstat-l" data-zh="總記錄" data-en="Records" data-km="កំណត់ត្រា">總記錄</div></div>

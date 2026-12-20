@@ -7,7 +7,7 @@
 <script src="vrt-platform-v40.js?v=4.60.7"></script>
 <meta charset="UTF-8"><script src="vrt-dialog-v1.js?v=20261216"></script><script src="vrt-i18n-v1.js?v=20261216"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>VRT 生產進度總表 v4.6</title>
+<title>PSJ 生產進度總表 v4.6</title>
 <script src="vrt-effects-v1.js?v=20261203.1"></script>
 <link rel="stylesheet" href="vrt-visual-overview-v1.css?v=20261203.1">
 <script src="vrt-tg-summary-v1.js?v=20261216"></script>
@@ -182,6 +182,7 @@ body{background:var(--bg);color:var(--t1);font-family:var(--ui);min-height:100vh
 <script src="vrt-data-core-v39.js?v=4.19.0"></script>
 <script src="vrt-theme-v1.js?v=20261216.5"></script>
 <script>function pvVals(id){var el=document.getElementById(id);return el?[...el.selectedOptions].map(function(o){return o.value}).filter(Boolean):[]}</script>
+<link rel="icon" type="image/svg+xml" href="psj-w-brand.svg?v=20261220.1">
 </head>
 <body>
 
@@ -192,7 +193,7 @@ body{background:var(--bg);color:var(--t1);font-family:var(--ui);min-height:100vh
 
 <!-- HEADER -->
 <div class="hdr">
-  <div><div class="logo">VRT <span>PROD</span></div><div class="sub">生產進度總表 v4.6 · 排產計畫為主 · 訂單/裁剪/車縫/SMV 只做進度核對 · 📰 生產日報</div></div>
+  <div><div class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="26" height="26" aria-hidden="true" focusable="false" data-psj-w style="display:inline-block;vertical-align:middle;flex:none"><circle cx="32" cy="32" r="29" fill="#14385c" stroke="#78a8cb" stroke-width="2"/><path d="M14.5 22.5 23.2 43 32 28.6 40.8 43 49.5 22.5" fill="none" stroke="#fff" stroke-width="4.3" stroke-linecap="round" stroke-linejoin="round"/></svg> PSJ <span>PROD</span></div><div class="sub">生產進度總表 v4.6 · 排產計畫為主 · 訂單/裁剪/車縫/SMV 只做進度核對 · 📰 生產日報</div></div>
   <div style="font-size:11px;color:#8bb5d8;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
     <span><span class="dot" id="d-ord"></span><span id="l-ord">訂單…</span></span>
     <span><span class="dot" id="d-cut"></span><span id="l-cut">裁剪…</span></span>

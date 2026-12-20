@@ -7,7 +7,7 @@
 <script src="vrt-platform-v40.js?v=4.60.7"></script>
 <meta charset="UTF-8"><script src="vrt-dialog-v1.js?v=20261216"></script><script src="vrt-i18n-v1.js?v=20261216"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>VRT 出貨分析儀表板 v2.1 (4.16)</title>
+<title>PSJ 出貨分析儀表板 v2.1 (4.16)</title>
 <script src="vendor/xlsx.full.min.js"></script>
 <style>
 /* ── RESET & BASE ── */
@@ -242,16 +242,15 @@ tbody tr:hover td{background:#f8fafc}
 <script src="vrt-auto-sync-v3.js?v=4.19.0"></script>
 <script src="vrt-theme-v1.js?v=20261216.5"></script>
 <script>function shVals(x){var el=typeof x==="string"?document.getElementById(x):x;return el?[...el.selectedOptions].map(function(o){return o.value}).filter(Boolean):[]}</script>
+<link rel="icon" type="image/svg+xml" href="psj-w-brand.svg?v=20261220.1">
 </head>
 <body>
 
 <!-- HEADER -->
 <div class="hdr">
-  <div class="logo-mark">
-    <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
-  </div>
+  <div class="logo-mark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="26" height="26" aria-hidden="true" focusable="false" data-psj-w style="display:inline-block;vertical-align:middle;flex:none"><circle cx="32" cy="32" r="29" fill="#14385c" stroke="#78a8cb" stroke-width="2"/><path d="M14.5 22.5 23.2 43 32 28.6 40.8 43 49.5 22.5" fill="none" stroke="#fff" stroke-width="4.3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
   <div class="ship-heading">
-    <div class="logo-text">VRT <span>出貨</span> 分析儀表板</div>
+    <div class="logo-text">PSJ <span>出貨</span> 分析儀表板</div>
     <div class="logo-sub">Customer Open Order — Shipping Analysis</div>
   </div>
   <div class="hdr-right">
@@ -272,7 +271,7 @@ tbody tr:hover td{background:#f8fafc}
 <div id="uploadScreen" class="upload-wrap">
   <div class="upload-card">
     <div class="upload-head">
-      <h2>📦 VRT 出貨排程分析</h2>
+      <h2>📦 PSJ 出貨排程分析</h2>
       <p>匯入 VRT-Shipping Schedule Excel 檔 (.xlsb / .xlsx)，自動解析「Customer Open Order」工作表</p>
     </div>
     <div class="upload-body">
