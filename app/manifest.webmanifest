@@ -1,6 +1,6 @@
 {
   "id": "/vrt-prod/app/",
-  "name": "VRT PROD 生產系統",
+  "name": "PSJ PROD 生產系統",
   "short_name": "PROD",
   "description": "生產系統：裁剪、車縫、QC、倉庫、出貨",
   "lang": "zh-Hant",
