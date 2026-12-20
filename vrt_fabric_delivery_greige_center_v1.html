@@ -159,8 +159,8 @@ td[contenteditable]:focus{outline:2px solid #f59e0b;background:#fff}
 <script src="vrt-auto-sync-v3.js?v=4.19.0"></script>
 <script src="vrt-theme-v1.js?v=20261216.5"></script>
 <link rel="icon" type="image/svg+xml" href="psj-w-brand.svg?v=20261220.1">
-<link rel="stylesheet" href="prod-mobile-layout.css?v=20261220.2">
-<script src="prod-disclosure.js?v=20261220.2" defer></script>
+<link rel="stylesheet" href="prod-mobile-layout.css?v=20261220.3">
+<script src="prod-disclosure.js?v=20261220.3" defer></script>
 <script src="vrt-effects-v1.js?v=20261203.1"></script>
 <script src="prod-canvas-motion.js?v=20261220.2"></script>
 </head>
@@ -683,7 +683,7 @@ function renderDash(){
    +'<div class="chbox"><h4>📈 月份需求趨勢 Monthly Demand Trend</h4><canvas id="chMon"></canvas><div id="chMonFb"></div></div>'
    +'</div>';
   /* Top10 */
-  h+='<div class="panel" style="margin-top:14px"><h3>🏆 Top 10 Demand Fabric</h3><div class="tblwrap"><table><thead><tr><th>#</th><th>Fabric</th><th class="num">'+t("demand")+'</th><th class="num">'+t("stock")+'</th><th class="num">'+t("shortage")+'</th><th>'+t("risk")+'</th></tr></thead><tbody>';
+  h+='<div class="panel" style="margin-top:14px"><h3>🏆 Top 10 Demand Fabric</h3><div class="tblwrap"><table class="prod-fabric-top10"><colgroup><col><col><col><col><col><col></colgroup><thead><tr><th>#</th><th>Fabric</th><th class="num">'+t("demand")+'</th><th class="num">'+t("stock")+'</th><th class="num">'+t("shortage")+'</th><th>'+t("risk")+'</th></tr></thead><tbody>';
   FAB.slice(0,10).forEach((f,i)=>{h+='<tr><td>'+(i+1)+'</td><td>'+fabName(f)+'</td><td class="num">'+fmtN(f.totalDemandQty)+'</td><td class="num">'+(f.greigeRows.length?fmtN(f.matchedGreigeStockQty):'<span class="pill na">未匹配</span>')+'</td><td class="num">'+(f.shortageQty?'<b style="color:#dc2626">'+fmtN(f.shortageQty)+'</b>':"0")+'</td><td>'+pill(f.riskLevel)+'</td></tr>'});
   h+='</tbody></table></div></div>';
   $("pg-dash").innerHTML=h;
