@@ -12,7 +12,7 @@
    Pure helpers (route / sniff / msg / eml / zip) are exported for the tests (Node: require this file, pass XLSX). */
 (function(g){'use strict';
   if(g.VRTSmartImport&&g.VRTSmartImport.version)return;
-  const VERSION='1.4.2';
+  const VERSION='1.4.3';
   /* ── modules: page + file types each page's own importer takes; msgWhole = the page reads .msg/.eml itself (keeps the mail name / date) ── */
   const MODULES={
     fabricarrival:{zh:'🚢 布料到廠行程／周報來源',en:'Fabric delivery detail / report source',page:'vrt_fabric_arrival_source.html',ext:'xlsx xls xlsb xlsm'},
@@ -169,7 +169,17 @@
     if(dt&&new Date(dt+'T00:00:00Z').toJSON()?.slice(0,10)!==dt)dt='';
     return {style:match[1].toUpperCase(),date:dt};
   }
-  const pure={isDevelopmentMail,sampleSpecMeta,DEV_MAIL,MODULES,ROUTES,routeName,learnKey,sniffText,sniffWorkbook,workbookKind,parseMsg,parseEml,parseZip,sha256,extOf,normName};
+  function inboxReviewKind(name){
+    const n=normName(name);
+    if(!/^(xlsx|xlsm|xls|xlsb|csv|pdf)$/.test(extOf(name)))return '';
+    if(/(?:\b(?:purchase\s+orders?|purchase|po)\b.*\bmedicine\b|\bmedicine\b.*\b(?:purchase|orders?)\b|藥品.*採購|採購.*藥品)/i.test(n))return 'medicine';
+    if(/(?:追蹤表|追踪表|核對表|(?:tracking|reconciliation)\s*(?:sheet|report)).*(?:照片|圖片|SMV|OBD)|(?:照片|圖片|SMV|OBD|photos?).*(?:追蹤表|追踪表|核對表|(?:tracking|reconciliation)\s*(?:sheet|report))/i.test(n))return 'audit';
+    return '';
+  }
+  function routineSpecCandidate(name,u8,subject){
+    return !!(u8?.length>=5&&u8.length<=768*1024&&String.fromCharCode(...u8.subarray(0,5))==='%PDF-'&&/^(?=[A-Z0-9-]*[A-Z])(?=[A-Z0-9-]*\d)[A-Z0-9]+(?:-[A-Z0-9]+)*\.pdf$/i.test(name)&&/work activities.{0,120}product development.{0,100}sample line/i.test(String(subject||'')));
+  }
+  const pure={inboxReviewKind,routineSpecCandidate,isDevelopmentMail,sampleSpecMeta,DEV_MAIL,MODULES,ROUTES,routeName,learnKey,sniffText,sniffWorkbook,workbookKind,parseMsg,parseEml,parseZip,sha256,extOf,normName};
   if(typeof document==='undefined'){g.VRTSmartImport=Object.assign({version:VERSION},pure);if(typeof module!=='undefined')module.exports=g.VRTSmartImport;return}
 
   /* ═════════════════════════════════════════ browser part ═════════════════════════════════════════ */
@@ -181,7 +191,7 @@
   const VQ=(()=>{const s=document.querySelector('script[src*="vrt-smart-import-v1.js"]');const m=s&&s.src.match(/[?&]v=([\w.]+)/);return m?'?v='+m[1]:''})();
   const gasUrl=()=>{try{return (g.VRTPlatform&&g.VRTPlatform.getGasUrl&&g.VRTPlatform.getGasUrl())||ls('vrt_portal_gas_url')||''}catch(_){return ''}};
   const who=()=>ls('vrt_user_name')||ls('vrt_operator')||'web';
-  async function gas(body){const url=gasUrl();if(!url)throw new Error(L('尚未設定 GAS 網址','GAS URL not set'));const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body),redirect:'follow'});let d=null;try{d=await r.json()}catch(_){}if(!d)throw new Error('GAS no JSON');if(d.ok===false)throw new Error(d.error||'GAS error');const x=d.data||{};if(x.ok===false)throw new Error(x.error||'error');return x}
+  async function gas(body,signal){const url=gasUrl();if(!url)throw new Error(L('尚未設定 GAS 網址','GAS URL not set'));const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body),redirect:'follow',signal});let d=null;try{d=await r.json()}catch(_){}if(!d)throw new Error('GAS no JSON');if(d.ok===false)throw new Error(d.error||'GAS error');const x=d.data||{};if(x.ok===false)throw new Error(x.error||'error');return x}
   /* ── IndexedDB VRT_SmartImport: handoff (files waiting for their page) + ledger (sha256 → imported where / when) ── */
   const DBN='VRT_SmartImport';let dbp=null;
   function db(){if(dbp)return dbp;dbp=new Promise((res,rej)=>{const q=indexedDB.open(DBN,2);q.onupgradeneeded=()=>{const d=q.result;if(!d.objectStoreNames.contains('handoff'))d.createObjectStore('handoff',{keyPath:'id'});if(!d.objectStoreNames.contains('ledger'))d.createObjectStore('ledger',{keyPath:'hash'});if(!d.objectStoreNames.contains('dirs'))d.createObjectStore('dirs',{keyPath:'id'})};q.onsuccess=()=>{q.result.onversionchange=()=>{try{q.result.close()}catch(_){}dbp=null};res(q.result)};q.onerror=()=>{dbp=null;rej(q.error)}});return dbp}
@@ -198,7 +208,7 @@
   /* ── XLSX on demand (portal / overview pages do not load it) ── */
   let xp=null;function needX(){if(g.XLSX&&g.XLSX.CFB)return Promise.resolve(g.XLSX);if(xp)return xp;xp=new Promise((res,rej)=>{const s=document.createElement('script');s.src='vendor/xlsx.full.min.js';s.onload=()=>g.XLSX?res(g.XLSX):rej(new Error('XLSX'));s.onerror=()=>{xp=null;rej(new Error(L('Excel 元件載入失敗','Excel reader failed to load')))};document.head.appendChild(s)});return xp}
   /* ── state ── */
-  let rows=[],seq=0,els={},busy=false,inboxRows=[],inboxLoaded=false,lastResult=null;
+  let rows=[],seq=0,els={},busy=false,inboxRows=[],inboxLoaded=false,lastResult=null,inboxLoading=null,batchProgress='';const inboxErrors=new Map(),expandedInbox=new Set();
   const learned=()=>{try{return JSON.parse(ls('vrt_si_learned')||'{}')}catch(_){return {}}};
   function learn(name,module){const k=learnKey(name);const o=learned();if(module)o[k]=module;else delete o[k];ls('vrt_si_learned',JSON.stringify(o))}
   const uploadOn=()=>ls('vrt_si_upload')!=='0';
@@ -218,18 +228,25 @@
       chip('📷 '+esc(L('到入口頁核對照片（入口頁有全部的零件、款式、機台清單可以對）…','opening the hub to match the photos…')));setTimeout(()=>{(g.top||g).location.href=MODULES.photos.page+VQ+'#smartimport'},700)}}catch(e){msg('❌ '+e.message)}};document.body.appendChild(b)}
   function fullItems(){try{if(g.VRTPhotoItems&&g.VRTPhotoItems.full)return true;return !!(g.parent&&g.parent!==g&&g.parent.VRTPhotoItems&&g.parent.VRTPhotoItems.full)}catch(_){return false}}
   let specPdfLoader;
-  async function inspectSampleSpec(name,u8){
+  async function specTextOnce(pdf,u8){
+    const task=pdf.getDocument({data:u8.slice(),isEvalSupported:false,disableFontFace:true,stopAtErrors:true});
+    let timer;try{return await Promise.race([(async()=>{const doc=await task.promise;if(!doc.numPages||doc.numPages>4)return [];
+      const page=await doc.getPage(1),items=(await page.getTextContent()).items;
+      const ordered=items.filter(x=>x.str&&x.transform).sort((a,b)=>Math.abs(a.transform[5]-b.transform[5])<2?a.transform[4]-b.transform[4]:b.transform[5]-a.transform[5]);
+      return [items.map(x=>x.str||'').join(' '),ordered.map(x=>x.str||'').join(' ')];})(),new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('PDF read timeout')),12500))]);}
+    finally{clearTimeout(timer);let gc;try{await Promise.race([task.destroy().catch(()=>{}),new Promise(r=>gc=setTimeout(r,1000))]);}finally{clearTimeout(gc);}}
+  }
+  async function inspectSampleSpec(name,u8,retry=true){
     if(!u8||u8.length>768*1024||u8.length<5||String.fromCharCode(...u8.subarray(0,5))!=='%PDF-'||!/[a-z]/i.test(name)||!/\d/.test(name))return null;
     if(!g.pdfjsLib){if(!specPdfLoader)specPdfLoader=loadJs('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js').catch(e=>{specPdfLoader=null;throw e;});await specPdfLoader;}
     const pdf=g.pdfjsLib;if(!pdf)return null;
     pdf.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-    const task=pdf.getDocument({data:u8.slice(),isEvalSupported:false,disableFontFace:true,stopAtErrors:true});
-    let timer;try{const pages=await Promise.race([(async()=>{const doc=await task.promise;if(!doc.numPages||doc.numPages>4)return [];const page=await doc.getPage(1);
-      const parts=(await page.getTextContent()).items.map(x=>x.str||'');return [parts.join(' ')];})(),new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('PDF read timeout')),7000))]);return sampleSpecMeta(pages,name);}
-    finally{clearTimeout(timer);await task.destroy().catch(()=>{});}
+    let pages;try{pages=await specTextOnce(pdf,u8);}catch(e){if(!retry)throw e;pages=await specTextOnce(pdf,u8);}
+    for(const page of pages){const sp=sampleSpecMeta([page],name);if(sp)return sp;}return null;
   }
   pure.inspectSampleSpec=inspectSampleSpec;
   async function classify(name,u8,ctx){ctx=ctx||{};const e=extOf(name),named=routeName(name);
+    const review=inboxReviewKind(name);if(review)return {module:'',review,reason:reviewLabel(review)};
     if(['yearlyorder','fabricarrival','reportref'].includes(named)&&accepts(named,name))return {module:named,reason:L('專用報表類型','Dedicated report type')};
     if(/^(jpe?g|png|webp|heic|heif|gif|bmp)$/.test(e))return {module:'photos',reason:L('圖片檔：先核對物品編號及類別','Image file: match item code and category')};
     if(named==='sample'&&accepts('sample',name))return {module:'sample',reason:L('樣品原始報表檔名','Sample report name')};
@@ -240,7 +257,7 @@
     if(await photoChart(name,u8))return {module:'photos',reason:L('Excel 裡有照片＋照片欄','photos inside the Excel')};
     /* v4.41（Paul 11/20 布倉的 Picture fabric1.pdf）：PDF 照片對照表（檔名有 Picture／Photo／照片／對照表…）→ 照片對照表 */
     if(e==='pdf'&&PHOTO_NAME.test(normName(name)))return {module:'photos',reason:L('PDF 照片對照表（檔名）','photo chart PDF (file name)')};
-    if(e==='pdf'&&!named&&/^[A-Z0-9-]+\.pdf$/i.test(name)&&/\d/.test(name)){try{const sp=await inspectSampleSpec(name,u8);if(sp)return {module:'sample',reason:L('款式工藝規格 PDF（不改 BOM）','Style construction PDF (no BOM changes)')+' · '+sp.style};}catch(_){}}
+    if(e==='pdf'&&!named&&/^[A-Z0-9-]+\.pdf$/i.test(name)&&/\d/.test(name)){try{const sp=await inspectSampleSpec(name,u8,!routineSpecCandidate(name,u8,ctx.subject));if(sp)return {module:'sample',reason:L('款式工藝規格 PDF（不改 BOM）','Style construction PDF (no BOM changes)')+' · '+sp.style};}catch(_){}if(routineSpecCandidate(name,u8,ctx.subject))return {module:'sample',reason:L('樣品週報內的款式 PDF；存入前核對內頁款號','Sample activity PDF; verify the style before saving')};}
     /* v4.39 照片檔名就是編號（TCF0001.jpg、OL-0212.jpg、6095KC.png）→ 放到那個編號的標準照 */
     if(/^(jpe?g|png|webp|heic|heif)$/.test(e)){const stem=normName(name).replace(/\s*\(\d+\)$/,'').replace(/[_ ](\d{1,2})$/,'').replace(/\s+/g,'');if(stem&&!/^(img|dsc|dscn|pxl|mvimg|screenshot|photo|image|whatsapp|vid|telegram|signal|line|wechat|mmexport|\d{8})/i.test(stem)&&!/\d{6,}/.test(stem)&&/^(?:[A-Z]{1,6}-?\d{2,}[A-Z0-9\-.]*|(?=[A-Z0-9\-.]*[A-Z])\d[A-Z0-9\-.]{2,24})$/i.test(stem))return {module:'photos',reason:L('照片檔名＝編號 ','photo named by code ')+stem}}const lk=learned()[learnKey(name)];if(lk&&MODULES[lk]&&accepts(lk,name)&&(!named||named===lk))return {module:lk,reason:L('記住的選擇（相容類型）','remembered (compatible type)')};
     let m=routeName(name);if(m&&accepts(m,name))return {module:m,reason:L('檔名','file name')};
@@ -248,6 +265,7 @@
     if(/^(xlsx|xlsm|xls|xlsb|csv)$/.test(e)&&u8){try{const X=await needX();const s=sniffWorkbook(X,u8);if(s.module&&accepts(s.module,name))return {module:s.module,reason:L('表頭','sheet headers')};if(s.close)return {module:'',reason:L('表頭像 ','headers look like ')+s.close.map(mz).join(' / '),guess:s.close}}catch(_){}}
     if(ctx.module&&accepts(ctx.module,name))return {module:ctx.module,reason:L('群組收件分類','inbox route')};
     return {module:'',reason:/^(jpe?g|png|heic|heif|webp)$/.test(e)?L('照片：請選模組','photo: pick the module'):L('判斷不出來：請選模組','not recognised: pick the module')}}
+  function reviewLabel(k){return k==='medicine'?L('藥品採購 · 非 PROD 資料','Medicine purchasing · not a PROD import'):L('核對追蹤表 · 不覆寫主檔','Reconciliation file · does not overwrite master data');}
   function addRow(r){r.id='r'+(++seq);r.include=r.include!==false;rows.push(r);return r}
   /* expand one dropped file into rows (mails and zips opened) */
   async function ingest(file,from){const name=file.name||'file';const e=extOf(name);const u8=new Uint8Array(await file.arrayBuffer());const hash=await sha256(u8);
@@ -256,7 +274,7 @@
       for(const z of ents){const f=new File([z.data],z.name,{lastModified:base.lastModified});await ingest(f,Object.assign({},from||{},{parent:name,parentKind:'zip'}))}if(!ents.length)addRow(Object.assign(base,{module:'',reason:L('zip 是空的','empty zip'),status:'bad',include:false}));return}
     if(e==='msg'||e==='eml'){let M=null;try{M=e==='msg'?parseMsg(await needX(),u8):parseEml(u8)}catch(err){M=null}
       if(M){const atts=M.attachments.filter(a=>!a.inline);const subj=M.subject||'';let kids=[];
-        for(const a of atts){const h=await sha256(a.data);const c=await classify(a.name,a.data,{subject:subj});kids.push({name:a.name,size:a.data.length,u8:a.data,hash:h,module:c.module,reason:c.reason,guess:c.guess,type:a.mime||''})}
+        for(const a of atts){const h=await sha256(a.data);const c=await classify(a.name,a.data,{subject:subj});kids.push({name:a.name,size:a.data.length,u8:a.data,hash:h,module:c.module,reason:c.reason,guess:c.guess,review:c.review,type:a.mime||''})}
         /* 2026-12-16 客戶開發郵件（New Opportunity／Development／Proto…）：整封信交給樣品頁建「開發樣」紀錄（內文＝客戶要求與往來、照片掛在該筆）；Excel 附件（例如裁剪計畫）照原本規則分到各自模組 */
         if(isDevelopmentMail(M)&&accepts('sample',name)){addRow(Object.assign({},base,{module:'sample',reason:L('客戶開發郵件（內文＋照片）→ 💡 開發樣','Development mail (text + photos) → 💡 Development'),subject:subj,mailDate:M.date,mailFrom:M.from}));kids=kids.filter(k=>!/^image\//i.test(k.type||'')&&!/\.(jpe?g|png|webp|gif|heic|heif)$/i.test(k.name));if(!kids.length)return;kids.forEach(k=>addRow(Object.assign({},k,{lastModified:base.lastModified,from:{parent:name,parentKind:e,subject:subj,date:M.date}})));return}
         const mods=[...new Set(kids.map(k=>k.module))];const subjM=routeName(subj+'.'+e);const whole=kids.length&&mods.length===1&&mods[0]&&MODULES[mods[0]].msgWhole&&accepts(mods[0],name);
@@ -264,11 +282,11 @@
         if(!kids.length){addRow(Object.assign(base,{module:subjM||'',reason:L('信裡沒有附件','no attachments in this mail'),subject:subj,status:subjM?'':'bad',include:!!subjM}));return}
         kids.forEach(k=>addRow(Object.assign({},k,{lastModified:base.lastModified,from:{parent:name,parentKind:e,subject:subj,date:M.date}})));return}
     }
-    const c=await classify(name,u8,from||{});const ph=c.module&&c.module!=='photos'&&c.module!=='sample'?await photoColumn(name,u8):false;addRow(Object.assign(base,{module:c.module,reason:c.reason+(ph?L('（另有照片欄）',' (+ photo column)'):''),guess:c.guess,alsoPhotos:ph}))}
+    const c=await classify(name,u8,from||{});const ph=c.module&&c.module!=='photos'&&c.module!=='sample'?await photoColumn(name,u8):false;addRow(Object.assign(base,{module:c.module,reason:c.reason+(ph?L('（另有照片欄）',' (+ photo column)'):''),guess:c.guess,review:c.review,alsoPhotos:ph}))}
   /* ledger: local first, then the GAS inbox ledger (files the bots collected count too) */
   async function check(){const hs=[...new Set(rows.flatMap(r=>[r.hash].concat((r.kids||[]).map(k=>k.hash))))];const loc={};for(const h of hs){try{const x=await idb.get('ledger',h);if(x)loc[h]=x}catch(_){}}
     let remote={};if(gasUrl()&&hs.length){try{const d=await gas({action:'inboxLedger',hashes:hs});remote=d.found||{}}catch(_){remote={}}}
-    const seenH={};rows.forEach(r=>{if(r.status==='bad')return;if(r.module==='photos'&&!accepts('photos',r.name)){r.status='type';r.include=false;r.note=L('舊 XLS／其他格式照片表：需先保留圖片轉為 XLSX 或匯出原圖，不可只轉數據','Legacy photo workbook: convert to XLSX retaining images or extract original images');return}if(r.module==='photos'){/* v4.38 照片對照表可重複匯入（同一張照片本來就不會重複存），不標「已匯入過」 */if(seenH[r.hash]){r.status='dup';r.include=false;return}seenH[r.hash]=1;r.status='new';r.include=true;return}const own=[r.hash].concat((r.kids||[]).map(k=>k.hash));
+    const seenH={};rows.forEach(r=>{if(r.status==='bad')return;if(r.review){r.module='';r.status='review';r.include=false;return}if(r.module==='photos'&&!accepts('photos',r.name)){r.status='type';r.include=false;r.note=L('舊 XLS／其他格式照片表：需先保留圖片轉為 XLSX 或匯出原圖，不可只轉數據','Legacy photo workbook: convert to XLSX retaining images or extract original images');return}if(r.module==='photos'){/* v4.38 照片對照表可重複匯入（同一張照片本來就不會重複存），不標「已匯入過」 */if(seenH[r.hash]){r.status='dup';r.include=false;return}seenH[r.hash]=1;r.status='new';r.include=true;return}const own=[r.hash].concat((r.kids||[]).map(k=>k.hash));
       if(seenH[r.hash]){r.status='dup';r.include=false;r.note=L('同一個檔這次已經有了','same file already in this drop');return}seenH[r.hash]=1;
       const l=own.map(h=>loc[h]).find(v=>v&&(r.module!=='sample'||v.module==='sample')),x=own.map(h=>remote[h]).find(v=>v&&r.module!=='sample');
       if(l&&l.status==='queued'){r.status='queued';r.include=false;r.note=L('已交給 ','already handed to ')+mz(l.module)+L('，等著匯入（上面「前往匯入」）',', waiting (Go and import above)');return}
@@ -276,7 +294,7 @@
       if(l&&l.status==='handed'){r.note=L('上次交給 ','last time handed to ')+mz(l.module)+L(' 但沒有確認存入 → 這次再匯入',' but never confirmed → importing again');}
       else if(l&&l.status!=='dropped'&&!(r.module==='sample'&&/sample[ _-]*loading[ _-]*plan/i.test(r.name))){r.status='seen';r.include=false;r.note=L('已匯入過','imported before')+' · '+String(l.at||'').slice(0,16).replace('T',' ')+' · '+mz(l.module);return}
       if(x&&x.status==='done'){r.status='seen';r.include=false;r.note=L('已匯入過（雲端紀錄）','imported before (cloud record)')+' · '+String(x.doneAt||x.receivedAt||'').slice(0,16).replace('T',' ')+' · '+mz(x.module)+(x.source?' · '+x.source:'');return}
-      if(x&&x.status==='pending'){r.status='inbox';r.inboxId=r.inboxId||x.id;r.note=L('群組／Email 已收到、還沒匯入','collected by the bot, not imported yet');if(!r.module&&x.module&&MODULES[x.module])r.module=x.module}
+      if(x&&x.status==='pending'){r.status='inbox';if(!r.inboxRootId||String(r.inboxRootId)!==String(x.id))r.inboxId=r.inboxId||x.id;r.note=L('群組／Email 已收到、還沒匯入','collected by the bot, not imported yet');if(!r.module&&x.module&&MODULES[x.module]&&accepts(x.module,r.name))r.module=x.module}
       if(!r.module){r.include=false;r.status=r.status||'ask'}else if(!accepts(r.module,r.name)){if(/^(pdf|jpe?g|png|webp|heic|heif)$/.test(extOf(r.name))&&MODULES.photos){r.status='type';r.include=false;r.note=mz(r.module)+L(' 不收這種檔；照片表請選「📷 照片對照表」',' does not take this file type; for photos pick 📷 Photo chart')}else{r.status='type';r.include=false;r.note=mz(r.module)+L(' 不收這種檔',' does not take this file type')}}else if(!r.status)r.status='new'});}
   /* ── UI ── */
   const css=`#vrtSiBtn{position:fixed;right:178px;top:2px;z-index:9991;border:0;border-radius:4px;background:#ea580c;color:#fff;font:700 11.5px/1 system-ui,-apple-system,"Segoe UI","Noto Sans TC",sans-serif;padding:4px 9px;cursor:pointer;box-shadow:0 2px 8px rgba(234,88,12,.35);display:flex;gap:5px;align-items:center}
@@ -306,9 +324,9 @@
     document.body.appendChild(m);els.mask=m;els.box=m.querySelector('#vrtSiBox');const $=id=>m.querySelector('#'+id);Object.assign(els,{dirs:$('vrtSiDirs'),drop:$('vrtSiDrop'),file:$('vrtSiFile'),cam:$('vrtSiCam'),camP:$('vrtSiCamP'),list:$('vrtSiList'),inbox:$('vrtSiInbox'),res:$('vrtSiRes'),pend:$('vrtSiPend'),msg:$('vrtSiMsg'),go:$('vrtSiGo'),up:$('vrtSiUp'),inN:$('vrtSiInN'),n:document.getElementById('vrtSiN')});
     els.up.checked=uploadOn();els.up.onchange=()=>ls('vrt_si_upload',els.up.checked?'1':'0');
     m.addEventListener('click',e=>{if(e.target===m){close();return}const t=e.target.closest('[data-act]');if(!t)return;const a=t.dataset.act;
-      if(a==='close')close();else if(a==='pick')els.file.click();else if(a==='cam')els.cam.click();else if(a==='campaper')els.camP.click();else if(a==='go')go();else if(a==='clear'){rows=[];lastResult=null;paint()}else if(a==='inbox')loadInbox(true);else if(a==='scan')scanFolders({manual:true});else if(a==='adddir')addFolder();else if(a==='rmdir')removeFolder(t.dataset.id);
-      else if(a==='inadd')addInbox(t.dataset.id);else if(a==='inall')addInbox('*');else if(a==='nav')location.href=t.dataset.href;else if(a==='tg')summary();else if(a==='ap')approve(t.dataset.m);else if(a==='recv')receive(true);else if(a==='drophand')dropHandoff(t.dataset.m);else if(a==='rm'){rows=rows.filter(r=>r.id!==t.dataset.id);paint()}});
-    m.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.act==='mod'){const r=rows.find(x=>x.id===t.dataset.id);if(r){r.module=t.value;r.reason=L('手動','chosen');learn(r.name,t.value);r.status=r.status==='seen'?'seen':(t.value?(accepts(t.value,r.name)?(r.status==='inbox'?'inbox':'new'):'type'):'ask');r.include=r.status==='new'||r.status==='inbox';r.note=r.status==='type'?mz(r.module)+L(' 不收這種檔',' does not take this file type'):r.note;paint()}}
+      if(a==='close')close();else if(a==='pick')els.file.click();else if(a==='cam')els.cam.click();else if(a==='campaper')els.camP.click();else if(a==='go')go();else if(a==='clear'){rows=[];lastResult=null;batchProgress='';paint();paintInbox(true)}else if(a==='inbox')loadInbox(true);else if(a==='scan')scanFolders({manual:true});else if(a==='adddir')addFolder();else if(a==='rmdir')removeFolder(t.dataset.id);
+      else if(a==='inadd')addInbox(t.dataset.id);else if(a==='inall')addInbox('*');else if(a==='indl'){const r=rows.find(x=>x.id===t.dataset.id);if(r?.u8){const u=URL.createObjectURL(new Blob([r.u8],{type:'application/octet-stream'})),a=document.createElement('a');a.href=u;a.download=r.name;a.click();setTimeout(()=>URL.revokeObjectURL(u),20000);}}else if(a==='nav')location.href=t.dataset.href;else if(a==='tg')summary();else if(a==='ap')approve(t.dataset.m);else if(a==='recv')receive(true);else if(a==='drophand')dropHandoff(t.dataset.m);else if(a==='rm'){rows=rows.filter(r=>r.id!==t.dataset.id);paint();paintInbox(true)}});
+    m.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.act==='mod'){const r=rows.find(x=>x.id===t.dataset.id);if(r&&!r.review){r.module=t.value;r.reason=L('手動','chosen');learn(r.name,t.value);r.status=r.status==='seen'?'seen':(t.value?(accepts(t.value,r.name)?(r.status==='inbox'?'inbox':'new'):'type'):'ask');r.include=r.status==='new'||r.status==='inbox';r.note=r.status==='type'?mz(r.module)+L(' 不收這種檔',' does not take this file type'):r.note;paint()}}
       else if(t.dataset&&t.dataset.act==='inc'){const r=rows.find(x=>x.id===t.dataset.id);if(r){r.include=t.checked;paint()}}});
     els.file.onchange=()=>{const f=[...els.file.files];els.file.value='';add(f)};els.cam.onchange=()=>{const f=[...els.cam.files];els.cam.value='';add(f)};els.camP.onchange=async()=>{const f=[...els.camP.files];els.camP.value='';const n0=rows.length;await add(f);rows.slice(n0).forEach(r=>{if(accepts('paper',r.name)&&!['seen','dup','bad'].includes(r.status)){r.module='paper';r.reason=L('紙本表單照片','paper form photo');r.status='new';r.include=true;r.note=''}});paint()};
     els.drop.onclick=()=>els.file.click();['dragenter','dragover'].forEach(k=>els.drop.addEventListener(k,e=>{e.preventDefault();els.drop.classList.add('drag')}));['dragleave','drop'].forEach(k=>els.drop.addEventListener(k,e=>{e.preventDefault();els.drop.classList.remove('drag')}));els.drop.addEventListener('drop',e=>add([...(e.dataTransfer&&e.dataTransfer.files||[])]));
@@ -321,23 +339,66 @@
   async function add(files){if(!files.length)return;if(busy)return;busy=true;lastResult=null;msg('⏳ '+L('讀取 ','reading ')+files.length+L(' 個檔…',' file(s)…'));
     try{for(const f of files){try{await ingest(f)}catch(err){addRow({name:f.name,size:f.size||0,hash:'x'+(++seq),module:'',status:'bad',include:false,reason:String(err.message||err)})}}await check()}finally{busy=false}paint();msg('')}
   function plan(){const sel=rows.filter(r=>r.include&&r.module&&r.status!=='seen'&&r.status!=='dup'&&r.status!=='bad'&&r.status!=='type');const by={};sel.forEach(r=>(by[r.module]=by[r.module]||[]).push(r));return {sel,by}}
-  const STAT={queued:['si-ask','等著匯入','waiting'],new:['si-new','新檔','new'],seen:['si-seen','已匯入過','imported before'],inbox:['si-inbox','群組已收到','collected'],ask:['si-ask','請選模組','pick module'],bad:['si-bad','打不開','unreadable'],type:['si-type','模組不收','wrong type'],dup:['si-dup','重複','duplicate']};
+  const STAT={queued:['si-ask','等著匯入','waiting'],review:['si-ask','不匯入正式資料','Not a production writer'],new:['si-new','新檔','new'],seen:['si-seen','已匯入過','imported before'],inbox:['si-inbox','群組已收到','collected'],ask:['si-ask','請選模組','pick module'],bad:['si-bad','打不開','unreadable'],type:['si-type','模組不收','wrong type'],dup:['si-dup','重複','duplicate']};
   function paint(){ui();const opts=m=>'<option value="">— '+esc(L('選模組','module'))+' —</option>'+Object.keys(MODULES).map(k=>'<option value="'+k+'"'+(k===m?' selected':'')+'>'+esc(mz(k))+'</option>').join('');
     els.list.innerHTML=rows.length?'<table><thead><tr><th style="width:26px"></th><th>'+esc(L('檔案','File'))+'</th><th>'+esc(L('匯入到','Goes to'))+'</th><th style="min-width:96px">'+esc(L('判斷依據','Because'))+'</th><th style="min-width:110px">'+esc(L('狀態','Status'))+'</th><th></th></tr></thead><tbody>'+rows.map(r=>{const s=STAT[r.status]||STAT.new;
-      return '<tr><td><input type="checkbox" data-act="inc" data-id="'+r.id+'"'+(r.include?' checked':'')+(r.status==='bad'||r.status==='dup'?' disabled':'')+'></td><td><div class="nm">'+esc(r.name)+'</div><div class="sub">'+kb(r.size||0)+(r.from&&r.from.parent?' · '+esc(L('來自 ','from '))+esc(r.from.parent):'')+(r.subject||r.from&&r.from.subject?' · 「'+esc((r.subject||r.from.subject).slice(0,70))+'」':'')+(r.kids&&r.kids.length?' · '+esc(r.kids.map(k=>k.name).join('、')):'')+'</div></td>'+
-        '<td><select data-act="mod" data-id="'+r.id+'">'+opts(r.module)+'</select></td><td class="sub">'+esc(r.reason||'')+'</td><td><span class="tag '+s[0]+'">'+esc(L(s[1],s[2]))+'</span>'+(r.note?'<div class="sub">'+esc(r.note)+'</div>':'')+'</td><td><button class="b" type="button" data-act="rm" data-id="'+r.id+'" title="'+esc(L('移除','remove'))+'" style="padding:2px 8px">✕</button></td></tr>'}).join('')+'</tbody></table>':'';
-    const P=plan();const skip=rows.length-P.sel.length;els.go.disabled=!P.sel.length||busy;
+      return '<tr><td><input type="checkbox" data-act="inc" data-id="'+r.id+'"'+(r.include?' checked':'')+(['bad','dup','seen','review','type','ask','queued'].includes(r.status)?' disabled':'')+'></td><td><div class="nm">'+esc(r.name)+'</div><div class="sub">'+kb(r.size||0)+(r.from&&r.from.parent?' · '+esc(L('來自 ','from '))+esc(r.from.parent):'')+(r.subject||r.from&&r.from.subject?' · 「'+esc((r.subject||r.from.subject).slice(0,70))+'」':'')+(r.kids&&r.kids.length?' · '+esc(r.kids.map(k=>k.name).join('、')):'')+'</div></td>'+
+        '<td>'+(r.review?'<button class="b" type="button" data-act="indl" data-id="'+r.id+'">'+esc(L('下載原檔','Download original'))+'</button>':'<select data-act="mod" data-id="'+r.id+'">'+opts(r.module)+'</select>')+'</td><td class="sub">'+esc(r.reason||'')+'</td><td><span class="tag '+s[0]+'">'+esc(L(s[1],s[2]))+'</span>'+(r.note?'<div class="sub">'+esc(r.note)+'</div>':'')+'</td><td><button class="b" type="button" data-act="rm" data-id="'+r.id+'" title="'+esc(L('移除','remove'))+'" style="padding:2px 8px">✕</button></td></tr>'}).join('')+'</tbody></table>':'';
+    const P=plan();const skip=rows.length-P.sel.length;els.go.disabled=!P.sel.length||busy;els.go.textContent='⇧ '+(P.sel.length?L('開始匯入已勾選 ','Import selected ')+P.sel.length:L('開始匯入','Import'));
     if(rows.length)msg(P.sel.length?P.sel.length+L(' 檔要匯入 → ',' file(s) → ')+Object.keys(P.by).map(m=>mz(m)+' '+P.by[m].length).join('、')+(skip?' · '+L('略過 ','skipped ')+skip:''):L('沒有要匯入的檔（都已匯入過、重複或還沒選模組）','nothing to import (imported before, duplicates or no module chosen)'));
     if(lastResult)paintResult()}
   /* ── the bots' inbox (Telegram groups / e-mail), all modules ── */
-  async function loadInbox(verbose){ui();if(!gasUrl()){els.inbox.innerHTML=verbose?'<div class="sec"><h4>☁ '+esc(L('群組／Email 已收到的','Collected by the bots'))+'</h4><div class="sub">'+esc(L('尚未設定 GAS 網址（入口頁設定）','GAS URL not set (portal settings)'))+'</div></div>':'';return}
-    try{const d=await gas({action:'inboxList',status:'pending',limit:150});inboxRows=(d.rows||[]).filter(r=>r.driveId);inboxLoaded=true}catch(e){if(verbose)els.inbox.innerHTML='<div class="sec"><div class="sub">❌ '+esc(e.message)+'</div></div>';return}
-    els.inN.textContent=inboxRows.length?'('+inboxRows.length+')':'';
+  function stagedInboxIds(){return new Set([...expandedInbox,...rows.flatMap(r=>[r.inboxId,r.inboxRootId]).filter(Boolean).map(String)])}
+  function inboxHint(r){
+    const review=inboxReviewKind(r.fileName);if(review)return reviewLabel(review);
+    const m=routeName(r.fileName)||r.module;
+    if(MODULES[m]&&accepts(m,r.fileName))return mz(m);
+    return L('加到預覽後判讀內容','Content checked after staging');
+  }
+  function paintInbox(verbose){
+    ui();const staged=stagedInboxIds(),available=inboxRows.filter(r=>!staged.has(String(r.id)));
+    els.inN.textContent=available.length?'('+available.length+')':'';
     if(!verbose&&!inboxRows.length){els.inbox.innerHTML='';return}
-    els.inbox.innerHTML='<div class="sec"><h4>☁ '+esc(L('群組／Email 已收到、還沒匯入','Collected by the bots, not imported yet'))+' · '+inboxRows.length+(inboxRows.length?' <button class="b g" type="button" data-act="inall">＋ '+esc(L('全部加入','Add all'))+'</button>':'')+'</h4>'+(inboxRows.length?'<table><tbody>'+inboxRows.map(r=>'<tr><td><div class="nm">'+esc(r.fileName)+'</div><div class="sub">'+esc(String(r.receivedAt||'').replace('T',' '))+' · '+esc(r.group||'')+(r.sender?' · '+esc(r.sender):'')+'</div></td><td class="sub">'+esc(mz(r.module))+'</td><td><button class="b" type="button" data-act="inadd" data-id="'+esc(r.id)+'">＋ '+esc(L('加入','Add'))+'</button></td></tr>').join('')+'</tbody></table>':'<div class="sub">'+esc(L('目前沒有','nothing pending'))+'</div>')+'</div>'}
-  async function addInbox(id){const list=id==='*'?inboxRows.slice():inboxRows.filter(r=>r.id===id);if(!list.length||busy)return;busy=true;lastResult=null;
-    try{for(const r of list){msg('⏳ '+L('下載 ','downloading ')+r.fileName);try{const d=await gas({action:'inboxFile',id:r.id});const u8=b64bytes(d.base64||'');const f=new File([u8],d.fileName||r.fileName,{type:d.mime||r.mime||''});const n0=rows.length;await ingest(f,{module:MODULES[r.module]?r.module:'',inboxId:r.id,group:r.group});rows.slice(n0).forEach(x=>{x.inboxId=r.id;if(!x.module&&MODULES[r.module]){x.module=r.module;x.reason=L('群組收件分類','inbox route')}});inboxRows=inboxRows.filter(x=>x.id!==r.id)}catch(e){msg('❌ '+r.fileName+'：'+e.message)}}
-      await check();rows.forEach(x=>{if(x.inboxId&&x.status==='new')x.status='inbox'})}finally{busy=false}paint();loadInbox(true)}
+    const body=inboxRows.map(r=>{const ready=staged.has(String(r.id)),err=inboxErrors.get(String(r.id)),expanded=expandedInbox.has(String(r.id));
+      return '<tr><td><div class="nm">'+esc(r.fileName)+'</div><div class="sub">'+esc(String(r.receivedAt||'').replace('T',' '))+' · '+esc(r.group||'')+(err?' · '+esc(err):'')+'</div></td><td class="sub">'+esc(inboxHint(r))+'</td><td>'+(ready?esc(expanded?L('已拆附件；原信仍待核對','Split into attachments; source remains pending'):L('已加入上方預覽','In preview')):'<button class="b" type="button" data-act="inadd" data-id="'+esc(r.id)+'"'+(busy?' disabled':'')+'>＋ '+esc(L(err?'重試':'加入',err?'Retry':'Add'))+'</button>')+'</td></tr>';
+    }).join('');
+    els.inbox.innerHTML='<div class="sec"><h4>☁ '+esc(L('群組／Email 收件匣','Group / email inbox'))+' · '+available.length+
+      (available.length?' <button class="b g" type="button" data-act="inall"'+(busy?' disabled':'')+'>＋ '+esc(L('全部加入並分類','Stage and classify all'))+'</button>':'')+
+      '</h4><div class="sub" aria-live="polite">'+esc(batchProgress||L('整批分類後，在下方按一次「開始匯入」交給各模組確認。未分類或非生產檔不寫入。','Stage all, then click Import once to send eligible files to their module previews. Unclassified and non-production files are not written.'))+'</div>'+
+      (body?'<table><tbody>'+body+'</tbody></table>':'<div class="sub">'+esc(L('目前沒有','nothing pending'))+'</div>')+'</div>';
+  }
+  async function loadInbox(verbose){
+    ui();if(!gasUrl()){els.inbox.textContent=verbose?L('尚未設定 GAS 網址','GAS URL not set'):'';return}
+    if(!inboxLoading)inboxLoading=(async()=>{const d=await gas({action:'inboxList',status:'pending',limit:150});inboxRows=(d.rows||[]).filter(r=>r.driveId);inboxLoaded=true;})().finally(()=>{inboxLoading=null});
+    try{await inboxLoading;paintInbox(verbose)}catch(e){if(verbose)els.inbox.textContent='❌ '+e.message}
+  }
+  async function readInboxAttachment(r){
+    const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),30000);
+    try{const d=await gas({action:'inboxFile',id:r.id},ctrl.signal);
+      if(typeof d.base64!=='string'||!d.base64.trim())throw Error(L('未讀到原檔','Original unavailable'));
+      if(d.base64.length>36*1048576)throw Error(L('檔案太大，請分開處理','File too large; process separately'));
+      const u8=b64bytes(d.base64);if(!u8.length)throw Error(L('檔案是空的','Empty file'));
+      return new File([u8],d.fileName||r.fileName,{type:d.mime||r.mime||''});
+    }finally{clearTimeout(timer)}
+  }
+  async function addInbox(id){
+    const staged=stagedInboxIds(),list=inboxRows.filter(r=>!staged.has(String(r.id))&&(id==='*'||String(r.id)===String(id)));
+    if(!list.length||busy)return;busy=true;lastResult=null;let stagedNow=0,failed=0;
+    const progress=i=>{batchProgress=L('讀取並分類 ','Reading and classifying ')+i+'/'+list.length;paintInbox(true)};
+    try{progress(0);for(let i=0;i<list.length;i+=3){
+      const group=list.slice(i,i+3);const fetched=await Promise.allSettled(group.map(readInboxAttachment));
+      for(let j=0;j<group.length;j++){const r=group[j],k=String(r.id),start=rows.length;try{
+        if(fetched[j].status==='rejected')throw fetched[j].reason;
+        const route=MODULES[r.module]&&accepts(r.module,r.fileName)?r.module:'';
+        await ingest(fetched[j].value,{module:route,group:r.group});
+        const added=rows.slice(start);if(!added.length||added.every(x=>x.status==='bad')){rows.splice(start);throw Error(L('原檔無法解析','Original could not be parsed'));}
+        for(const x of added){if(added.length===1)x.inboxId=r.id;else x.inboxRootId=r.id;}
+        inboxErrors.delete(k);stagedNow++;
+      }catch(e){failed++;inboxErrors.set(k,e?.message||L('讀取失敗','Read failed'));}progress(i+j+1);}
+    }await check();
+    rows.forEach(x=>{if((x.inboxId||x.inboxRootId)&&x.status==='new')x.status='inbox'});
+    }finally{busy=false;batchProgress=L('已加入 ','Staged ')+stagedNow+'/'+list.length+(failed?' · '+L('讀取失敗 ','Read failures ')+failed:'')+' · '+L('可匯入 ','Ready ')+plan().sel.length+' · '+L('待判定／非生產／重複 ','On hold / non-production / duplicate ')+(rows.length-plan().sel.length);paint();paintInbox(true);}
+  }
   /* ── import: this page now, the others through the handoff store ── */
   /* 紙本表單：先核對並轉成 Excel，該列改交給目標頁（照片的指紋留著，下次同一張照片會顯示已匯入過） */
   async function paperFirst(){const pp=rows.filter(r=>r.include&&r.module==='paper'&&!['seen','dup','bad','type'].includes(r.status));if(!pp.length||busy)return;busy=true;
@@ -355,7 +416,8 @@
         if(m===here&&reg()&&m!=='sample'){if(!gopt.auto)close();await feedHere(list.map(toFile));result.here={module:m,n:list.length};}
         else{for(const r of list)await idb.put('handoff',{id:batch+'_'+r.id,batch,module:m,alsoPhotos:!!r.alsoPhotos,name:r.name,type:r.type||'',lastModified:r.lastModified||Date.now(),data:r.u8,hash:r.hash,kids:(r.kids||[]).map(k=>k.hash),inboxId:r.inboxId||'',from:pageFile(),subject:r.subject||(r.from&&r.from.subject)||'',createdAt:new Date().toISOString()});result.away[m]=list.length}
         for(const r of list)await record(r,m,m===here&&m!=='sample'?'handed':'queued')}
-      rows=rows.filter(r=>!P.sel.includes(r));lastResult=result;await paintPending();paint();
+      for(const r of P.sel)if(r.inboxRootId)expandedInbox.add(String(r.inboxRootId));
+      rows=rows.filter(r=>!P.sel.includes(r));lastResult=result;await paintPending();paint();paintInbox(true);
       {const hp=(P.by[here]||[]).filter(r=>r.alsoPhotos);if(hp.length&&result.here)photoBtn(hp.map(toFile))}
       if(here==='sample'&&result.away.sample&&!gopt.auto){delete result.away.sample;await receive(true);result.here={module:'sample',n:P.by.sample.length};}const aw=Object.keys(result.away);if(result.here)await chipDone(result.here.module,result.here.n);else if(aw.length===1&&!gopt.auto){msg('→ '+mz(aw[0]));setTimeout(()=>{location.href=MODULES[aw[0]].page+VQ+'#smartimport'},700)}
     }catch(e){msg('❌ '+e.message)}finally{busy=false;paint()}

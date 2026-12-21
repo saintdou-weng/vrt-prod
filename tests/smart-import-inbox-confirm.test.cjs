@@ -20,7 +20,7 @@ function fakeIDB(){const stores={};const req=()=>({readyState:'pending',result:u
     fetch:async(u,o)=>{calls.push(JSON.parse(o.body));return {json:async()=>({ok:true})}}};
   g.window=g;g.globalThis=g;
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'..','vrt-smart-import-v1.js'),'utf8'),g);
-  const S=g.VRTSmartImport;assert.strictEqual(S.version,'1.4.2');
+  const S=g.VRTSmartImport;assert.strictEqual(S.version,'1.4.3');
   // fill the ledger the way a hand-off leaves it, through the module's own idb (forget() deletes, ledger() reads)
   const d=await new Promise(r=>{const q=g.indexedDB.open('VRT_SmartImport',2);q.onsuccess=()=>r(q.result);q.onupgradeneeded=()=>{}});
   const put=v=>new Promise(r=>{const t=d.transaction('ledger','readwrite');t.objectStore('ledger').put(v);t.oncomplete=r});
