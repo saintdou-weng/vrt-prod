@@ -200,6 +200,8 @@ async def main():
             if key not in seen:
                 ledger.append(e); seen[key] = e
             new_entries.append(e)
+            if a.dry_run and e['size'] > MAX_UPLOAD:
+                counts['big'] += 1  # 試跑也列出大檔數
             if not a.dry_run and TG.get('react', True) and not msg.out and not already_reacted(msg) and not e['reaction']:
                 e['reaction'] = await react(client, d.entity, msg, functions, types)
                 if e['reaction']:
