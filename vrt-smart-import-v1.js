@@ -12,13 +12,13 @@
    Pure helpers (route / sniff / msg / eml / zip) are exported for the tests (Node: require this file, pass XLSX). */
 (function(g){'use strict';
   if(g.VRTSmartImport&&g.VRTSmartImport.version)return;
-  const VERSION='1.4.1';
+  const VERSION='1.4.2';
   /* ── modules: page + file types each page's own importer takes; msgWhole = the page reads .msg/.eml itself (keeps the mail name / date) ── */
   const MODULES={
     fabricarrival:{zh:'🚢 布料到廠行程／周報來源',en:'Fabric delivery detail / report source',page:'vrt_fabric_arrival_source.html',ext:'xlsx xls xlsb xlsm'},
     yearlyorder:{zh:'📅 客戶年度／月接單量',en:'Customer yearly/monthly order volume',page:'vrt_yearly_order_source.html',ext:'xlsx xls xlsb xlsm'},
     reportref:{zh:'📘 生產周／雙周／月報參考',en:'Production report reference',page:'vrt_report_reference.html',ext:'docx pdf md txt'},
-    sample:{zh:'🧪 樣品組／支援車縫',en:'🧪 Sample room / production support',page:'vrt_sample_v1.html',ext:'xlsx xls xlsm xlsb csv msg eml json',msgWhole:false},
+    sample:{zh:'🧪 樣品組／支援車縫',en:'🧪 Sample room / production support',page:'vrt_sample_v1.html',ext:'xlsx xls xlsm xlsb csv msg eml json pdf',msgWhole:false},
     sewing:{zh:'🧵 車縫',en:'🧵 Sewing',page:'sewing_v5.html',ext:'xlsx xls csv eml msg',msgWhole:true},
     cutting:{zh:'✂️ 裁剪',en:'✂️ Cutting',page:'cutting_v3.html',ext:'xlsx xls csv eml msg json',msgWhole:true},
     cuttingplan:{zh:'📅 裁剪計劃',en:'📅 Cutting plan',page:'cutting_plan_v2.html',ext:'xlsx xls csv'},
@@ -117,6 +117,10 @@
   function parseMsg(XLSX,u8){const c=XLSX.CFB.read(u8,{type:'array'});const get=p=>{const e=XLSX.CFB.find(c,p);return e&&e.content&&e.content.length?new Uint8Array(e.content):null};
     const out={subject:u16(get('/__substg1.0_0037001F')),from:u16(get('/__substg1.0_0C1A001F'))||u16(get('/__substg1.0_0042001F')),date:'',attachments:[],text:''};
     /* 2026-12-16 信件內文（客戶開發郵件要存「客戶要求、往來內容」） */try{out.text=u16(get('/__substg1.0_1000001F'))||(()=>{const b=get('/__substg1.0_1000001E');return b?new TextDecoder('windows-1252').decode(b).replace(/\0+$/,''):''})()}catch(_){}
+    const rawBody=get('/__substg1.0_1000001F');
+    if(rawBody&&rawBody[0]===60&&rawBody[1]!==0)out.text=mailText(new TextDecoder().decode(rawBody)).slice(0,120000);
+    else if(/^\s*</.test(out.text))out.text=mailText(out.text);
+    if(!out.text){const h=get('/__substg1.0_10130102');if(h)out.text=mailText(new TextDecoder().decode(h)).slice(0,120000);}
     const props=get('/__properties_version1.0');if(props)for(let o=32;o+16<=props.length;o+=16){const tag=rd32(props,o);if(tag===0x00390040||tag===0x0E060040){const ft=rd32(props,o+12)*4294967296+rd32(props,o+8);const d=new Date(ft/1e4-11644473600000);if(!isNaN(d)&&(!out.date||tag===0x00390040))out.date=d.toISOString()}}
     const dirs=[...new Set(c.FullPaths.map(p=>{const m=p.match(/^(?:Root Entry\/)?(__attach_version1\.0_#[0-9A-Fa-f]{8})\//);return m?m[1]:''}).filter(Boolean))].sort();
     dirs.forEach(dn=>{const r='/'+dn+'/';const name=u16(get(r+'__substg1.0_3707001F'))||u16(get(r+'__substg1.0_3704001F'))||u16(get(r+'__substg1.0_3001001F'));const data=get(r+'__substg1.0_37010102');
@@ -146,7 +150,26 @@
   function parseZip(XLSX,u8){const c=XLSX.CFB.read(u8,{type:'array'});const out=[];c.FileIndex.forEach((f,i)=>{const p=zipName(String(c.FullPaths[i]||'').replace(/^Root Entry\//,''));if(f.type!==2||!f.content||!f.content.length)return;if(/(^|\/)(__MACOSX|\.DS_Store|Thumbs\.db|desktop\.ini)|\u0001Sh33tJ5/i.test(p))return;out.push({name:p.split('/').pop(),path:p,data:new Uint8Array(f.content)})});return out}
   async function sha256(u8){const s=g.crypto&&g.crypto.subtle;if(!s)throw new Error('no WebCrypto');const h=await s.digest('SHA-256',u8);return Array.from(new Uint8Array(h)).map(b=>b.toString(16).padStart(2,'0')).join('')}
   const DEV_MAIL=/new\s*opportunit|new\s*develop|development|\bproto\b|proto\s*sample|new\s*style|sample\s*request|counter\s*sample|開發|打樣/i;
-  const pure={DEV_MAIL,MODULES,ROUTES,routeName,learnKey,sniffText,sniffWorkbook,workbookKind,parseMsg,parseEml,parseZip,sha256,extOf,normName};
+  function mailText(s){return String(s||'').replace(/<head\b[\s\S]*?<\/head>/gi,' ').replace(/<(?:style|script)\b[^>]*>[\s\S]*?<\/(?:style|script)>/gi,' ').replace(/<!--[^]*?-->/g,' ').replace(/<\/?(?:br|p|div|tr)\b[^>]*>/gi,'\n').replace(/<[^>]{0,700}>/g,' ').replace(/&(?:nbsp|#160|#xA0);/gi,' ').replace(/&amp;/gi,'&').replace(/\0/g,'').replace(/[ \t]+/g,' ').replace(/\n{3,}/g,'\n\n').trim();}
+  function isDevelopmentMail(m){
+    const subject=String(m?.subject||'').replace(/^\s*(?:(?:re|fw|fwd)\s*:\s*)+/i,''), body=String(m?.text||'').slice(0,6000);
+    if(/\b(?:work activities|activity report|weekly update|status update|progress report)\b/i.test(subject)&&/department|sample|marker|development/i.test(subject))return false;
+    if(/\b(?:no\s+(?:new\s+)?(?:styles? development|development|styles?)|(?:not|haven.t|have not|has not)\s+(?:yet\s+)?received\s+(?:any\s+)?new\s+(?:style|develop))/i.test(body))return false;
+    return /new\s*(?:opportunit|develop|style)|\bproto\b|sample\s*request|counter\s*sample|新款開發|開發樣|打樣需求/i.test(subject)||(/\bdevelopment\b/i.test(subject)&&/\b(?:working on a new|request(?:ing)? a new|please develop|please make a sample|new development for)\b/i.test(body));
+  }
+  function sampleSpecMeta(pages,name){
+    const stem=String(name||'').replace(/\.pdf$/i,'').trim().toUpperCase();if(!/^(?=[A-Z0-9-]*[A-Z])(?=[A-Z0-9-]*\d)[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(stem)||stem.length>48)return null;
+    const text=(pages||[]).join(' ').replace(/\s+/g,' ').trim();
+    if(!/\bConstruction Details\b/i.test(text)||!(/(?:Yards per dozen|Qty\s*\/\s*Unit|Size Range)/i.test(text)))return null;
+    const re=new RegExp('(?:^|[^A-Z0-9-])('+stem+'(?:-LOGO)?)(?![A-Z0-9-])\\s+Construction Details','i');
+    const match=text.slice(0,700).match(re);if(!match)return null;
+    const date=text.match(/Date Folder Modified\s*:?\s*(\d{1,2})\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(20\d{2})/i);
+    const month=date?['january','february','march','april','may','june','july','august','september','october','november','december'].indexOf(date[2].toLowerCase())+1:0;
+    const mm=x=>String(x).padStart(2,'0');let dt=date&&month?date[3]+'-'+mm(month)+'-'+mm(date[1]):'';
+    if(dt&&new Date(dt+'T00:00:00Z').toJSON()?.slice(0,10)!==dt)dt='';
+    return {style:match[1].toUpperCase(),date:dt};
+  }
+  const pure={isDevelopmentMail,sampleSpecMeta,DEV_MAIL,MODULES,ROUTES,routeName,learnKey,sniffText,sniffWorkbook,workbookKind,parseMsg,parseEml,parseZip,sha256,extOf,normName};
   if(typeof document==='undefined'){g.VRTSmartImport=Object.assign({version:VERSION},pure);if(typeof module!=='undefined')module.exports=g.VRTSmartImport;return}
 
   /* ═════════════════════════════════════════ browser part ═════════════════════════════════════════ */
@@ -194,6 +217,18 @@
     b.onclick=async()=>{b.remove();try{if(fullItems())await openPhotos(files);else{const batch='b'+Date.now().toString(36);let i=0;for(const f of files){const u8=new Uint8Array(await f.arrayBuffer());await idb.put('handoff',{id:batch+'_p'+(i++),batch,module:'photos',name:f.name,type:f.type||'',lastModified:f.lastModified||Date.now(),data:u8,hash:await sha256(u8),kids:[],from:pageFile(),createdAt:new Date().toISOString()})}
       chip('📷 '+esc(L('到入口頁核對照片（入口頁有全部的零件、款式、機台清單可以對）…','opening the hub to match the photos…')));setTimeout(()=>{(g.top||g).location.href=MODULES.photos.page+VQ+'#smartimport'},700)}}catch(e){msg('❌ '+e.message)}};document.body.appendChild(b)}
   function fullItems(){try{if(g.VRTPhotoItems&&g.VRTPhotoItems.full)return true;return !!(g.parent&&g.parent!==g&&g.parent.VRTPhotoItems&&g.parent.VRTPhotoItems.full)}catch(_){return false}}
+  let specPdfLoader;
+  async function inspectSampleSpec(name,u8){
+    if(!u8||u8.length>768*1024||u8.length<5||String.fromCharCode(...u8.subarray(0,5))!=='%PDF-'||!/[a-z]/i.test(name)||!/\d/.test(name))return null;
+    if(!g.pdfjsLib){if(!specPdfLoader)specPdfLoader=loadJs('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js').catch(e=>{specPdfLoader=null;throw e;});await specPdfLoader;}
+    const pdf=g.pdfjsLib;if(!pdf)return null;
+    pdf.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    const task=pdf.getDocument({data:u8.slice(),isEvalSupported:false,disableFontFace:true,stopAtErrors:true});
+    let timer;try{const pages=await Promise.race([(async()=>{const doc=await task.promise;if(!doc.numPages||doc.numPages>4)return [];const page=await doc.getPage(1);
+      const parts=(await page.getTextContent()).items.map(x=>x.str||'');return [parts.join(' ')];})(),new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('PDF read timeout')),7000))]);return sampleSpecMeta(pages,name);}
+    finally{clearTimeout(timer);await task.destroy().catch(()=>{});}
+  }
+  pure.inspectSampleSpec=inspectSampleSpec;
   async function classify(name,u8,ctx){ctx=ctx||{};const e=extOf(name),named=routeName(name);
     if(['yearlyorder','fabricarrival','reportref'].includes(named)&&accepts(named,name))return {module:named,reason:L('專用報表類型','Dedicated report type')};
     if(/^(jpe?g|png|webp|heic|heif|gif|bmp)$/.test(e))return {module:'photos',reason:L('圖片檔：先核對物品編號及類別','Image file: match item code and category')};
@@ -205,6 +240,7 @@
     if(await photoChart(name,u8))return {module:'photos',reason:L('Excel 裡有照片＋照片欄','photos inside the Excel')};
     /* v4.41（Paul 11/20 布倉的 Picture fabric1.pdf）：PDF 照片對照表（檔名有 Picture／Photo／照片／對照表…）→ 照片對照表 */
     if(e==='pdf'&&PHOTO_NAME.test(normName(name)))return {module:'photos',reason:L('PDF 照片對照表（檔名）','photo chart PDF (file name)')};
+    if(e==='pdf'&&!named&&/^[A-Z0-9-]+\.pdf$/i.test(name)&&/\d/.test(name)){try{const sp=await inspectSampleSpec(name,u8);if(sp)return {module:'sample',reason:L('款式工藝規格 PDF（不改 BOM）','Style construction PDF (no BOM changes)')+' · '+sp.style};}catch(_){}}
     /* v4.39 照片檔名就是編號（TCF0001.jpg、OL-0212.jpg、6095KC.png）→ 放到那個編號的標準照 */
     if(/^(jpe?g|png|webp|heic|heif)$/.test(e)){const stem=normName(name).replace(/\s*\(\d+\)$/,'').replace(/[_ ](\d{1,2})$/,'').replace(/\s+/g,'');if(stem&&!/^(img|dsc|dscn|pxl|mvimg|screenshot|photo|image|whatsapp|vid|telegram|signal|line|wechat|mmexport|\d{8})/i.test(stem)&&!/\d{6,}/.test(stem)&&/^(?:[A-Z]{1,6}-?\d{2,}[A-Z0-9\-.]*|(?=[A-Z0-9\-.]*[A-Z])\d[A-Z0-9\-.]{2,24})$/i.test(stem))return {module:'photos',reason:L('照片檔名＝編號 ','photo named by code ')+stem}}const lk=learned()[learnKey(name)];if(lk&&MODULES[lk]&&accepts(lk,name)&&(!named||named===lk))return {module:lk,reason:L('記住的選擇（相容類型）','remembered (compatible type)')};
     let m=routeName(name);if(m&&accepts(m,name))return {module:m,reason:L('檔名','file name')};
@@ -222,7 +258,7 @@
       if(M){const atts=M.attachments.filter(a=>!a.inline);const subj=M.subject||'';let kids=[];
         for(const a of atts){const h=await sha256(a.data);const c=await classify(a.name,a.data,{subject:subj});kids.push({name:a.name,size:a.data.length,u8:a.data,hash:h,module:c.module,reason:c.reason,guess:c.guess,type:a.mime||''})}
         /* 2026-12-16 客戶開發郵件（New Opportunity／Development／Proto…）：整封信交給樣品頁建「開發樣」紀錄（內文＝客戶要求與往來、照片掛在該筆）；Excel 附件（例如裁剪計畫）照原本規則分到各自模組 */
-        if(DEV_MAIL.test(subj)&&accepts('sample',name)){addRow(Object.assign({},base,{module:'sample',reason:L('客戶開發郵件（內文＋照片）→ 💡 開發樣','Development mail (text + photos) → 💡 Development'),subject:subj,mailDate:M.date,mailFrom:M.from}));kids=kids.filter(k=>!/^image\//i.test(k.type||'')&&!/\.(jpe?g|png|webp|gif|heic|heif)$/i.test(k.name));if(!kids.length)return;kids.forEach(k=>addRow(Object.assign({},k,{lastModified:base.lastModified,from:{parent:name,parentKind:e,subject:subj,date:M.date}})));return}
+        if(isDevelopmentMail(M)&&accepts('sample',name)){addRow(Object.assign({},base,{module:'sample',reason:L('客戶開發郵件（內文＋照片）→ 💡 開發樣','Development mail (text + photos) → 💡 Development'),subject:subj,mailDate:M.date,mailFrom:M.from}));kids=kids.filter(k=>!/^image\//i.test(k.type||'')&&!/\.(jpe?g|png|webp|gif|heic|heif)$/i.test(k.name));if(!kids.length)return;kids.forEach(k=>addRow(Object.assign({},k,{lastModified:base.lastModified,from:{parent:name,parentKind:e,subject:subj,date:M.date}})));return}
         const mods=[...new Set(kids.map(k=>k.module))];const subjM=routeName(subj+'.'+e);const whole=kids.length&&mods.length===1&&mods[0]&&MODULES[mods[0]].msgWhole&&accepts(mods[0],name);
         if(whole||(!kids.length&&subjM&&MODULES[subjM].msgWhole)){const m=whole?mods[0]:subjM;addRow(Object.assign(base,{module:m,reason:L('整封信（','whole mail (')+kids.length+L(' 個附件）',' attachments)'),subject:subj,mailDate:M.date,mailFrom:M.from,kids:kids.map(k=>({name:k.name,hash:k.hash,size:k.size}))}));return}
         if(!kids.length){addRow(Object.assign(base,{module:subjM||'',reason:L('信裡沒有附件','no attachments in this mail'),subject:subj,status:subjM?'':'bad',include:!!subjM}));return}
@@ -238,7 +274,7 @@
       if(l&&l.status==='queued'){r.status='queued';r.include=false;r.note=L('已交給 ','already handed to ')+mz(l.module)+L('，等著匯入（上面「前往匯入」）',', waiting (Go and import above)');return}
       /* 2026-12-01 Paul：首頁智慧匯入顯示「已匯入」但頁面沒有資料 → 只「交給頁面」還沒按確認存入的不算已匯入，這次再匯一次 */
       if(l&&l.status==='handed'){r.note=L('上次交給 ','last time handed to ')+mz(l.module)+L(' 但沒有確認存入 → 這次再匯入',' but never confirmed → importing again');}
-      else if(l&&l.status!=='dropped'){r.status='seen';r.include=false;r.note=L('已匯入過','imported before')+' · '+String(l.at||'').slice(0,16).replace('T',' ')+' · '+mz(l.module);return}
+      else if(l&&l.status!=='dropped'&&!(r.module==='sample'&&/sample[ _-]*loading[ _-]*plan/i.test(r.name))){r.status='seen';r.include=false;r.note=L('已匯入過','imported before')+' · '+String(l.at||'').slice(0,16).replace('T',' ')+' · '+mz(l.module);return}
       if(x&&x.status==='done'){r.status='seen';r.include=false;r.note=L('已匯入過（雲端紀錄）','imported before (cloud record)')+' · '+String(x.doneAt||x.receivedAt||'').slice(0,16).replace('T',' ')+' · '+mz(x.module)+(x.source?' · '+x.source:'');return}
       if(x&&x.status==='pending'){r.status='inbox';r.inboxId=r.inboxId||x.id;r.note=L('群組／Email 已收到、還沒匯入','collected by the bot, not imported yet');if(!r.module&&x.module&&MODULES[x.module])r.module=x.module}
       if(!r.module){r.include=false;r.status=r.status||'ask'}else if(!accepts(r.module,r.name)){if(/^(pdf|jpe?g|png|webp|heic|heif)$/.test(extOf(r.name))&&MODULES.photos){r.status='type';r.include=false;r.note=mz(r.module)+L(' 不收這種檔；照片表請選「📷 照片對照表」',' does not take this file type; for photos pick 📷 Photo chart')}else{r.status='type';r.include=false;r.note=mz(r.module)+L(' 不收這種檔',' does not take this file type')}}else if(!r.status)r.status='new'});}

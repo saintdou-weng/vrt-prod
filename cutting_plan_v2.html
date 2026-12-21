@@ -260,8 +260,8 @@ select{cursor:pointer}
     <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap">
       <span style="font-size:12px;font-weight:600;color:#5b6b94" data-zh="同日策略：" data-en="Same-date strategy:" data-km="យុទ្ធសាស្ត្រ៖">同日策略：</span>
       <div class="radio-row">
-        <label><input type="radio" name="dupMode" value="replace" checked> <span data-zh="取代" data-en="Replace" data-km="ជំនួស">取代</span></label>
-        <label><input type="radio" name="dupMode" value="merge"> <span data-zh="合併" data-en="Merge" data-km="បញ្ចូលគ្នា">合併</span></label>
+        <label><input type="radio" name="dupMode" value="replace"> <span data-zh="取代" data-en="Replace" data-km="ជំនួស">取代</span></label>
+        <label><input type="radio" name="dupMode" value="merge" checked> <span data-zh="合併" data-en="Merge" data-km="បញ្ចូលគ្នា">合併</span></label>
         <label><input type="radio" name="dupMode" value="skip"> <span data-zh="略過" data-en="Skip" data-km="រំលង">略過</span></label>
       </div>
     </div>
@@ -855,7 +855,7 @@ function parseCuttingWorkbook(wb, fname){
     const mo={JAN:1,FEB:2,MAR:3,APR:4,MAY:5,JUN:6,JUNE:6,JUL:7,JULY:7,AUG:8,SEP:9,OCT:10,NOV:11,DEC:12};
     for(const k in mo){ if(f.includes(k)) return mo[k]; } return null; })();
   const fileYear = (()=>{ const m=(fname||'').match(/20\d{2}/); return m?+m[0]:new Date().getFullYear(); })();
-  const allRecs=[]; const summaries=[];
+  const allRecs=[]; const summaries=[]; const held=[];
   wb.SheetNames.forEach(sn=>{
     const ws=wb.Sheets[sn]; if(!ws) return;
     const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:null,blankrows:true});
@@ -868,6 +868,7 @@ function parseCuttingWorkbook(wb, fname){
       if(/CUT(?:TING)?\s*PLAN/i.test(joined) && m){ sheetDate=parseAnyDate(m[1]); break; }
       if(m && !sheetDate) sheetDate=parseAnyDate(m[1]);
     }
+    if(sheetDate&&/^\d{1,2}$/.test(sn)&&Number(sn)!==Number(sheetDate.slice(-2))){held.push(sn+'：日期不一致 / date conflict ('+sheetDate+')');return;}
     if(!sheetDate && fileMonth){ const d=parseInt(sn,10);
       if(d>=1&&d<=31) sheetDate=`${fileYear}-${String(fileMonth).padStart(2,'0')}-${String(d).padStart(2,'0')}`; }
     // 2. find header row (row with >=4 recognized columns)
@@ -878,6 +879,7 @@ function parseCuttingWorkbook(wb, fname){
       if(hits>=4){ headerRow=i; colMap=map; break; }
     }
     if(headerRow<0) return;
+    if(!sheetDate&&colMap.date===undefined){held.push(sn+'：未標日期 / no plan date');return;}
     const get=(row,field)=>{ const ci=colMap[field]; return ci===undefined?null:row[ci]; };
     let cnt=0;
     for(let i=headerRow+1;i<rows.length;i++){
@@ -908,12 +910,12 @@ function parseCuttingWorkbook(wb, fname){
       summaries.push({ sheet:sn, date:sheetDate||'(多日)', rows:cnt,
         pos:[...new Set(allRecs.slice(-cnt).map(r=>r.po))] }); }
   });
-  if(!allRecs.length) return null;
-  return { recs:allRecs, summaries };
+  if(!allRecs.length&&!held.length) return null;
+  return { recs:allRecs, summaries, held };
 }
 
 // ── Drop zone ──
-let pendingFiles=[], pendingRecs=[];
+let pendingFiles=[], pendingRecs=[], pendingCutHolds=0;
 function dzOver(e){ e.preventDefault(); document.getElementById("dz").classList.add("drag"); }
 function dzOut(){ document.getElementById("dz").classList.remove("drag"); }
 function dzDrop(e){ e.preventDefault(); dzOut(); addFiles(e.dataTransfer.files); }
@@ -929,29 +931,32 @@ function renderFileList(){
     <span onclick="removeFile(${i})" style="cursor:pointer;color:#dc2626;font-size:13px">✕</span></div>`).join("");
 }
 async function doImport(){
+  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const btn=document.getElementById("btnImport"), msg=document.getElementById("importMsg");
   btn.disabled=true; msg.textContent="解析中..."; msg.style.color="#5b6b94";
-  pendingRecs=[]; const previews=[], errors=[];
+  pendingRecs=[];pendingCutHolds=0; const previews=[], errors=[];
   for(const f of pendingFiles){
     try{ const buf=await f.arrayBuffer();
       const wb=XLSX.read(new Uint8Array(buf),{type:"array",cellDates:false,raw:true});
       const result=parseCuttingWorkbook(wb,f.name);
       if(!result){ errors.push(`${f.name}：未能識別裁剪計畫格式`); continue; }
       pendingRecs.push(...result.recs);
+      for(const hold of result.held||[])errors.push(f.name+' → '+hold);
       result.summaries.forEach(s=>previews.push({fname:`${f.name} → ${s.sheet}`, date:s.date, rows:s.rows, pos:s.pos}));
     }catch(e){ errors.push(`${f.name}：${e.message}`); }
   }
+  pendingCutHolds=errors.length;
   msg.textContent="";
   if(pendingRecs.length){
     document.getElementById("previewArea").style.display="block";
-    const errHtml=errors.length?`<div class="al al-e">⚠️ ${errors.length} 個檔案無法識別：${errors.join('；')}</div>`:"";
+    const errHtml=errors.length?`<div class="al al-e">⚠️ ${errors.length} 個檔案無法識別：${esc(errors.join('；'))}</div>`:"";
     const totPcs=pendingRecs.reduce((s,r)=>s+r.orderQty,0);
     document.getElementById("previewContent").innerHTML=errHtml+previews.map(p=>`
       <div class="preview-file"><div style="display:flex;justify-content:space-between;align-items:center">
-        <span style="font-size:13px;font-weight:600;color:#1e2640">📄 ${p.fname}</span>
+        <span style="font-size:13px;font-weight:600;color:#1e2640">📄 ${esc(p.fname)}</span>
         <span style="font-size:12px;color:#059669">✓ ${p.rows} 筆</span></div>
-      <div style="font-size:12px;color:#5b6b94;margin-top:4px">日期：<b>${p.date}</b></div>
-      <div class="preview-lines">${p.pos.slice(0,18).map(x=>`<span class="preview-line">${x}</span>`).join("")}${p.pos.length>18?'…':''}</div></div>`).join("")
+      <div style="font-size:12px;color:#5b6b94;margin-top:4px">日期：<b>${esc(p.date)}</b></div>
+      <div class="preview-lines">${p.pos.slice(0,18).map(x=>`<span class="preview-line">${esc(x)}</span>`).join("")}${p.pos.length>18?'…':''}</div></div>`).join("")
       +`<div class="al al-ok">✓ 共 ${pendingRecs.length} 筆裁剪記錄 · ${totPcs.toLocaleString()} 件</div>`;
     msg.style.color="#5b6b94"; msg.textContent=`找到 ${pendingRecs.length} 筆，請確認存入`;
   } else {
@@ -960,14 +965,22 @@ async function doImport(){
   }
   btn.disabled=false;
 }
+function updateCutPlanRows(previous,incoming){
+  const map=new Map(dedupAndNorm(previous).map(r=>[recKey(r),r]));
+  const fields=['fabric','colorCode','orderQty','planQty','totalYards','addPct','bundle','ydPerPc','markerEff','markerSize','markerLen','layer','ply','table','operator','remark'];
+  for(const r of dedupAndNorm(incoming)){const key=recKey(r),old=map.get(key);if(!old){map.set(key,r);continue;}
+    const patch={};for(const f of fields){const v=r[f];if(v!==null&&v!==undefined&&v!==''&&v!==0)patch[f]=v;}map.set(key,{...old,...patch});}
+  return [...map.values()];
+}
 function confirmImport(){
   if(!pendingRecs.length) return;
-  const mode=(document.querySelector('input[name="dupMode"]:checked')||{}).value||'replace';
+  const mode=(document.querySelector('input[name="dupMode"]:checked')||{}).value||'merge';
   const importDates=new Set(pendingRecs.map(r=>normalizeDate(r.date)));
+  if(mode==='replace'&&pendingCutHolds){ document.getElementById('importMsg').textContent='仍有待核對分頁，不可整日取代。請選合併。'; return false; }
   if(mode==='replace'){ DB=DB.filter(r=>!importDates.has(normalizeDate(r.date))); DB=dedupAndNorm([...DB,...pendingRecs]); }
   else if(mode==='skip'){ const existDates=new Set(DB.map(r=>normalizeDate(r.date)));
     const add=pendingRecs.filter(r=>!existDates.has(normalizeDate(r.date))); DB=dedupAndNorm([...DB,...add]); }
-  else { DB=dedupAndNorm([...DB,...pendingRecs]); } // merge
+  else { DB=updateCutPlanRows(DB,pendingRecs); } // update only matched rows, preserving actuals and unmatched rows
   saveDB(); updateHeader(); renderDBCard();
   saveToCloudIDB(DB).catch(()=>{});
   pendingFiles=[]; pendingRecs=[]; renderFileList();
@@ -2146,9 +2159,9 @@ window.pvaExport=pvaExport;
 /* PROD v3.4 HRA-style automatic reconcile; manual cloud buttons and original business logic remain unchanged. */
 window.addEventListener('load',function(){setTimeout(function(){try{if(window.VRTProdAutoSync)VRTProdAutoSync.install({key:'cuttingplan',lockKey:'cuttingplan',pull:async function(){return await (window.vcPull&&window.vcPull());},push:async function(){return await (window.vcPush&&window.vcPush());},canSync:function(){return !!VRTPlatform.getGasUrl();},startDelay:1200});}catch(e){console.warn('[VRT Auto cuttingplan]',e)}},0)},{once:true});
 </script>
-<script src="vrt-inbox-v1.js?v=20261216"></script><script>/* v4.16 (修改指令 C) ☁ 待匯入 */try{VRTInbox.init({module:"cuttingplan",autoConfirm:async()=>{const c=[...document.querySelectorAll('input[type=checkbox][id*="onflict"]')].find(x=>x.offsetParent&&!x.checked);if(c)return false;const pa=document.getElementById('previewArea');if(pa&&pa.style.display==='none')return false;if(typeof confirmImport!=='function')return false;await confirmImport();return true},label:"📅 裁剪計劃",feed:f=>addFiles([f]),commit:()=>doImport(),multi:true})}catch(e){console.warn("VRTInbox init",e)}</script><script>/* 2026-12-01 按「確認存入」後告訴智慧匯入：這些檔真的匯入完成了 */try{if(typeof confirmImport==='function'){const _ci=confirmImport;window.confirmImport=confirmImport=async function(){const r=await _ci.apply(this,arguments);try{window.VRTSmartImport&&VRTSmartImport.markDone&&VRTSmartImport.markDone('cuttingplan')}catch(e){}return r}}}catch(e){}</script>
+<script src="vrt-inbox-v1.js?v=20261216"></script><script>/* v4.16 (修改指令 C) ☁ 待匯入 */try{VRTInbox.init({module:"cuttingplan",autoConfirm:async()=>{if(pendingCutHolds)return false;const c=[...document.querySelectorAll('input[type=checkbox][id*="onflict"]')].find(x=>x.offsetParent&&!x.checked);if(c)return false;const pa=document.getElementById('previewArea');if(pa&&pa.style.display==='none')return false;if(typeof confirmImport!=='function')return false;await confirmImport();return true},label:"📅 裁剪計劃",feed:f=>addFiles([f]),commit:()=>doImport(),multi:true})}catch(e){console.warn("VRTInbox init",e)}</script><script>/* 2026-12-01 按「確認存入」後告訴智慧匯入：這些檔真的匯入完成了 */try{if(typeof confirmImport==='function'){const _ci=confirmImport;window.confirmImport=confirmImport=async function(){const wasPartial=pendingCutHolds>0;const r=await _ci.apply(this,arguments);if(r===false||wasPartial)return r;try{window.VRTSmartImport&&VRTSmartImport.markDone&&VRTSmartImport.markDone('cuttingplan')}catch(e){}return r}}}catch(e){}</script>
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
-<script src="vrt-smart-import-v1.js?v=20261216.p2"></script>
+<script src="vrt-smart-import-v1.js?v=20261221.samplemail1"></script>
 <script src="../ac-ga-exp/shared/vrt-multi-filter.js?v=20261218.fold1"></script><script>window.VRTMulti&&VRTMulti.auto()</script>
 </body>
 </html>

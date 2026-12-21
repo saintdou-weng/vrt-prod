@@ -5,7 +5,7 @@
 <script src="vrt-theme-v1.js?v=20261216.5"></script>
 <script src="vrt-smart-sync-v3.js?v=20261215.1"></script>
 <script src="vrt-item-photos-v1.js?v=20261216.p3"></script>
-<script src="vrt-sample-v1.js?v=20261216"></script>
+<script src="vrt-sample-v1.js?v=20261221.samplemail1"></script>
 <style>
 :root{--bg:#f4f6fb;--card:#fff;--ink:#0f172a;--mut:#64748b;--line:#e2e8f0;--acc:#a21caf;--red:#dc2626;--grn:#059669;--amb:#d97706}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;font-size:14px}
@@ -178,4 +178,4 @@ $('add').onclick=()=>form();
 S.on(()=>{if(VIEW!=='form')render()});if(window.VRTPhotos&&VRTPhotos.on)VRTPhotos.on(()=>{if(VIEW!=='form')render()});render();
 S.load().then(()=>{if(VIEW!=='form')render();if(!S.cloudOk())msg(T('⚠️ 這次沒讀到雲端（顯示本機快取）；上傳會先暫停，請確認網路後重新整理。','⚠️ Cloud not reached (showing local cache); uploads are paused until it is.'),false)});
 window.addEventListener('hashchange',()=>{const m=location.hash.match(/q=([^&]+)/);if(m){Q=decodeURIComponent(m[1]);VIEW='day';render()}});
-</script><script src="vrt-smart-import-v1.js?v=20261216.p2"></script><script src="vrt-sample-workflow-v2.js?v=20261218.new1"></script></body></html>
+</script><script src="vrt-smart-import-v1.js?v=20261221.samplemail1"></script><script src="vrt-sample-workflow-v2.js?v=20261221.samplemail1"></script></body></html>
