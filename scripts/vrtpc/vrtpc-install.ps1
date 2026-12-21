@@ -9,7 +9,7 @@ param(
   [switch]$Uninstall
 )
 $ErrorActionPreference = 'Stop'
-$names = @('VRT PROD 收信', 'VRT PROD 匯入通知')
+$names = @('VRT PROD 收信', 'VRT PROD 匯入通知', 'VRT PROD Telegram 收檔')
 if ($Uninstall) {
   foreach ($n in $names) { Unregister-ScheduledTask -TaskName $n -TaskPath '\VRT\' -Confirm:$false -ErrorAction SilentlyContinue }
   Write-Host 'Removed the two VRT PROD tasks (files and ledger kept).'
@@ -37,4 +37,12 @@ function New-Task([string]$Name, [string]$Mode, [string[]]$Times) {
   Write-Host ('Registered \VRT\' + $Name + ' at ' + ($Times -join ', ') + ' Mon-Sat')
 }
 New-Task 'VRT PROD 收信' 'Collect' @('10:10', '14:10')
+# Telegram：用 Paul 自己的帳號在背景收檔（先跑過 vrtpc-telegram.py --login）
+$py = (Get-Command python -ErrorAction SilentlyContinue).Source
+if ($py -and (Test-Path -LiteralPath (Join-Path $InstallDir 'vrtpc-telegram.py'))) {
+  $action = New-ScheduledTaskAction -Execute $py -Argument ('"' + (Join-Path $InstallDir 'vrtpc-telegram.py') + '"') -WorkingDirectory $InstallDir
+  $triggers = @(); foreach ($t in @('10:05', '14:05')) { $triggers += New-ScheduledTaskTrigger -Weekly -DaysOfWeek $days -At $t }
+  Register-ScheduledTask -TaskName 'VRT PROD Telegram 收檔' -TaskPath '\VRT\' -Action $action -Trigger $triggers -Principal $principal -Settings $settings -Description 'VRT: production Telegram group files -> PROD cloud inbox (own account, no AI)' -Force | Out-Null
+  Write-Host 'Registered \VRT\VRT PROD Telegram 收檔 at 10:05, 14:05 Mon-Sat'
+} else { Write-Warning 'python or vrtpc-telegram.py not found: Telegram task not registered' }
 New-Task 'VRT PROD 匯入通知' 'Report' @('10:55', '14:55')

@@ -31,6 +31,18 @@ Paul 12/21 決定：公司那台 ERP 電腦（DESKTOP-BKU0B70）專門自動下�
    （只加 `\VRT\VRT PROD 收信`、`\VRT\VRT PROD 匯入通知` 兩個，不動 ERP/BEST 等既有排程）。
    移除：`vrtpc-install.ps1 -Uninstall`（檔案和台帳保留）。
 
+## Telegram 收檔（12/21 加入，同一個收件匣、同一則通知）
+- `vrtpc-telegram.py` 用 **Paul 自己的 Telegram 帳號** 在背景收生產群組（`vrtpc-config.json` 的 `telegram.chatIds`／`chatTitles`）的檔案，
+  不用開 Telegram 視窗。排程 10:05、14:05（在郵件收信前）。
+- 每個新檔從一大組 OK／謝謝／收到類表情隨機按一個；Paul 已按過、或 Paul 自己傳的檔不按。
+- 雲端已有同指紋（GAS 的機器人已收）的檔不再上傳；超過 15 MB 的檔存在 `C:\VRT\prod-mail\data\telegram`，通知列為「大檔待人工」
+  （雲端收件匣單檔上限 15 MB）。機器人本身只能收 20 MB 以下、也不能用 Paul 的名義按表情，所以主力是帳號。
+- 安裝：`pip install telethon`；到 my.telegram.org 建一個 App 拿 api_id、api_hash，設使用者環境變數 `VRT_TG_API_ID`、`VRT_TG_API_HASH`；
+  在這台電腦跑一次 `python C:\VRT\prod-mail\vrtpc-telegram.py --login`，**Paul 本人**輸入手機收到的登入碼（有兩步驟密碼也要輸入）。
+  登入檔只存在 `C:\VRT\prod-mail\tg\`，不上傳、不進 GitHub、不給別人。之後重跑 `vrtpc-install.ps1` 就會加上 `\VRT\VRT PROD Telegram 收檔`。
+- 試跑：`python vrtpc-telegram.py --dry-run --since 2026-12-16`（只下載，不上傳、不按表情）。
+- 筆電上 GPT 的 Telegram 收檔，等這台實測成功後才停。
+
 ## 注意
 - 如果公司信箱是 POP3：兩台電腦各自收信時，伺服器要設「在伺服器保留副本」，否則筆電或這台會收不到。
   Exchange/IMAP 則兩台看到同一份資料夾，這台會跟著筆電分好的資料夾讀。

@@ -261,8 +261,15 @@ if ($Mode -eq 'Report') {
     if ($r.data) { return $r.data } else { return $r }
   }
   $todayCam = (Now-Cam).Date
-  $pendingReport = @($Ledger | Where-Object { $_.status -eq 'uploaded' -and -not $_.reported })
-  $failed = @($Ledger | Where-Object { $_.status -eq 'failed' -and -not $_.reported })
+  # Telegram（vrtpc-telegram.py 寫的 tg-ledger.json）跟郵件一起報
+  $TgLedgerPath = Join-Path $DataDir 'tg-ledger.json'
+  $TgLedger = @(Read-Json $TgLedgerPath @())
+  $TgState = Read-Json (Join-Path $DataDir 'tg-state.json') ([PSCustomObject]@{})
+  $mailNew = @($Ledger | Where-Object { $_.status -eq 'uploaded' -and -not $_.reported })
+  $tgNew = @($TgLedger | Where-Object { ($_.status -eq 'uploaded' -or $_.status -eq 'cloud_had') -and -not $_.reported })
+  $pendingReport = @($mailNew) + @($tgNew)
+  $big = @($TgLedger | Where-Object { $_.status -eq 'big' -and -not $_.reported })
+  $failed = @($Ledger | Where-Object { $_.status -eq 'failed' -and -not $_.reported }) + @($TgLedger | Where-Object { $_.status -eq 'failed' -and -not $_.reported })
 
   function Read-Cloud($Entries) {
     if ($Entries.Count -eq 0) { return }
@@ -329,6 +336,9 @@ if ($Mode -eq 'Report') {
   $lines = New-Object System.Collections.ArrayList
   [void]$lines.Add('📥 VRT 電腦收信匯入｜' + (Now-Cam).ToString('M/d HH:mm'))
   if ($State.PSObject.Properties['lastCollectError'] -and $State.lastCollectError) { [void]$lines.Add('🔴 收信失敗：' + $(if ($State.lastCollectError -eq 'OUTLOOK_NOT_SIGNED_IN') { 'Outlook 沒有登入信箱' } else { [string]$State.lastCollectError })) }
+  if ($TgState.PSObject.Properties['lastError'] -and $TgState.lastError) { [void]$lines.Add('🔴 Telegram 沒有登入：要在這台電腦重新輸入登入碼') }
+  if ($pendingReport.Count -gt 0) { [void]$lines.Add('📨 郵件 ' + $mailNew.Count + ' 檔｜💬 Telegram ' + $tgNew.Count + ' 檔') }
+  if ($big.Count -gt 0) { [void]$lines.Add('🟡 大檔待人工（超過 15 MB，已存這台電腦）' + $big.Count + ' 檔：' + (($big | Select-Object -First 3 | ForEach-Object { $_.fileName }) -join '、')) }
   if ($pendingReport.Count -gt 0) {
     $byMod = ($done | Group-Object module | ForEach-Object { $_.Name + ' ' + $_.Count }) -join '、'
     [void]$lines.Add('✅ 已匯入 ' + $done.Count + ' 檔' + $(if ($byMod) { '（' + $byMod + '）' } else { '' }))
@@ -342,7 +352,7 @@ if ($Mode -eq 'Report') {
   if ($cloudErr) { [void]$lines.Add('⚠️ ' + $cloudErr) }
   # 只有缺資料、沒有新檔時，一天只在早上那次提醒，下午不重複
   $staleWorth = ($stale.Count -gt 0) -and ((Now-Cam).Hour -lt 12)
-  $worth = ($pendingReport.Count -gt 0) -or ($failed.Count -gt 0) -or $staleWorth -or ($State.PSObject.Properties['lastCollectError'] -and $State.lastCollectError) -or $cloudErr
+  $worth = ($pendingReport.Count -gt 0) -or ($failed.Count -gt 0) -or ($big.Count -gt 0) -or ($TgState.PSObject.Properties['lastError'] -and $TgState.lastError) -or $staleWorth -or ($State.PSObject.Properties['lastCollectError'] -and $State.lastCollectError) -or $cloudErr
   $text = $lines -join "`n"
   Log ($text -replace "`n", ' · ')
   if ($worth -and -not $NoNotify -and -not $DryRun) {
@@ -353,9 +363,11 @@ if ($Mode -eq 'Report') {
       # 只把有結果的標成已報；還在排隊的下次再報一次
       foreach ($e in $pendingReport) { if ($e.cloudStatus -eq 'done' -or $e.cloudStatus -eq 'review' -or $e.cloudStatus -eq 'error') { $e.reported = $true } }
       foreach ($e in $failed) { $e.reported = $true }
+      foreach ($e in $big) { $e.reported = $true }
     }
   }
   Write-Json $LedgerPath $Ledger
+  if ($TgLedger.Count -gt 0) { Write-Json $TgLedgerPath $TgLedger }
   Set-State 'lastReport' ((Now-Cam).ToString('s')); Write-Json $StatePath $State
   exit 0
 }

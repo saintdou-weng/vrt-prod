@@ -73,5 +73,49 @@
   "holidaysFile": "data_freshness_holidays.json",
   "localImportFallback": false,
   "filePattern": "(?i)(sewing|車縫|daily ?output|output|garment|apron|\\beff|cutting|裁剪|\\bqc\\b|final ?qc|inspection|end ?line|defect|smv|\\bobd\\b|time study|line balanc|approved|open order|weekly order|shipping schedule|customer statistics|fabric stock|greige|production plan|fg stock|\\bbom\\b|needle|spare ?parts?|vrt.*std)",
-  "excludeFilePattern": "(?i)(label)"
+  "excludeFilePattern": "(?i)(label)",
+  "telegram": {
+    "note": "用 Paul 自己的帳號在背景收（vrtpc-telegram.py）。chatIds 沿用 PROD GAS 機器人收件的生產群組；chatTitles 用名稱補充。",
+    "chatIds": [
+      "-5085666675",
+      "-5349210462",
+      "-5561581636",
+      "-5419501013",
+      "-5437119163",
+      "-5487337519"
+    ],
+    "chatTitles": [
+      "AI Production project",
+      "M/C &NEEDLE REPORT"
+    ],
+    "extraExtensions": [
+      ".zip"
+    ],
+    "firstRunLookbackDays": 3,
+    "react": true,
+    "reactions": [
+      "👍",
+      "👌",
+      "🙏",
+      "👏",
+      "🔥",
+      "💯",
+      "🤝",
+      "🏆",
+      "🎉",
+      "🤩",
+      "😎",
+      "🫡",
+      "✍",
+      "🆒",
+      "⚡",
+      "🥰",
+      "😍",
+      "🤗",
+      "❤",
+      "👀",
+      "😇",
+      "🍾"
+    ]
+  }
 }
