@@ -106,7 +106,8 @@ try {
     $ready = $s.writerKeyConfigured -and $s.notifyConfigured -and ($s.gmailTriggers -eq 1) -and ($s.telegramTriggers -eq 1)
     if (-not $ready) { throw 'HEADLESS_INTAKE_SETUP_INCOMPLETE' }
     $policy = Get-Content -LiteralPath (Join-Path $RepoDir 'scripts\inbox-content-policy.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ($policy.status -ne 'accepted') { throw 'CONTENT_POLICY_ADAPTERS_INCOMPLETE' }
+    if ($policy.status -ne 'accepted' -and $policy.status -ne 'daily-modules-only') { throw 'CONTENT_POLICY_ADAPTERS_INCOMPLETE' }
+    Log ('content policy: ' + $policy.status + '（車縫、裁剪、QC 開放正式寫入，其他模組先標待確認）')
     $state.ok = $true; Log 'CHECK OK: ready for import'; return
   }
 

@@ -63,5 +63,5 @@ Paul 12/21 決定：公司那台 ERP 電腦（DESKTOP-BKU0B70）專門自動下�
 - Apps Script 要設好 `INBOX_UPLOAD_KEY`（上傳金鑰）和正確的 `INBOX_WRITER_KEY`（共用台帳第 14 項，GPT），
   否則上傳或匯入會失敗，資料不會被改動。
 - GitHub 的匯入排程 12/21 10:30 沒有被觸發（執行次數 0），11:15 斷線檢查 12/20、12/21 也沒跑 → 主力改由這台電腦觸發。
-- `scripts/inbox-content-policy.json` 的 status 還是「implementation-in-progress-do-not-enable-production-writes」，
-  匯入程式看到這個會停（CONTENT_POLICY_ADAPTERS_INCOMPLETE），金鑰對了也一樣，要 Paul 同意後才改成 accepted。
+- 12/21 Paul 同意：`inbox-content-policy.json` 改成 daily-modules-only，只開車縫、裁剪、QC 正式寫入；
+  排單、布料、成品、PO 等其他檔仍標待確認（MODULE_NOT_ENABLED_YET），不會寫進雲端。
