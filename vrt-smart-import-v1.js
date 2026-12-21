@@ -12,7 +12,7 @@
    Pure helpers (route / sniff / msg / eml / zip) are exported for the tests (Node: require this file, pass XLSX). */
 (function(g){'use strict';
   if(g.VRTSmartImport&&g.VRTSmartImport.version)return;
-  const VERSION='1.4.3';
+  const VERSION='1.4.4';
   /* ── modules: page + file types each page's own importer takes; msgWhole = the page reads .msg/.eml itself (keeps the mail name / date) ── */
   const MODULES={
     fabricarrival:{zh:'🚢 布料到廠行程／周報來源',en:'Fabric delivery detail / report source',page:'vrt_fabric_arrival_source.html',ext:'xlsx xls xlsb xlsm'},
@@ -208,7 +208,7 @@
   /* ── XLSX on demand (portal / overview pages do not load it) ── */
   let xp=null;function needX(){if(g.XLSX&&g.XLSX.CFB)return Promise.resolve(g.XLSX);if(xp)return xp;xp=new Promise((res,rej)=>{const s=document.createElement('script');s.src='vendor/xlsx.full.min.js';s.onload=()=>g.XLSX?res(g.XLSX):rej(new Error('XLSX'));s.onerror=()=>{xp=null;rej(new Error(L('Excel 元件載入失敗','Excel reader failed to load')))};document.head.appendChild(s)});return xp}
   /* ── state ── */
-  let rows=[],seq=0,els={},busy=false,inboxRows=[],inboxLoaded=false,lastResult=null,inboxLoading=null,batchProgress='';const inboxErrors=new Map(),expandedInbox=new Set();
+  let inboxPanelOpen=false;let rows=[],seq=0,els={},busy=false,inboxRows=[],inboxLoaded=false,lastResult=null,inboxLoading=null,batchProgress='';const inboxErrors=new Map(),expandedInbox=new Set();
   const learned=()=>{try{return JSON.parse(ls('vrt_si_learned')||'{}')}catch(_){return {}}};
   function learn(name,module){const k=learnKey(name);const o=learned();if(module)o[k]=module;else delete o[k];ls('vrt_si_learned',JSON.stringify(o))}
   const uploadOn=()=>ls('vrt_si_upload')!=='0';
@@ -317,7 +317,7 @@
     const b=document.createElement('button');b.id='vrtSiBtn';b.type='button';b.setAttribute('data-no-i18n','');b.title=L('智慧匯入：Excel／msg／PDF／照片／zip 丟進來，自動判斷模組','Smart import: drop Excel / msg / PDF / photo / zip, the module is detected');b.innerHTML='⇧ '+esc(L('智慧匯入','Smart import'))+' <span class="n" id="vrtSiN">0</span>';b.onclick=()=>open();document.body.appendChild(b);els.btn=b;/* v4.44：頁中頁（BOM 裡的 Costing Sheet）外層已經有一顆就不再重複顯示 */try{if(window.parent!==window&&window.parent.document.getElementById('vrtSiBtn'))b.style.display='none'}catch(_){}
     const m=document.createElement('div');m.id='vrtSiMask';m.setAttribute('data-no-i18n','');m.innerHTML='<div id="vrtSiBox" role="dialog" aria-modal="true"><div class="hd"><span style="font-size:22px">⇧</span><div><b>'+esc(L('智慧匯入','Smart import'))+'</b><small>'+esc(L('Excel／CSV、Outlook 信（.msg／.eml）、PDF、照片、zip 都丟這裡 · 自動判斷模組 · 已匯入過的自動略過','Excel / CSV, Outlook mail (.msg / .eml), PDF, photos, zip · module detected · already imported = skipped'))+'</small></div><button class="x" type="button" data-act="close">&times;</button></div>'+
       '<div class="bd"><div id="vrtSiDrop"><div class="big">📂 '+esc(L('把檔案拖到這裡，或點這裡選檔','Drop files here, or tap to choose'))+'</div><div class="sm">'+esc(L('可以一次很多檔；信件與 zip 會自動打開取附件','many files at once; mails and zips are opened for their attachments'))+'</div></div>'+
-      '<div class="bt"><button class="b" type="button" data-act="pick">📂 '+esc(L('選檔案','Choose files'))+'</button><button class="b" type="button" data-act="cam">📷 '+esc(L('拍照','Take photo'))+'</button><button class="b" type="button" data-act="campaper">📝 '+esc(L('拍紙本表單','Photo of a paper form'))+'</button><button class="b" type="button" data-act="inbox">☁ '+esc(L('群組／Email 已收到的','Collected by the bots'))+' <span id="vrtSiInN"></span></button>'+(FS_OK?'<button class="b" type="button" data-act="scan">📁 '+esc(L('掃描資料夾','Scan folder'))+'</button>':'')+'</div>'+(FS_OK?'<div id="vrtSiDirs" class="sm" style="margin:6px 0 0;font-size:11.5px;color:#475569;display:flex;gap:8px;align-items:center;flex-wrap:wrap"></div>':'')+
+      '<div class="bt"><button class="b" type="button" data-act="pick">📂 '+esc(L('選檔案','Choose files'))+'</button><button class="b" type="button" data-act="cam">📷 '+esc(L('拍照','Take photo'))+'</button><button class="b" type="button" data-act="campaper">📝 '+esc(L('拍紙本表單','Photo of a paper form'))+'</button><button class="b" type="button" data-act="inbox">☁ '+esc(L('雲端收件匣','Cloud inbox'))+' <span id="vrtSiInN"></span></button>'+(FS_OK?'<button class="b" type="button" data-act="scan">📁 '+esc(L('掃描資料夾','Scan folder'))+'</button>':'')+'</div>'+(FS_OK?'<div id="vrtSiDirs" class="sm" style="margin:6px 0 0;font-size:11.5px;color:#475569;display:flex;gap:8px;align-items:center;flex-wrap:wrap"></div>':'')+
       '<input type="file" id="vrtSiFile" multiple hidden><input type="file" id="vrtSiCam" accept="image/*" capture="environment" hidden><input type="file" id="vrtSiCamP" accept="image/*" capture="environment" hidden>'+
       '<div id="vrtSiPend"></div><div id="vrtSiList"></div><div id="vrtSiInbox"></div><div id="vrtSiRes"></div></div>'+
       '<div class="ft"><label style="font-size:11.5px;color:#475569;display:flex;gap:5px;align-items:center"><input type="checkbox" id="vrtSiUp"> '+esc(L('同時存一份到雲端收件匣（備份、換電腦也知道已匯入）','also keep a copy in the cloud inbox (backup; other devices know it was imported)'))+'</label><span class="msg" id="vrtSiMsg"></span><button class="b" type="button" data-act="clear">'+esc(L('清空','Clear'))+'</button><button class="b p" type="button" data-act="go" id="vrtSiGo" disabled>⇧ '+esc(L('開始匯入','Import'))+'</button></div></div>';
@@ -358,19 +358,23 @@
   function paintInbox(verbose){
     ui();const staged=stagedInboxIds(),available=inboxRows.filter(r=>!staged.has(String(r.id)));
     els.inN.textContent=available.length?'('+available.length+')':'';
-    if(!verbose&&!inboxRows.length){els.inbox.innerHTML='';return}
+    if(!inboxPanelOpen){els.inbox.innerHTML='';return}
     const body=inboxRows.map(r=>{const ready=staged.has(String(r.id)),err=inboxErrors.get(String(r.id)),expanded=expandedInbox.has(String(r.id));
       return '<tr><td><div class="nm">'+esc(r.fileName)+'</div><div class="sub">'+esc(String(r.receivedAt||'').replace('T',' '))+' · '+esc(r.group||'')+(err?' · '+esc(err):'')+'</div></td><td class="sub">'+esc(inboxHint(r))+'</td><td>'+(ready?esc(expanded?L('已拆附件；原信仍待核對','Split into attachments; source remains pending'):L('已加入上方預覽','In preview')):'<button class="b" type="button" data-act="inadd" data-id="'+esc(r.id)+'"'+(busy?' disabled':'')+'>＋ '+esc(L(err?'重試':'加入',err?'Retry':'Add'))+'</button>')+'</td></tr>';
     }).join('');
-    els.inbox.innerHTML='<div class="sec"><h4>☁ '+esc(L('群組／Email 收件匣','Group / email inbox'))+' · '+available.length+
+    els.inbox.innerHTML='<div class="sec"><h4>☁ '+esc(L('群組／Email 收件匣','Group / email inbox'))+' · '+esc(L('待處理 ','Pending '))+inboxRows.length+' · '+esc(L('可加入預覽 ','Available to stage '))+available.length+
       (available.length?' <button class="b g" type="button" data-act="inall"'+(busy?' disabled':'')+'>＋ '+esc(L('全部加入並分類','Stage and classify all'))+'</button>':'')+
       '</h4><div class="sub" aria-live="polite">'+esc(batchProgress||L('整批分類後，在下方按一次「開始匯入」交給各模組確認。未分類或非生產檔不寫入。','Stage all, then click Import once to send eligible files to their module previews. Unclassified and non-production files are not written.'))+'</div>'+
       (body?'<table><tbody>'+body+'</tbody></table>':'<div class="sub">'+esc(L('目前沒有','nothing pending'))+'</div>')+'</div>';
   }
   async function loadInbox(verbose){
-    ui();if(!gasUrl()){els.inbox.textContent=verbose?L('尚未設定 GAS 網址','GAS URL not set'):'';return}
-    if(!inboxLoading)inboxLoading=(async()=>{const d=await gas({action:'inboxList',status:'pending',limit:150});inboxRows=(d.rows||[]).filter(r=>r.driveId);inboxLoaded=true;})().finally(()=>{inboxLoading=null});
-    try{await inboxLoading;paintInbox(verbose)}catch(e){if(verbose)els.inbox.textContent='❌ '+e.message}
+    ui();
+    const reveal=()=>{if(verbose&&els.inbox?.scrollIntoView)els.inbox.scrollIntoView({block:'nearest'});};
+    const status=(message,retry=false)=>{if(!inboxPanelOpen||!els.inbox)return;els.inbox.innerHTML='<div class="sec" role="status">'+esc(message)+(retry?' <button class="b" type="button" data-act="inbox">'+esc(L('重試','Retry'))+'</button>':'')+'</div>';reveal();};
+    if(verbose){inboxPanelOpen=true;status(L('正在讀取雲端收件匣…','Loading cloud inbox…'));}
+    if(!gasUrl()){status(L('尚未設定 GAS 網址','GAS URL not set'));return;}
+    if(!inboxLoading)inboxLoading=(async()=>{const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),12000);try{const d=await gas({action:'inboxList',status:'pending',limit:150},ctrl.signal);inboxRows=(d.rows||[]).filter(r=>r.driveId);inboxLoaded=true;}finally{clearTimeout(timer)}})().finally(()=>{inboxLoading=null});
+    try{await inboxLoading;paintInbox(verbose);reveal()}catch(e){status(e?.name==='AbortError'?L('收件匣讀取逾時，請重試','Inbox read timed out. Please retry.'):L('收件匣讀取失敗：','Could not read inbox: ')+(e?.message||e),true);}
   }
   async function readInboxAttachment(r){
     const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),30000);
@@ -464,8 +468,8 @@
   async function sourceSave(m,list){if(!g.VRTReportSources)await loadJs('vrt-report-source-archive-v1.js?v=20261209.2');if(m!=='reportref'||list.some(r=>/\.docx$/i.test(r.name)))await needX();for(const r of list){await g.VRTReportSources.save(m,toFile(r));await record(r,m,'done');}}
   function paintPending(){return paintPending0().catch(e=>{try{console.warn('[smart import]',e&&e.message||e)}catch(_){}})}
   async function paintPending0(){const all=await pending();const by={};all.forEach(h=>(by[h.module]=by[h.module]||[]).push(h));const here=pageModule();const mods=Object.keys(by);
-    if(els.n){els.n.textContent=all.length;els.n.classList.toggle('on',all.length>0)}if(!els.pend)return;
-    els.pend.innerHTML=mods.length?'<div class="sec" style="border-color:#fdba74;background:#fff7ed"><h4 style="color:#9a3412">⏳ '+esc(L('等著匯入的檔（已交給模組，打開該頁就會自動匯入）','Waiting for their page (opens and imports automatically)'))+'</h4>'+mods.map(m=>'<div class="row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:3px 0"><b>'+esc(mz(m))+'</b> · '+by[m].length+L(' 檔',' file(s)')+' <span class="sub">'+esc(by[m].map(h=>h.name).join('、').slice(0,140))+'</span>'+(m===here?'<button class="b p" type="button" data-act="recv">⇧ '+esc(L('在本頁匯入','Import here'))+'</button>':'<button class="b p" type="button" data-act="nav" data-href="'+esc(MODULES[m].page+VQ+'#smartimport')+'">→ '+esc(L('前往匯入','Go and import'))+'</button>')+'<button class="b" type="button" data-act="drophand" data-m="'+m+'">'+esc(L('不要了','Discard'))+'</button></div>').join('')+'</div>':''}
+    if(els.n){els.n.textContent=all.length;els.n.title=L('本機已分派、待各模組處理的檔案；不與雲端收件數相加','Files routed on this device; do not add to the cloud inbox count');els.n.classList.toggle('on',all.length>0)}if(!els.pend)return;
+    els.pend.innerHTML=mods.length?'<div class="sec" style="border-color:#fdba74;background:#fff7ed"><h4 style="color:#9a3412">⏳ '+esc(L('本機已分派（到各模組預覽或確認存入；不是雲端待收件數）','Routed on this device (review or confirm on the module page; separate from cloud inbox)'))+'</h4>'+mods.map(m=>'<div class="row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:3px 0"><b>'+esc(mz(m))+'</b> · '+by[m].length+L(' 檔',' file(s)')+' <span class="sub">'+esc(by[m].map(h=>h.name).join('、').slice(0,140))+'</span>'+(m===here?'<button class="b p" type="button" data-act="recv">⇧ '+esc(L('在本頁匯入','Import here'))+'</button>':'<button class="b p" type="button" data-act="nav" data-href="'+esc(MODULES[m].page+VQ+'#smartimport')+'">→ '+esc(L('前往匯入','Go and import'))+'</button>')+'<button class="b" type="button" data-act="drophand" data-m="'+m+'">'+esc(L('不要了','Discard'))+'</button></div>').join('')+'</div>':''}
   async function dropHandoff(m){const all=await pending();for(const h of all.filter(x=>x.module===m)){await idb.del('handoff',h.id);try{const l=await idb.get('ledger',h.hash);if(l&&l.status==='queued')await idb.put('ledger',Object.assign(l,{status:'dropped'}))}catch(_){}}await paintPending()}
   async function pageReady(){const t0=Date.now();while(!reg()&&Date.now()-t0<8000)await new Promise(r=>setTimeout(r,200));try{if(g.VRT_LOCAL_READY)await Promise.race([g.VRT_LOCAL_READY,new Promise(r=>setTimeout(r,15000))])}catch(_){}await new Promise(r=>setTimeout(r,500));return !!reg()}
   async function receive(manual){const here=pageModule();if(!here)return;const mine=(await pending()).filter(h=>h.module===here).sort((a,b)=>String(a.id).localeCompare(String(b.id)));if(!mine.length)return;

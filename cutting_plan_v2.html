@@ -282,11 +282,11 @@ select{cursor:pointer}
   <div id="previewArea" style="display:none">
     <div class="card">
       <div class="ct" data-zh="解析預覽" data-en="Parse Preview" data-km="មើលជាមុន">解析預覽</div>
-      <div id="previewContent"></div>
       <div style="margin-top:12px;display:flex;gap:10px">
         <button class="btn btn-b" onclick="confirmImport()">✓ <span data-zh="確認存入" data-en="Confirm Import" data-km="បញ្ជាក់">確認存入</span></button>
         <button class="btn btn-g" onclick="cancelImport()" data-zh="取消" data-en="Cancel" data-km="បោះបង់">取消</button>
       </div>
+      <div id="previewContent"></div>
     </div>
   </div>
 
@@ -959,6 +959,7 @@ async function doImport(){
       <div class="preview-lines">${p.pos.slice(0,18).map(x=>`<span class="preview-line">${esc(x)}</span>`).join("")}${p.pos.length>18?'…':''}</div></div>`).join("")
       +`<div class="al al-ok">✓ 共 ${pendingRecs.length} 筆裁剪記錄 · ${totPcs.toLocaleString()} 件</div>`;
     msg.style.color="#5b6b94"; msg.textContent=`找到 ${pendingRecs.length} 筆，請確認存入`;
+    document.getElementById("previewArea").scrollIntoView({block:'start'});
   } else {
     msg.textContent="⚠️ "+(errors.length?errors.join("；"):"未找到有效資料"); msg.style.color="#dc2626";
     document.getElementById("previewArea").style.display="none";
@@ -985,7 +986,7 @@ function confirmImport(){
   saveToCloudIDB(DB).catch(()=>{});
   pendingFiles=[]; pendingRecs=[]; renderFileList();
   document.getElementById("previewArea").style.display="none";
-  document.getElementById("importMsg").textContent=`✓ 已儲存 ${DB.length} 筆（最新：${getMaxDate(DB)}）`;
+  document.getElementById("importMsg").textContent=`✓ 已送出本機存入 · 目前共 ${DB.length} 筆（最新：${getMaxDate(DB)}）；雲端請看同步狀態`;
   document.getElementById("importMsg").style.color="#059669";
   renderGlobalKpi();
   try{ hubLogHistory('import_plan',{records:DB.length,dates:[...importDates].sort()}); pvaAutoSnapshot(); }catch(e){}
@@ -2161,7 +2162,7 @@ window.addEventListener('load',function(){setTimeout(function(){try{if(window.VR
 </script>
 <script src="vrt-inbox-v1.js?v=20261216"></script><script>/* v4.16 (修改指令 C) ☁ 待匯入 */try{VRTInbox.init({module:"cuttingplan",autoConfirm:async()=>{if(pendingCutHolds)return false;const c=[...document.querySelectorAll('input[type=checkbox][id*="onflict"]')].find(x=>x.offsetParent&&!x.checked);if(c)return false;const pa=document.getElementById('previewArea');if(pa&&pa.style.display==='none')return false;if(typeof confirmImport!=='function')return false;await confirmImport();return true},label:"📅 裁剪計劃",feed:f=>addFiles([f]),commit:()=>doImport(),multi:true})}catch(e){console.warn("VRTInbox init",e)}</script><script>/* 2026-12-01 按「確認存入」後告訴智慧匯入：這些檔真的匯入完成了 */try{if(typeof confirmImport==='function'){const _ci=confirmImport;window.confirmImport=confirmImport=async function(){const wasPartial=pendingCutHolds>0;const r=await _ci.apply(this,arguments);if(r===false||wasPartial)return r;try{window.VRTSmartImport&&VRTSmartImport.markDone&&VRTSmartImport.markDone('cuttingplan')}catch(e){}return r}}}catch(e){}</script>
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
-<script src="vrt-smart-import-v1.js?v=20261221.batch2"></script>
+<script src="vrt-smart-import-v1.js?v=20261221.receipt1"></script>
 <script src="../ac-ga-exp/shared/vrt-multi-filter.js?v=20261218.fold1"></script><script>window.VRTMulti&&VRTMulti.auto()</script>
 </body>
 </html>
