@@ -12,7 +12,7 @@
    Pure helpers (route / sniff / msg / eml / zip) are exported for the tests (Node: require this file, pass XLSX). */
 (function(g){'use strict';
   if(g.VRTSmartImport&&g.VRTSmartImport.version)return;
-  const VERSION='1.4.4';
+  const VERSION='1.4.5';
   /* ── modules: page + file types each page's own importer takes; msgWhole = the page reads .msg/.eml itself (keeps the mail name / date) ── */
   const MODULES={
     fabricarrival:{zh:'🚢 布料到廠行程／周報來源',en:'Fabric delivery detail / report source',page:'vrt_fabric_arrival_source.html',ext:'xlsx xls xlsb xlsm'},
@@ -418,12 +418,12 @@
           /* v4.40：要有完整清單才對得準（零件、款式、機台用名稱對）→ 入口頁或入口頁裡的子頁面就地匯入；QC 頁（瑕疵清單）也可以；其他頁交給入口頁 */
           if(items||g.VRTPhotoItems){if(!gopt.auto)close();await openPhotos(list.map(toFile));result.photos=list.length;for(const r of list)await record(r,m,'handed');continue}}
         if(m===here&&reg()&&m!=='sample'){if(!gopt.auto)close();await feedHere(list.map(toFile));result.here={module:m,n:list.length};}
-        else{for(const r of list)await idb.put('handoff',{id:batch+'_'+r.id,batch,module:m,alsoPhotos:!!r.alsoPhotos,name:r.name,type:r.type||'',lastModified:r.lastModified||Date.now(),data:r.u8,hash:r.hash,kids:(r.kids||[]).map(k=>k.hash),inboxId:r.inboxId||'',from:pageFile(),subject:r.subject||(r.from&&r.from.subject)||'',createdAt:new Date().toISOString()});result.away[m]=list.length}
+        else{for(const r of list)await idb.put('handoff',{id:batch+'_'+r.id,batch,module:m,confirmed:m==='sample'&&!gopt.auto,alsoPhotos:!!r.alsoPhotos,name:r.name,type:r.type||'',lastModified:r.lastModified||Date.now(),data:r.u8,hash:r.hash,kids:(r.kids||[]).map(k=>k.hash),inboxId:r.inboxId||'',from:pageFile(),subject:r.subject||(r.from&&r.from.subject)||'',createdAt:new Date().toISOString()});result.away[m]=list.length}
         for(const r of list)await record(r,m,m===here&&m!=='sample'?'handed':'queued')}
       for(const r of P.sel)if(r.inboxRootId)expandedInbox.add(String(r.inboxRootId));
       rows=rows.filter(r=>!P.sel.includes(r));lastResult=result;await paintPending();paint();paintInbox(true);
       {const hp=(P.by[here]||[]).filter(r=>r.alsoPhotos);if(hp.length&&result.here)photoBtn(hp.map(toFile))}
-      if(here==='sample'&&result.away.sample&&!gopt.auto){delete result.away.sample;await receive(true);result.here={module:'sample',n:P.by.sample.length};}const aw=Object.keys(result.away);if(result.here)await chipDone(result.here.module,result.here.n);else if(aw.length===1&&!gopt.auto){msg('→ '+mz(aw[0]));setTimeout(()=>{location.href=MODULES[aw[0]].page+VQ+'#smartimport'},700)}
+      if(here==='sample'&&result.away.sample&&!gopt.auto){delete result.away.sample;await receive(true,batch);}const aw=Object.keys(result.away);if(result.here)await chipDone(result.here.module,result.here.n);else if(aw.length===1&&!gopt.auto){msg('→ '+mz(aw[0]));setTimeout(()=>{location.href=MODULES[aw[0]].page+VQ+'#smartimport'},700)}
     }catch(e){msg('❌ '+e.message)}finally{busy=false;paint()}
     upload(P.sel)}
   /* v4.37 照片對照表：在這一頁直接開「匯入照片對照表」（需要的元件自動載入） */
@@ -442,8 +442,8 @@
      appends / saves (multi) get them back to back, pages with ONE preview at a time get the next file when the page says so (next())
      or when the user taps 「下一檔」 on the chip. commit() once at the end (sewing / cutting: the page's own parse + preview step). */
   async function feedOne(R,f){if(R.feed)return await R.feed(f);const sel=R.inputs?Object.keys(R.inputs).find(k=>k.split(/[\s,]+/).includes(extOf(f.name))):'';const inp=document.querySelector(sel?R.inputs[sel]:R.input);if(!inp)throw new Error(L('本頁找不到檔案欄位','file input not found'));const dt=new DataTransfer();dt.items.add(f);inp.files=dt.files;inp.dispatchEvent(new Event('change',{bubbles:true}))}
-  async function feedHere(files){const R=reg();if(!R)throw new Error(L('本頁沒有匯入器','this page has no importer'));
-    if(R.feedAll)await R.feedAll(files);
+  async function feedHere(files,opt){const R=reg();if(!R)throw new Error(L('本頁沒有匯入器','this page has no importer'));
+    if(R.feedAll){const result=await R.feedAll(files,opt);if(R.module==='sample')return result;}
     else for(let i=0;i<files.length;i++){chip('⏳ '+mz(R.module)+' · '+(i+1)+'／'+files.length+'：'+esc(files[i].name));const res=await feedOne(R,files[i]);if(res===false)break;
       if(i<files.length-1&&!R.multi){if(R.next)await R.next();else await chipWait(i+1,files.length,files[i+1].name)}}
     if(R.commit){await new Promise(r=>setTimeout(r,150));await R.commit()}
@@ -472,12 +472,12 @@
     els.pend.innerHTML=mods.length?'<div class="sec" style="border-color:#fdba74;background:#fff7ed"><h4 style="color:#9a3412">⏳ '+esc(L('本機已分派（到各模組預覽或確認存入；不是雲端待收件數）','Routed on this device (review or confirm on the module page; separate from cloud inbox)'))+'</h4>'+mods.map(m=>'<div class="row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:3px 0"><b>'+esc(mz(m))+'</b> · '+by[m].length+L(' 檔',' file(s)')+' <span class="sub">'+esc(by[m].map(h=>h.name).join('、').slice(0,140))+'</span>'+(m===here?'<button class="b p" type="button" data-act="recv">⇧ '+esc(L('在本頁匯入','Import here'))+'</button>':'<button class="b p" type="button" data-act="nav" data-href="'+esc(MODULES[m].page+VQ+'#smartimport')+'">→ '+esc(L('前往匯入','Go and import'))+'</button>')+'<button class="b" type="button" data-act="drophand" data-m="'+m+'">'+esc(L('不要了','Discard'))+'</button></div>').join('')+'</div>':''}
   async function dropHandoff(m){const all=await pending();for(const h of all.filter(x=>x.module===m)){await idb.del('handoff',h.id);try{const l=await idb.get('ledger',h.hash);if(l&&l.status==='queued')await idb.put('ledger',Object.assign(l,{status:'dropped'}))}catch(_){}}await paintPending()}
   async function pageReady(){const t0=Date.now();while(!reg()&&Date.now()-t0<8000)await new Promise(r=>setTimeout(r,200));try{if(g.VRT_LOCAL_READY)await Promise.race([g.VRT_LOCAL_READY,new Promise(r=>setTimeout(r,15000))])}catch(_){}await new Promise(r=>setTimeout(r,500));return !!reg()}
-  async function receive(manual){const here=pageModule();if(!here)return;const mine=(await pending()).filter(h=>h.module===here).sort((a,b)=>String(a.id).localeCompare(String(b.id)));if(!mine.length)return;
+  async function receive(manual,batch){const here=pageModule();if(!here)return;let mine=(await pending()).filter(h=>h.module===here&&(!batch||h.batch===batch)).sort((a,b)=>String(a.id).localeCompare(String(b.id)));if(here==='sample'&&!batch){const first=mine.find(h=>h.confirmed===true);if(first)mine=mine.filter(h=>h.batch===first.batch);}if(!mine.length)return;
     if(sourceModules.has(here)){try{await sourceSave(here,mine);for(const h of mine)await idb.del('handoff',h.id);await paintPending();chip('✓ '+esc(mz(here))+' · '+mine.length+' '+esc(L('原件已保存並回讀，重新整理可查看','originals saved and read back; refresh to view')));return}catch(e){chip('❌ '+esc(e.message));return}}
     close();chip('⏳ '+esc(mz(here))+'：'+esc(L('從智慧匯入帶來 ','from smart import: '))+mine.length+esc(L(' 檔，交給本頁…',' file(s), handing over…')));
     if(!await pageReady()){chip('❌ '+esc(L('本頁匯入器沒有準備好，請重新整理再按「⇧ 智慧匯入」','the page importer is not ready — reload and open ⇧ Smart import')));return}
-    try{const fin=await feedHere(mine.map(h=>new File([h.data],h.name,{type:h.type||'',lastModified:h.lastModified||Date.now()})));
-      if(here==='sample'){await paintPending();chip('⚠ '+esc(L('樣品預覽已開啟；確認儲存及雲端回讀後才標為完成','Sample preview ready; completion requires save and cloud read-back')));return}for(const h of mine){await idb.del('handoff',h.id);await idb.put('ledger',{hash:h.hash,module:here,at:new Date().toISOString(),status:fin===true?'done':'handed',name:h.name,page:pageFile(),inboxId:h.inboxId||''});if(fin===true)await inboxConfirm(h.inboxId,here);for(const k of (h.kids||[]))await idb.put('ledger',{hash:k,module:here,at:new Date().toISOString(),status:'handed',name:h.name,page:pageFile(),parent:h.name})}
+    try{const fin=await feedHere(mine.map(h=>new File([h.data],h.name,{type:h.type||'',lastModified:h.lastModified||Date.now()})),{confirmed:here==='sample'&&mine.every(h=>h.confirmed===true)});
+      if(here==='sample'){await paintPending();chip(''+(fin===true?'✓ ':'⚠ ')+esc(fin===true?L('樣品已存入並經雲端回讀確認','Sample saved and verified in cloud'):L('樣品有待核對項目，請看頁面提示','Review the sample import message')));return}for(const h of mine){await idb.del('handoff',h.id);await idb.put('ledger',{hash:h.hash,module:here,at:new Date().toISOString(),status:fin===true?'done':'handed',name:h.name,page:pageFile(),inboxId:h.inboxId||''});if(fin===true)await inboxConfirm(h.inboxId,here);for(const k of (h.kids||[]))await idb.put('ledger',{hash:k,module:here,at:new Date().toISOString(),status:'handed',name:h.name,page:pageFile(),parent:h.name})}
       lastResult={here:{module:here,n:mine.length},away:{},at:new Date().toISOString(),received:true};await paintPending();{const hp=mine.filter(h=>h.alsoPhotos);if(hp.length)photoBtn(hp.map(h=>new File([h.data],h.name,{type:h.type||''})))}await chipDone(here,mine.length)}catch(e){chip('❌ '+esc(e.message))}}
   /* ── after import: summary / approval ── */
   function paintResult(){const R=lastResult;if(!R||!els.res)return;const here=pageModule();const H=R.here?HOOKS[R.here.module]||{}:{};
