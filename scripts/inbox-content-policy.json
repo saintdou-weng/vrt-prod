@@ -1,6 +1,7 @@
 {
   "version": 2,
-  "status": "implementation-in-progress-do-not-enable-production-writes",
+  "status": "daily-modules-only",
+  "statusNote": "Paul 2026-12-21：只開放 daily.modules（車縫、裁剪、QC）正式寫入；排單、布料、成品、PO 等其他模組仍只標待確認（MODULE_NOT_ENABLED_YET），等格式與轉接器完成、Paul 同意後才改 accepted。",
   "classificationBasis": "content-only",
   "duplicateIdentity": "sha256",
   "sameFilenameDifferentHash": "new-version",
