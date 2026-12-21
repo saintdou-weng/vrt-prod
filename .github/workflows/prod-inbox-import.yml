@@ -1,9 +1,10 @@
 name: PROD inbox headless import
 on:
   schedule:
-    # Cambodia time (UTC+7), Mon–Sat: 10:30 and 14:30.
-    # The runner also skips Cambodia public holidays. The freshness workflow is separate and unchanged.
-    - cron: '30 3,7 * * 1-6'
+    # 2026-12-21 Paul：主力改由 VRT 公司電腦 10:30、14:30（週一到週五）跑同一支匯入（scripts/vrtpc/vrtpc-prod-import.ps1）。
+    # 這裡只當備援：柬埔寨 11:45、15:45（週一到週六）。只處理還是 pending 的檔，已匯入的不會再寫，所以不會重複。
+    # GitHub 的定時常晚好幾小時或不跑，晚跑也一樣只撿剩下的。程式本身會跳過柬埔寨國定假日。
+    - cron: '45 4,8 * * 1-6'
   workflow_dispatch:
 permissions:
   contents: read

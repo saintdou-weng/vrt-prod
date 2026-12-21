@@ -337,6 +337,15 @@ if ($Mode -eq 'Report') {
   [void]$lines.Add('📥 VRT 電腦收信匯入｜' + (Now-Cam).ToString('M/d HH:mm'))
   if ($State.PSObject.Properties['lastCollectError'] -and $State.lastCollectError) { [void]$lines.Add('🔴 收信失敗：' + $(if ($State.lastCollectError -eq 'OUTLOOK_NOT_SIGNED_IN') { 'Outlook 沒有登入信箱' } else { [string]$State.lastCollectError })) }
   if ($TgState.PSObject.Properties['lastError'] -and $TgState.lastError) { [void]$lines.Add('🔴 Telegram 沒有登入：要在這台電腦重新輸入登入碼') }
+  # 這台電腦 10:30／14:30 的匯入結果（vrtpc-prod-import.ps1 寫的 import-state.json）
+  $importFail = $false
+  $impPath = Join-Path $DataDir 'import-state.json'
+  if (Test-Path -LiteralPath $impPath) {
+    try {
+      $imp = Get-Content -LiteralPath $impPath -Raw -Encoding UTF8 | ConvertFrom-Json
+      if (-not $imp.ok -and $imp.mode -eq 'import' -and ([string]$imp.lastRunAt).StartsWith((Now-Cam).ToString('yyyy-MM-dd'))) { $importFail = $true; [void]$lines.Add('🔴 匯入沒跑成：' + [string]$imp.explain) }
+    } catch { }
+  }
   if ($pendingReport.Count -gt 0) { [void]$lines.Add('📨 郵件 ' + $mailNew.Count + ' 檔｜💬 Telegram ' + $tgNew.Count + ' 檔') }
   if ($big.Count -gt 0) { [void]$lines.Add('🟡 大檔待人工（超過 15 MB，已存這台電腦）' + $big.Count + ' 檔：' + (($big | Select-Object -First 3 | ForEach-Object { $_.fileName }) -join '、')) }
   if ($pendingReport.Count -gt 0) {
@@ -352,7 +361,7 @@ if ($Mode -eq 'Report') {
   if ($cloudErr) { [void]$lines.Add('⚠️ ' + $cloudErr) }
   # 只有缺資料、沒有新檔時，一天只在早上那次提醒，下午不重複
   $staleWorth = ($stale.Count -gt 0) -and ((Now-Cam).Hour -lt 12)
-  $worth = ($pendingReport.Count -gt 0) -or ($failed.Count -gt 0) -or ($big.Count -gt 0) -or ($TgState.PSObject.Properties['lastError'] -and $TgState.lastError) -or $staleWorth -or ($State.PSObject.Properties['lastCollectError'] -and $State.lastCollectError) -or $cloudErr
+  $worth = $importFail -or ($pendingReport.Count -gt 0) -or ($failed.Count -gt 0) -or ($big.Count -gt 0) -or ($TgState.PSObject.Properties['lastError'] -and $TgState.lastError) -or $staleWorth -or ($State.PSObject.Properties['lastCollectError'] -and $State.lastCollectError) -or $cloudErr
   $text = $lines -join "`n"
   Log ($text -replace "`n", ' · ')
   if ($worth -and -not $NoNotify -and -not $DryRun) {

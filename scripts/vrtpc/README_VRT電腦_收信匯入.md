@@ -1,6 +1,7 @@
 # VRT 公司電腦：生產郵件附件自動收、自動匯入 PROD（2026-12-21）
 
-Paul 12/21 決定：公司那台 ERP 電腦（DESKTOP-BKU0B70）專門自動下載生產郵件附件、定時匯入 PROD，
+Paul 12/21 決定：公司那台 ERP 電腦（DESKTOP-BKU0B70）專門自動下載生產郵件附件、定時匯入 PROD（排程都是**週一到週五**，
+週六日不開機；週六的信和 Telegram 檔，週一第一次會從上次收到的地方接著收、接著匯入，不重複），
 每次匯完發一則通知，有缺就提醒。**這台不分類郵件**；分類留在筆電 pw（GPT 管）。Telegram 收檔照舊。
 
 ## 流程（不用 AI、不用 Chrome）
@@ -8,7 +9,9 @@ Paul 12/21 決定：公司那台 ERP 電腦（DESKTOP-BKU0B70）專門自動下�
    因為筆電分類後信會被移到資料夾），只挑生產資料夾或主旨像生產報表的信，下載 xls/xlsx/xlsm/csv/pdf 附件，
    用 `prod-collector-upload.ps1` 送 PROD 雲端收件匣（狀態 pending）。不搬信、不刪信、不寄信。
    同一封信、同一個檔案（訊息 ID＋檔名＋SHA-256）只送一次；送失敗的下次自動重送，最多 5 次。
-2. **10:30、14:30 匯入**：GitHub vrt-prod 的「PROD inbox headless import」把收件匣檔案解析、寫進雲端、讀回核對。
+2. **10:30、14:30 匯入**（`vrtpc-prod-import.ps1`，12/21 起主力在這台）：跑和 GitHub 同一支 `scripts/prod-inbox-import.mjs`，
+   把收件匣檔案解析、寫進雲端、讀回核對；每次先抓 vrt-prod main 最新版、自我檢查過了才換新。
+   GitHub 的同一個匯入改成 11:45、15:45 備援（GitHub 定時常晚幾小時或不跑），只撿還沒匯入的檔，不重複。
    認不出、日期不對、會讓資料變少的檔案標成 **待確認（review）**，不會卡住其他檔案。
 3. **10:55、14:55 通知**（`-Mode Report`）：查這批檔案在雲端的狀態＋車縫/裁剪/QC 最新日期，發一則 Telegram：
    ✅ 已匯入幾檔（哪些模組）、🟡 待確認哪些、⏳ 雲端還沒匯入、🔴 上傳失敗、📅 雲端最新日期、⚠️ 缺資料。
@@ -22,13 +25,17 @@ Paul 12/21 決定：公司那台 ERP 電腦（DESKTOP-BKU0B70）專門自動下�
    - `VRT_GAS_URL`：PROD 平台 GAS `/exec` 網址（和 GitHub Secret 同一個）。
    - `VRT_INBOX_UPLOAD_KEY`：上傳專用金鑰，要和 Apps Script 屬性 `INBOX_UPLOAD_KEY` 相同（只能上傳附件，不能改雲端資料）。
    - `VRT_TG_BOT_TOKEN`、`VRT_TG_CHAT_ID`：發通知用，沿用原本 PROD 群組的 bot 和群組。
+   - `VRT_INBOX_WRITER_KEY`：匯入寫入金鑰，要和 Apps Script 屬性 `INBOX_WRITER_KEY`、GitHub Secret 三個完全相同（前後不能有空白或換行）。
+   - 另外要裝 Node.js 22 以上：`winget install OpenJS.NodeJS.LTS`，裝完重開 PowerShell，`node -v` 要 v22 以上。
+   - 把 `scripts/vrtpc/vrtpc-prod-import.ps1` 也放進 `C:\VRT\prod-mail`。先跑 `... vrtpc-prod-import.ps1 -CheckOnly`：
+     要看到 `CHECK OK: ready for import`；看到「金鑰被雲端拒絕」就是三個地方的金鑰不一樣。
 3. Outlook 要先登入公司信箱（Paul 說有人可以登入）。登入後跑：
    `powershell -ExecutionPolicy Bypass -File C:\VRT\prod-mail\vrtpc-prod-mail.ps1 -Mode Check`
    要看到信箱名稱、生產資料夾清單、收件匣最新一封信的時間。
 4. 先試跑不上傳：`... -Mode Collect -DryRun -SinceDate 2026-12-16`，看下載了哪些檔（`C:\VRT\prod-mail\data\attachments`）。
 5. 確認無誤再正式跑一次：`... -Mode Collect -SinceDate 2026-12-16`，等 10:30/14:30 匯入後 `... -Mode Report`。
 6. 登記排程：`powershell -ExecutionPolicy Bypass -File C:\VRT\prod-mail\vrtpc-install.ps1`
-   （只加 `\VRT\VRT PROD 收信`、`\VRT\VRT PROD 匯入通知` 兩個，不動 ERP/BEST 等既有排程）。
+   （加 `\VRT\VRT PROD Telegram 收檔`、`收信`、`匯入`、`匯入通知`，週一到週五；不動 ERP/BEST 等既有排程）。
    移除：`vrtpc-install.ps1 -Uninstall`（檔案和台帳保留）。
 
 ## Telegram 收檔（12/21 加入，同一個收件匣、同一則通知）
@@ -50,10 +57,11 @@ Paul 12/21 決定：公司那台 ERP 電腦（DESKTOP-BKU0B70）專門自動下�
   程式只讀主旨、收信時間、附件，不讀寄件人地址和內文。
 - 生產資料夾名稱和主旨關鍵字在 `vrtpc-config.json`，要加減直接改這個檔。
 - 筆電 pw 的附件下載和 PROD 匯入，要等這台實測成功後才請 GPT 停掉（避免重複）。筆電的程式、排程、台帳都保留不刪。
-- 選用：`localImportFallback: true` 時，如果 GitHub 排程沒跑，這台會自己跑匯入（需要 Node 22、
-  `VRT_INBOX_WRITER_KEY`、把 vrt-prod 放在 `C:\VRT\prod-mail\repo`）。預設關閉，避免兩邊同時寫。
+- `localImportFallback` 保持 false：12/21 起匯入已經是這台的固定排程（`VRT PROD 匯入`），不需要通知時再補跑。
 
 ## 現在擋住的地方（12/21）
 - Apps Script 要設好 `INBOX_UPLOAD_KEY`（上傳金鑰）和正確的 `INBOX_WRITER_KEY`（共用台帳第 14 項，GPT），
   否則上傳或匯入會失敗，資料不會被改動。
-- GitHub 的匯入排程 12/21 10:30 沒有被觸發（vrt-prod Actions 看不到任何一次執行），要追。
+- GitHub 的匯入排程 12/21 10:30 沒有被觸發（執行次數 0），11:15 斷線檢查 12/20、12/21 也沒跑 → 主力改由這台電腦觸發。
+- `scripts/inbox-content-policy.json` 的 status 還是「implementation-in-progress-do-not-enable-production-writes」，
+  匯入程式看到這個會停（CONTENT_POLICY_ADAPTERS_INCOMPLETE），金鑰對了也一樣，要 Paul 同意後才改成 accepted。
