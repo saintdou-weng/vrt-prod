@@ -7,7 +7,7 @@
 
 - 登入檔（session）只存在這台電腦 C:\\VRT\\prod-mail\\tg\\，不上傳、不進 GitHub。
 - 雲端已有同指紋的檔（GAS 機器人已收到的）不再上傳；超過 15 MB 的檔先存本機，在通知列為「大檔待人工」。
-- 每個新檔按一個表情：從一大組 OK／謝謝／收到類表情隨機挑，Paul 已經按過的不再按。
+- 每個新檔按一個表情：只從正面表情（讚、加油、收到、感謝這類）隨機挑，Paul 已經按過的不再按。
 - 結果寫進 data\\tg-ledger.json，匯入通知（vrtpc-prod-mail.ps1 -Mode Report）會跟郵件一起報。
 需要：pip install telethon；使用者環境變數 VRT_TG_API_ID、VRT_TG_API_HASH（my.telegram.org 的 App），VRT_GAS_URL、VRT_INBOX_UPLOAD_KEY。
 """
@@ -33,6 +33,8 @@ STATE = os.path.join(DATA, 'tg-state.json')
 UPLOADER = os.path.join(HERE, 'prod-collector-upload.ps1')
 MAX_UPLOAD = 15 * 1024 * 1024
 CAM = dt.timezone(dt.timedelta(hours=7))
+# Paul 12/21：只按正面表情（讚、加油、收到、感謝這類）。設定檔裡不在這份清單的表情一律不用。
+POSITIVE = {'👍', '👌', '🙏', '👏', '🔥', '💯', '🤝', '🏆', '🎉', '🫡', '✍', '🆒', '❤', '🤗', '🤩'}
 
 
 def load(path, default):
@@ -111,7 +113,7 @@ def already_reacted(msg):
 
 
 async def react(client, chat, msg, functions, types):
-    pool = list(TG.get('reactions') or ['👍'])
+    pool = [x for x in (TG.get('reactions') or []) if x in POSITIVE] or ['👍']
     random.shuffle(pool)
     for emo in pool[:6]:  # 群組限制某些表情時換下一個
         try:

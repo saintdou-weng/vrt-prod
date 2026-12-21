@@ -34,7 +34,7 @@ Paul 12/21 決定：公司那台 ERP 電腦（DESKTOP-BKU0B70）專門自動下�
 ## Telegram 收檔（12/21 加入，同一個收件匣、同一則通知）
 - `vrtpc-telegram.py` 用 **Paul 自己的 Telegram 帳號** 在背景收生產群組（`vrtpc-config.json` 的 `telegram.chatIds`／`chatTitles`）的檔案，
   不用開 Telegram 視窗。排程 10:05、14:05（在郵件收信前）。
-- 每個新檔從一大組 OK／謝謝／收到類表情隨機按一個；Paul 已按過、或 Paul 自己傳的檔不按。
+- 每個新檔只從正面表情（讚、加油、收到、感謝這類）隨機按一個；Paul 已按過、或 Paul 自己傳的檔不按。
 - 雲端已有同指紋（GAS 的機器人已收）的檔不再上傳；超過 15 MB 的檔存在 `C:\VRT\prod-mail\data\telegram`，通知列為「大檔待人工」
   （雲端收件匣單檔上限 15 MB）。機器人本身只能收 20 MB 以下、也不能用 Paul 的名義按表情，所以主力是帳號。
 - 安裝：`pip install telethon`；到 my.telegram.org 建一個 App 拿 api_id、api_hash，設使用者環境變數 `VRT_TG_API_ID`、`VRT_TG_API_HASH`；
