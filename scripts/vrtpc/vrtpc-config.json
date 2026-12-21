@@ -6,21 +6,72 @@
   "firstRunLookbackDays": 3,
   "overlapMinutes": 120,
   "maxAttempts": 5,
-  "extensions": [".xls", ".xlsx", ".xlsm", ".xlsb", ".csv", ".pdf"],
+  "extensions": [
+    ".xls",
+    ".xlsx",
+    ".xlsm",
+    ".xlsb",
+    ".csv",
+    ".pdf"
+  ],
   "storeNameContains": [],
-  "skipFolders": ["Deleted Items", "刪除的郵件", "已刪除的郵件", "Junk", "Junk Email", "垃圾郵件", "Sent Items", "寄件備份", "已傳送的郵件", "Outbox", "寄件匣", "Drafts", "草稿", "RSS", "Sync Issues", "同步處理問題", "Conversation History", "Archive", "封存"],
+  "skipFolders": [
+    "Deleted Items",
+    "刪除的郵件",
+    "已刪除的郵件",
+    "Junk",
+    "Junk Email",
+    "垃圾郵件",
+    "Sent Items",
+    "寄件備份",
+    "已傳送的郵件",
+    "Outbox",
+    "寄件匣",
+    "Drafts",
+    "草稿",
+    "RSS",
+    "Sync Issues",
+    "同步處理問題",
+    "Conversation History",
+    "Archive",
+    "封存"
+  ],
   "productionFolders": [
-    "sewing", "cutting", "qc", "ie-smv", "weekly order", "shipping schedule", "adi spreadsheet",
-    "vestis spreadsheet", "total pur", "buyer po", "fabric", "greige", "bom", "spare parts", "prd_生產"
+    "sewing",
+    "cutting",
+    "qc",
+    "ie-smv",
+    "weekly order",
+    "shipping schedule",
+    "adi spreadsheet",
+    "vestis spreadsheet",
+    "total pur",
+    "buyer po",
+    "fabric",
+    "greige",
+    "bom",
+    "spare parts",
+    "prd_生產"
   ],
   "subjectPattern": "(?i)(sewing|車縫|cutting|裁剪|\\bqc\\b|final ?qc|inspection|\\bie\\b|smv|daily output|production|生產|weekly order|outstanding order|shipping schedule|spreadsheet|\\bpo ?#|purchase order|fabric|greige|胚布|布料|\\bbom\\b|spare parts|零件)",
   "excludeSubjectPattern": "(?i)(printed main label|payslip|salary|薪資|invoice from|statement of account)",
   "expectedDaily": [
-    { "tool": "sewing", "name": "車縫" },
-    { "tool": "cutting", "name": "裁剪" },
-    { "tool": "qc", "name": "QC" }
+    {
+      "tool": "sewing",
+      "name": "車縫"
+    },
+    {
+      "tool": "cutting",
+      "name": "裁剪"
+    },
+    {
+      "tool": "qc",
+      "name": "QC"
+    }
   ],
   "maxMissingWorkdays": 1,
   "holidaysFile": "data_freshness_holidays.json",
-  "localImportFallback": false
+  "localImportFallback": false,
+  "filePattern": "(?i)(sewing|車縫|daily ?output|output|garment|apron|\\beff|cutting|裁剪|\\bqc\\b|final ?qc|inspection|end ?line|defect|smv|\\bobd\\b|time study|line balanc|approved|open order|weekly order|shipping schedule|customer statistics|fabric stock|greige|production plan|fg stock|\\bbom\\b|needle|spare ?parts?|vrt.*std)",
+  "excludeFilePattern": "(?i)(label)"
 }

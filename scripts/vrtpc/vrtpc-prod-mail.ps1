@@ -177,9 +177,18 @@ if ($Mode -eq 'Collect') {
         if ($it.ReceivedTime -lt $sinceLocal) { break }
         if ($it.Attachments.Count -gt 0) {
           $subject = [string]$it.Subject
-          $relevant = $isProd -or ($subject -match $Cfg.subjectPattern)
-          if ($subject -match $Cfg.excludeSubjectPattern) { $relevant = $false }
-          if (-not $relevant) { $c.ignored++ }
+          # 生產資料夾、主旨像生產報表、或附件檔名像生產報表，三個中一個就收；標籤訂單等排除
+          $mailRelevant = $isProd -or ($subject -match $Cfg.subjectPattern)
+          $anyFile = $false
+          if (-not ($subject -match $Cfg.excludeSubjectPattern)) {
+            for ($j = 1; $j -le $it.Attachments.Count; $j++) {
+              $an = [string]$it.Attachments.Item($j).FileName
+              if ($an -match $Cfg.excludeFilePattern) { continue }
+              if ($exts -notcontains [IO.Path]::GetExtension($an).ToLowerInvariant()) { continue }
+              if ($mailRelevant -or ($an -match $Cfg.filePattern)) { $anyFile = $true }
+            }
+          }
+          if (-not $anyFile) { $c.ignored++ }
           else {
             $c.mails++
             $msgId = Get-MessageId $it
@@ -195,6 +204,8 @@ if ($Mode -eq 'Collect') {
               $name = [string]$att.FileName
               $ext = [IO.Path]::GetExtension($name).ToLowerInvariant()
               if ($exts -notcontains $ext) { continue }
+              if ($name -match $Cfg.excludeFilePattern) { continue }
+              if (-not $mailRelevant -and -not ($name -match $Cfg.filePattern)) { continue }
               $c.files++
               $local = Join-Path $dir ($rt.ToString('yyyyMMdd_HHmmss') + '_' + $i + '_' + (Safe-Name $name))
               if (-not (Test-Path -LiteralPath $local)) { $att.SaveAsFile($local) }
