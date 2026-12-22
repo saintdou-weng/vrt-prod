@@ -30,7 +30,7 @@
 /* v4.52 異常提醒：每頁都載（款號／PO／機台旁出現 ⚠️） */(function(){try{if(window.VRTAnomaly||document.querySelector('script[src*="vrt-anomaly-v1.js"]'))return;var s=document.createElement('script');s.src='vrt-anomaly-v1.js?v=1.0.0';(document.head||document.documentElement).appendChild(s)}catch(e){}})();
 (function(){try{if(window.VRTLink||document.querySelector('script[src*="vrt-link-v1.js"]'))return;var s=document.createElement('script');s.src='vrt-link-v1.js?v=4.34.0';(document.head||document.documentElement).appendChild(s)}catch(e){}})();
 /* v4.47（Paul 11/22）每一頁上方都有 🎵 放鬆音樂的 ON/OFF 小開關（預設關）；程式共用 PSJERP 的 music.js，各平台同一份 */
-(function(){try{if(window.__VRT_MUSIC||document.querySelector('script[src*="/PSJERP/music.js"]'))return;var s=document.createElement('script');s.src='https://saintdou-weng.github.io/PSJERP/music.js?v=20261213.1&h='+Math.floor(Date.now()/36e5);s.defer=true;(document.head||document.documentElement).appendChild(s)}catch(e){}})();
+(function(){try{if(window.__VRT_MUSIC||document.querySelector('script[src*="/PSJERP/music.js"]'))return;var s=document.createElement('script');s.src='https://saintdou-weng.github.io/PSJERP/music.js?v=20261222.ink2&h='+Math.floor(Date.now()/36e5);s.defer=true;(document.head||document.documentElement).appendChild(s)}catch(e){}})();
 
 /* legible：字與底色對比不足自動加深、卡片微浮（Paul 11/27）。一支檔案在 ac-admin/shared/legible.js */(function(){try{if(window.VRTLegible||document.querySelector('script[src*="legible.js"]'))return;var s=document.createElement("script");s.src="https://saintdou-weng.github.io/ac-admin/shared/legible.js?v=1.2.0";s.async=true;(document.head||document.documentElement).appendChild(s)}catch(e){}})();
 
@@ -110,20 +110,20 @@ const st=d.createElement('style');st.textContent=css+
 function unifySurface(){
 const a=colors[prefs.card]?.[0],b=colors[prefs.card2]?.[0],ratio=Math.max(0,Math.min(1,(+prefs.cardblend||0)/100)),c=mix(a,b,ratio),preset=currentCardGradient();
 const legacy=H.classList.contains('vp-acc')&&/^#[0-9a-f]{6}$/i.test(H.style.getPropertyValue('--vp-acc').trim())?H.style.getPropertyValue('--vp-acc').trim():null;
-const shade=c||(legacy?mix('#ffffff',legacy,.25):null);
+const rawShade=c||(legacy?mix('#ffffff',legacy,.25):null),rawStops=rawShade?(preset?[mix(a,b,Math.max(0,ratio*2-1)),mix(a,b,Math.min(1,ratio*2))]:[rawShade]):[],readable=window.PSJReadableInk?.tone(rawStops),cs=rawStops.length?(readable?.stops||rawStops):[],shade=cs.length?cs.reduce((a,b,i)=>i?mix(a,b,1/(i+1)):b,null):null;
 const css=':is(button:not([disabled]),a.btn,label.btn,[role=button],.btn,.hbtn,.header-btn,.tool-btn,.tab,.tab-btn,.fab,.hd-tile,.hd-box,.card,.panel,.box,.kpi,.stat,.stat-card,.kpi-card,.sum-card,.recordCard,.tile,.module-card,.chart-card,.chart-box,.kpis>div,[data-vrt-surface]):not(#vpPanel *):not(#vmPanel *):not(#vmBox *):not(dialog *):not(.drawer *):not(.modal *):not(.vv-heat *):not(.vx-waffle *):not([data-vx-status]):not([data-vrt-surface-ignore]):not([data-vrt-surface-ignore] *):not(.danger):not(.dng):not(.btn-danger):not(.err):not(.br):not([role=switch]):not(#vmToggle):not(#vpBtn)';
 function paint(doc){if(!doc?.head)return;const h=doc.documentElement;let style=doc.getElementById('psj-shared-surface-v18');if(!style){style=doc.createElement('style');style.id='psj-shared-surface-v18';doc.head.append(style)}
-if(!shade){if(style.textContent)style.textContent='';if(h.dataset.psjLinkedSurface==='1')delete h.dataset.psjLinkedSurface;return}
+if(!shade){if(style.textContent)style.textContent='';if(h.dataset.psjLinkedSurface==='1')delete h.dataset.psjLinkedSurface;window.PSJReadableInk?.sync(doc,css,[],'');return}
 if(h.dataset.psjLinkedSurface!=='1')h.dataset.psjLinkedSurface='1';
-const n=parseInt(shade.slice(1),16),light=((n>>16)*.2126+((n>>8)&255)*.7152+(n&255)*.0722)>135,ink=light?'#172332':'#f4f7fb',glass=prefs.material==='glass',alpha=Math.max(25,Math.min(85,+prefs.glassOpacity||55)),flat=prefs.depth==='none'||prefs.relief==='flat',fill=glass?'color-mix(in srgb,'+shade+' '+alpha+'%,transparent)':shade;
-const texture=flat?'none':prefs.material==='matte'?'linear-gradient(150deg,#ffffff18,#0000000b)':'linear-gradient(145deg,#ffffff38,transparent 42%,#14283c12 82%,#ffffff15)';
-const gA=preset?mix(a,b,Math.max(0,ratio*2-1)):null,gB=preset?mix(a,b,Math.min(1,ratio*2)):null;
-const tint=x=>glass?'color-mix(in srgb,'+x+' '+alpha+'%,transparent)':x;
+const n=parseInt(shade.slice(1),16),light=((n>>16)*.2126+((n>>8)&255)*.7152+(n&255)*.0722)>135,ink=readable?.ink||(light?'#172332':'#f4f7fb'),glass=prefs.material==='glass',alpha=Math.max(25,Math.min(85,+prefs.glassOpacity||55)),flat=prefs.depth==='none'||prefs.relief==='flat';const bg=colors[prefs.first]?.[0]||window.PSJReadableInk?.rgb(doc.body?doc.defaultView.getComputedStyle(doc.body).backgroundColor:'')||'#e4eaf0';let op=glass?alpha/100:1;while(glass&&op<1&&window.PSJReadableInk&&Math.min(...cs.map(x=>PSJReadableInk.contrast(ink,mix(bg,x,op))))<4.5)op=Math.min(1,op+.05);const fill=glass?'color-mix(in srgb,'+shade+' '+(op*100)+'%,transparent)':shade;
+const texture=flat?'none':ink==='#ffffff'?'linear-gradient(145deg,#00000012,transparent 42%,#00000016 82%,#ffffff08)':prefs.material==='matte'?'linear-gradient(150deg,#ffffff18,#0000000b)':'linear-gradient(145deg,#ffffff30,transparent 42%,#14283c08 82%,#ffffff12)';
+const gA=preset?cs[0]:null,gB=preset?cs[1]:null;
+const tint=x=>glass?'color-mix(in srgb,'+x+' '+(op*100)+'%,transparent)':x;
 const surfaceTexture=preset?(texture==='none'?'':texture+',')+'linear-gradient(135deg,'+tint(gA)+','+tint(gB)+')':texture;
 const shadow=flat?'none':prefs.relief==='inset'?'inset 3px 4px 8px #23334755,inset -2px -2px 4px #fff8':'inset 0 2px 2px #fff8,inset 0 -2px 4px #23334730,0 3px 0 #53647844,0 5px 8px #20354925';
 const rule='html:root[data-psj-linked-surface="1"] body:is(body,#psj-shared-surface-priority) '+css;
-const next=rule+'{background-color:'+fill+'!important;background-image:'+surfaceTexture+'!important;color:'+(preset?'#172332':ink)+'!important;box-shadow:'+shadow+'!important;'+(preset?'border-color:#8194a8!important;':'')+(glass?'backdrop-filter:blur(2px)!important;':'')+'}'+rule+':is(.on,.active,[aria-selected=true],[aria-pressed=true]){outline:2px solid '+(light?'#52778a':'#d1e1eb')+'!important;outline-offset:-2px;font-weight:750}';
-if(style.textContent!==next)style.textContent=next;
+const next=rule+'{background-color:'+fill+'!important;background-image:'+surfaceTexture+'!important;color:'+(ink)+'!important;box-shadow:'+shadow+'!important;'+(preset?'border-color:#8194a8!important;':'')+(glass?'backdrop-filter:blur(2px)!important;':'')+'}'+rule+':is(.on,.active,[aria-selected=true],[aria-pressed=true]){outline:2px solid '+(light?'#52778a':'#d1e1eb')+'!important;outline-offset:-2px;font-weight:750}';
+if(style.textContent!==next)style.textContent=next;window.PSJReadableInk?.sync(doc,css,glass?cs.map(x=>mix(bg,x,op)):cs,ink);
 }
 paint(d);for(const fr of d.querySelectorAll('iframe.pframe')){try{if(!fr.dataset.prodSurfaceHook){fr.dataset.prodSurfaceHook='1';fr.addEventListener('load',()=>unifySurface())}paint(fr.contentDocument)}catch(e){}}
 }
@@ -254,4 +254,4 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',boot,{once:tru
 }catch(e){}})();
 
 /* Scoped compact toolbar on existing PSJ layouts. */
-(()=>{const d=document,id='psj-compact-tools-loader-v1';if(window.top!==window.self||d.getElementById(id)||d.querySelector('script[src*="psj-compact-tools-v1.js"]')||new URLSearchParams(location.search).has('qr'))return;const s=d.createElement('script');s.id=id;s.src='/ac-admin/shared/psj-compact-tools-v1.js?v=20261220.allrow1';s.defer=true;(d.head||d.documentElement).append(s);})();
+(()=>{const d=document,id='psj-compact-tools-loader-v1';if(window.top!==window.self||d.getElementById(id)||d.querySelector('script[src*="psj-compact-tools-v1.js"]')||new URLSearchParams(location.search).has('qr'))return;const s=d.createElement('script');s.id=id;s.src='/ac-admin/shared/psj-compact-tools-v1.js?v=20261222.fit2';s.defer=true;(d.head||d.documentElement).append(s);})();
