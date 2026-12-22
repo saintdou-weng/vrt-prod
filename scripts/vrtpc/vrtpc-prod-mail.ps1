@@ -335,6 +335,12 @@ if ($Mode -eq 'Report') {
   $waiting = @($pendingReport | Where-Object { $_.cloudStatus -eq 'pending' -or $_.cloudStatus -eq 'missing' -or -not $_.cloudStatus })
   $lines = New-Object System.Collections.ArrayList
   [void]$lines.Add('📥 VRT 電腦收信匯入｜' + (Now-Cam).ToString('M/d HH:mm'))
+  # 收信要 Windows 已登入（Outlook）；這一輪該收而沒收，多半是停電重開機後還沒人登入
+  $nowC = Now-Cam
+  $expected = if ($nowC.Hour -ge 14) { $nowC.Date.AddHours(14).AddMinutes(10) } else { $nowC.Date.AddHours(10).AddMinutes(10) }
+  $lastC = $null; if ($State.PSObject.Properties['lastCollect'] -and $State.lastCollect) { $lastC = [DateTime]::Parse([string]$State.lastCollect) }
+  $collectMissed = (Is-Workday $nowC.Date $Holidays) -and ($nowC -gt $expected.AddMinutes(20)) -and (-not $lastC -or $lastC -lt $expected.AddMinutes(-5))
+  if ($collectMissed) { [void]$lines.Add('🔴 這一輪郵件沒收：公司電腦還沒登入 Windows（停電重開機後要登入一次）；Telegram 和匯入照常') }
   if ($State.PSObject.Properties['lastCollectError'] -and $State.lastCollectError) { [void]$lines.Add('🔴 收信失敗：' + $(if ($State.lastCollectError -eq 'OUTLOOK_NOT_SIGNED_IN') { 'Outlook 沒有登入信箱' } else { [string]$State.lastCollectError })) }
   if ($TgState.PSObject.Properties['lastError'] -and $TgState.lastError) { [void]$lines.Add('🔴 Telegram 沒有登入：要在這台電腦重新輸入登入碼') }
   # 這台電腦 10:30／14:30 的匯入結果（vrtpc-prod-import.ps1 寫的 import-state.json）
@@ -361,7 +367,7 @@ if ($Mode -eq 'Report') {
   if ($cloudErr) { [void]$lines.Add('⚠️ ' + $cloudErr) }
   # 只有缺資料、沒有新檔時，一天只在早上那次提醒，下午不重複
   $staleWorth = ($stale.Count -gt 0) -and ((Now-Cam).Hour -lt 12)
-  $worth = $importFail -or ($pendingReport.Count -gt 0) -or ($failed.Count -gt 0) -or ($big.Count -gt 0) -or ($TgState.PSObject.Properties['lastError'] -and $TgState.lastError) -or $staleWorth -or ($State.PSObject.Properties['lastCollectError'] -and $State.lastCollectError) -or $cloudErr
+  $worth = $collectMissed -or $importFail -or ($pendingReport.Count -gt 0) -or ($failed.Count -gt 0) -or ($big.Count -gt 0) -or ($TgState.PSObject.Properties['lastError'] -and $TgState.lastError) -or $staleWorth -or ($State.PSObject.Properties['lastCollectError'] -and $State.lastCollectError) -or $cloudErr
   $text = $lines -join "`n"
   Log ($text -replace "`n", ' · ')
   if ($worth -and -not $NoNotify -and -not $DryRun) {
