@@ -416,7 +416,7 @@
       Object.assign(r,{paper:{from:r.name,form:out[0].form},name:out[0].name,u8:out[0].u8,size:out[0].u8.length,type:out[0].type,module:out[0].module,reason:L('紙本表單 → ','paper form → ')+mz(out[0].module)});rows.splice(rows.indexOf(r)+1,0,...extra)}}
     finally{busy=false}}
   async function go(gopt){gopt=gopt||{};await paperFirst();const P=plan();if(!P.sel.length||busy)return;busy=true;els.go.disabled=true;const here=pageModule();const batch='b'+Date.now().toString(36);const result={here:null,away:{},at:new Date().toISOString()};
-    try{for(const m of Object.keys(P.by)){const list=P.by[m];if(sourceModules.has(m)){await sourceSave(m,list);(result.sources||(result.sources={}))[m]=list.length;continue;}if(['prodplan','custstats','monthship'].includes(m)){try{if(!g.VRTReportSources)await loadJs('vrt-report-source-archive-v1.js?v=20261223.1');for(const r of list)if(/\.(xlsx|xlsb|xlsm|xls)$/i.test(r.name))await g.VRTReportSources.save(m,toFile(r))}catch(e){console.warn('Report source archive not saved; original import still proceeds',e)}}
+    try{for(const m of Object.keys(P.by)){const list=P.by[m];if(sourceModules.has(m)){await sourceSave(m,list);(result.sources||(result.sources={}))[m]=list.length;continue;}if(['prodplan','custstats','monthship'].includes(m)){try{if(!g.VRTReportSources)await loadJs('vrt-report-source-archive-v1.js?v=20261223.2');for(const r of list)if(/\.(xlsx|xlsb|xlsm|xls)$/i.test(r.name))await g.VRTReportSources.save(m,toFile(r))}catch(e){console.warn('Report source archive not saved; original import still proceeds',e)}}
         if(m==='photos'){let items=!!(g.VRTPhotoItems&&g.VRTPhotoItems.full);try{items=items||!!(g.parent&&g.parent!==g&&g.parent.VRTPhotoItems&&g.parent.VRTPhotoItems.full)}catch(_){}
           /* Excel 照片表：表頭有類別、編號，在這一頁就能匯入；只有「檔名＝編號」的照片而這一頁沒有物品清單 → 交給入口頁（有全部的料號、款號、機台清單可以對） */
           /* v4.40：要有完整清單才對得準（零件、款式、機台用名稱對）→ 入口頁或入口頁裡的子頁面就地匯入；QC 頁（瑕疵清單）也可以；其他頁交給入口頁 */
@@ -469,7 +469,7 @@
   /* ── handoff: files waiting for another page ── */
   const sourceModules=new Set(['yearlyorder','fabricarrival','reportref']);
   async function pending(){try{const a=await idb.all('handoff');if(!Array.isArray(a))return [];for(const h of a){const m=routeName(h.name);if(sourceModules.has(m)&&accepts(m,h.name)&&h.module!==m){h.module=m;await idb.put('handoff',h);const l=await idb.get('ledger',h.hash);if(l&&l.status==='queued')await idb.put('ledger',{...l,module:m});}}return a;}catch(_){return []}}
-  async function sourceSave(m,list){if(!g.VRTReportSources)await loadJs('vrt-report-source-archive-v1.js?v=20261223.1');if(m!=='reportref'||list.some(r=>/\.docx$/i.test(r.name)))await needX();for(const r of list){await g.VRTReportSources.save(m,toFile(r));await record(r,m,'done');}}
+  async function sourceSave(m,list){if(!g.VRTReportSources)await loadJs('vrt-report-source-archive-v1.js?v=20261223.2');if(m!=='reportref'||list.some(r=>/\.docx$/i.test(r.name)))await needX();for(const r of list){await g.VRTReportSources.save(m,toFile(r));await record(r,m,'done');}}
   function paintPending(){return paintPending0().catch(e=>{try{console.warn('[smart import]',e&&e.message||e)}catch(_){}})}
   async function paintPending0(){const all=await pending();const by={};all.forEach(h=>(by[h.module]=by[h.module]||[]).push(h));const here=pageModule();const mods=Object.keys(by);
     if(els.n){els.n.textContent=all.length;els.n.title=L('本機已分派、待各模組處理的檔案；不與雲端收件數相加','Files routed on this device; do not add to the cloud inbox count');els.n.classList.toggle('on',all.length>0)}if(!els.pend)return;
