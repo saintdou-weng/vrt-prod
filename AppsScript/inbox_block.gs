@@ -21,6 +21,7 @@ const INBOX_MAX_BYTES_ = 20 * 1024 * 1024;
 /* v4.9: same order and patterns as the web 智慧匯入 (vrt-smart-import-v1.js ROUTES) — cutting reports are checked BEFORE the generic
    'daily output' (a 'Daily Output & Eff% Cutting Report' used to land in sewing); ext = module by file type (customer PO PDFs → orders). */
 const INBOX_ROUTES = [
+  { re:/anomaly|abnormal|exception\s*message|chargeback|dye.?lot|surcharge|debit.?note/i, module:'anomaly', page:'vrt_anomaly_v1.html', zh:'Order exceptions' },
   { re:/daily\s*needles?|needles?\s*change|換針/i,                       module:'spareparts',    page:'vrt_spare_parts_v2.html',                       zh:'機修零件（換針）' },
   { re:/spare\s*parts?|part\s*change|換件|machine\s*parts?\s*stock/i,    module:'spareparts',    page:'vrt_spare_parts_v2.html',                       zh:'機修零件（換件）' },
   { re:/final\s*qc|end-?line|top\s*\d?\s*defect|qc\s*inspection/i,     module:'qc',            page:'vrt_final_qc_v1.html',                          zh:'Final QC' },
@@ -41,7 +42,7 @@ const INBOX_ROUTES = [
   { re:/\bpo\s*#?\s*\d{5,}|purchase\s*orders?/i,                        module:'podelivery',    page:'VRT_PO_Delivery_Control_Center.html',           zh:'PO 交期（採購單）', ext:{pdf:'orders',msg:'orders',eml:'orders'} },
   { re:/statement|invoice|對帳|receipt|收據/i,                            module:'spareparts',    page:'vrt_spare_parts_v2.html',                       zh:'機修零件（對帳單）' },
 ];
-const INBOX_PAGES_={spareparts:['vrt_spare_parts_v2.html','機修零件'],qc:['vrt_final_qc_v1.html','Final QC'],orders:['orders_v3.html','訂單週報／客戶 PO'],monthship:['vrt_monthly_shipping_control_center_v1.html','月出貨'],custstats:['vrt_customer_statistics_control_center_v1.html','客戶統計'],shipping:['shipping_v2.html','出貨排程'],fabricstock:['vrt_fabric_stock_control_v1.html','布料庫存'],fabricdelivery:['vrt_fabric_delivery_greige_center_v1.html','胚布中心'],cuttingplan:['cutting_plan_v2.html','裁剪計劃'],prodplan:['production_plan_capacity_v1.html','排單產能'],fg:['VRT_FG_Inventory_Management_v1.html','FG 成品'],cutting:['cutting_v3.html','裁剪'],sewing:['sewing_v5.html','車縫'],ie:['ie_smv_report_v2_1.html','IE／SMV'],smv:['smv_manager_v5_final.html','SMV 管理'],bom:['VRT_BOM_Management_v2_AI.html','BOM'],podelivery:['VRT_PO_Delivery_Control_Center.html','PO 交期'],erplink:['vrt_erp_link_v1.html','ERP 對照']};
+const INBOX_PAGES_={anomaly:['vrt_anomaly_v1.html','Order exceptions'],spareparts:['vrt_spare_parts_v2.html','機修零件'],qc:['vrt_final_qc_v1.html','Final QC'],orders:['orders_v3.html','訂單週報／客戶 PO'],monthship:['vrt_monthly_shipping_control_center_v1.html','月出貨'],custstats:['vrt_customer_statistics_control_center_v1.html','客戶統計'],shipping:['shipping_v2.html','出貨排程'],fabricstock:['vrt_fabric_stock_control_v1.html','布料庫存'],fabricdelivery:['vrt_fabric_delivery_greige_center_v1.html','胚布中心'],cuttingplan:['cutting_plan_v2.html','裁剪計劃'],prodplan:['production_plan_capacity_v1.html','排單產能'],fg:['VRT_FG_Inventory_Management_v1.html','FG 成品'],cutting:['cutting_v3.html','裁剪'],sewing:['sewing_v5.html','車縫'],ie:['ie_smv_report_v2_1.html','IE／SMV'],smv:['smv_manager_v5_final.html','SMV 管理'],bom:['VRT_BOM_Management_v2_AI.html','BOM'],podelivery:['VRT_PO_Delivery_Control_Center.html','PO 交期'],erplink:['vrt_erp_link_v1.html','ERP 對照']};
 function inboxRoutes_(){
   let extra=[]; try{ const raw=PropertiesService.getScriptProperties().getProperty('INBOX_ROUTES_JSON'); if(raw) extra=JSON.parse(raw).map(x=>({re:new RegExp(x.re,'i'),module:x.module,page:x.page||'',zh:x.zh||x.module,custom:true})); }catch(e){ console.warn('INBOX_ROUTES_JSON invalid: '+e); }
   return extra.concat(INBOX_ROUTES);
@@ -134,7 +135,17 @@ function inboxGmailPollCore_(){
     const subj=m.getSubject()||''; const subjDate=(TGS&&TGS.anyDate&&(subj.match(/\d{4}-\d{2}-\d{2}/)||[])[0])||'';
     const e={id:'ib_'+Utilities.formatDate(when,CFG.TZ,'yyyyMMddHHmmss')+'_'+mid.slice(-6)+'_'+added,receivedAt:Utilities.formatDate(when,CFG.TZ,"yyyy-MM-dd'T'HH:mm:ss"),group:'Email',chatId:'',messageId:mid,sender:m.getFrom(),fileName,size:att.getSize(),mime:att.getContentType(),fileUniqueId:uid,module:route.module,moduleZh:route.zh,page:route.page,status:'pending',driveId:'',note:'',source:'email',subject:subj.slice(0,200),subjectDate:subjDate};
     if(att.getSize()>INBOX_MAX_BYTES_){ e.status='skipped'; e.note='over 20 MB'; } else { try{ const blob=att.copyBlob().setName(fileName); e.contentHash=inboxHash_(blob.getBytes()); const prev=inboxFindHash_(q,e.contentHash); if(!inboxDupNote_(e,prev)) { const f=inboxFolder_('Email',date).createFile(blob); e.driveId=f.getId(); } }catch(err){ e.status='error'; e.note=String(err&&err.message||err); } }
-    q.push(e); seen.add(uid); added++; inboxSheetAppend_(e); }); }); });
+    q.push(e); seen.add(uid); added++; inboxSheetAppend_(e); });
+    // Capture the original message once, not just its attachments, within the
+    // already authorized Gmail query. Latest content only; no mailbox changes.
+    const uid='gmmsg_'+mid; if(seen.has(uid))return;
+    const subj=m.getSubject()||'', latest=String(m.getPlainBody()||'').split(/^\s*(?:From:|On .{1,200} wrote:|[- ]{2,}Original Message[- ]*|>)/im)[0];
+    if(!/chargeback|dye\s?lot\s*(?:cost|charge|fee)|small\s*dye.?lot|surcharge|debit note|extra cost|additional cost|mou?ld fee|quality complaint|customer complaint|SCAR|CAPA|MOQ.{0,40}(?:fee|charge|cost)/i.test(subj+'\n'+latest))return;
+    const when=m.getDate(), date=Utilities.formatDate(when,CFG.TZ,'yyyy-MM-dd'), name='exception-message-'+mid+'.eml';
+    const entry={id:'ib_'+Utilities.formatDate(when,CFG.TZ,'yyyyMMddHHmmss')+'_m'+mid,receivedAt:when.toISOString(),sourceReceivedAt:when.toISOString(),group:'Email',chatId:'',messageId:mid,sender:m.getFrom(),fileName:name,mime:'message/rfc822',fileUniqueId:uid,module:'anomaly',moduleZh:'Order exceptions',page:'vrt_anomaly_v1.html',status:'pending',driveId:'',note:'',source:'email'};
+    try{const raw=m.getRawContent(),blob=Utilities.newBlob(raw,'message/rfc822',name),bytes=blob.getBytes();entry.size=bytes.length;if(bytes.length>15*1024*1024){entry.status='review';entry.note='MAIL_OVER_15_MB';}else{entry.contentHash=inboxHash_(bytes);const prev=inboxFindHash_(q,entry.contentHash);if(!inboxDupNote_(entry,prev))entry.driveId=inboxFolder_('Email',date).createFile(blob).getId();}}catch(err){entry.status='error';entry.note='MAIL_CAPTURE_FAILED';}
+    q.push(entry);seen.add(uid);added++;inboxSheetAppend_(entry);
+  }); });
   if(added) inboxSave_(q); return added;
 }
 function installInboxGmailTrigger(){ const has=ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='inboxGmailPoll'); if(has) return 'already installed'; ScriptApp.newTrigger('inboxGmailPoll').timeBased().everyMinutes(15).create(); return 'installed: inboxGmailPoll every 15 min'; }
