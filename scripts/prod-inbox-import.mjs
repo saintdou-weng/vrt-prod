@@ -3,6 +3,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {mergeFile,smart,businessDate,contentPolicy} from './prod-parser-adapter.mjs';
 import {parseBounded} from './prod-bounded-parser.mjs';
+import {isMailFile,readMail,classifyMail,importAnomalyRows} from './prod-anomaly-mail.mjs';
 export class Review extends Error{}
 export function collectionDay(date,calendar=fs.readFileSync(new URL('./Cambodia-public-holidays.txt',import.meta.url),'utf8')){
  const from=calendar.match(/^# coverageFrom=(\d{4}-\d{2}-\d{2})$/m)?.[1],through=calendar.match(/^# coverageThrough=(\d{4}-\d{2}-\d{2})$/m)?.[1];
@@ -30,6 +31,23 @@ export async function importEntry(call,entry,all,{today,dryRun=false,writableMod
  if(!Array.isArray(routes.routes))throw Error('INBOX_ROUTES_SCHEMA_MISMATCH');
  const f=await call('inboxFile',{id:entry.id});const bytes=Buffer.from(f.base64||'','base64');if(!bytes.length)throw new Review('EMPTY_ATTACHMENT');const contentHash=hash(bytes);
  if(entry.contentHash&&entry.contentHash.toLowerCase()!==contentHash)throw new Review('CONTENT_HASH_MISMATCH');
+ // Mail is parsed separately; a PO-like filename is not evidence of an order or a fee.
+ if(isMailFile(name,bytes)){
+  let classified;try{classified=classifyMail(readMail(bytes,name),{receivedAt:entry.sourceReceivedAt||entry.receivedAt,contentHash,inboxId:entry.id})}catch{throw new Review('MAIL_PARSE_REVIEW')}
+  if(classified.route==='normal')throw new Review('MAIL_NORMAL_OR_ATTACHMENT_REVIEW');
+  const hold=reason=>{const e=new Review(reason);e.module='anomaly';e.category=classified.category;return e};
+  if(classified.route!=='anomaly')throw hold(classified.reason);
+  if(!routes.routes.some(r=>r.module==='anomaly'))throw hold('ANOMALY_ROUTE_NOT_REGISTERED');
+  if(!dryRun&&writableModules&&!writableModules.has('anomaly'))throw hold('ANOMALY_WRITE_NOT_ENABLED');
+  // Historical and uncertain updates remain in review; only new, explicit collection
+  // notices may become open cases, never accounting losses or posted receivables.
+  guardRows([classified.row],today);
+  let result;
+  try{result=await importAnomalyRows(call,smart,[classified.row],{today,dryRun})}
+  catch(e){if(e.retryable)throw e;if(/^ANOMALY_/.test(e.message))throw hold(e.message);throw e}
+  if(result.held?.length)throw hold('ANOMALY_EXISTING_CASE_REVIEW');
+  return {...result,fileName:name,contentHash,version:contentHash};
+ }
  const verified=all.find(e=>e.id!==entry.id&&e.status==='done'&&e.contentHash===contentHash&&e.importResult?.verification==='cloud-readback-v2'&&e.importResult?.verifiedCloud===true);
  if(verified){const previous=verified.importResult,m=await call('smartManifest',{tool:previous.module});if(!m.exists||Number(m.recordCount)<Number(previous.recordCount))throw new Review('VERIFIED_CLOUD_BASELINE_MISSING');return {fileName:name,module:previous.module,kind:previous.kind,contentHash,version:contentHash,revision:m.revision,verifiedCloud:true,verification:'cloud-hash-duplicate-v1',duplicateOf:verified.id,partial:false,added:0,overwritten:0,skipped:previous.parsed||0,parsed:previous.parsed||0,recordCount:m.recordCount,uploaded:0,duplicate:true};}
  // An old queue status is not proof of cloud import. Even known hashes are parsed
@@ -88,7 +106,7 @@ export async function runQueue(call,{today,dryRun=false,writableModules=null,del
   if(wanted.has(entry.id)&&!dryRun&&entry.status==='done')await call('inboxDone',{id:entry.id,status:'pending',by:'headless-v1',note:'REPLAY_REQUIRES_CLOUD_VERIFICATION'},true);
   let result;for(let attempt=1;attempt<=3;attempt++){
    try{result=await importEntry(call,entry,all,{today,dryRun,writableModules});if(!dryRun){await call('inboxDone',{id:entry.id,status:'done',module:result.module,by:'headless-v1',note:JSON.stringify(result),importResult:result},true);entry.status='done';entry.contentHash=result.contentHash;entry.importResult=result;}record({status:dryRun?'preview':'done',attempt,...result});break}
-   catch(e){if(e instanceof Review){const receipt={fileName:entry.fileName,contentHash:entry.contentHash||null,classification:null,added:0,overwritten:0,skipped:0,version:entry.contentHash||null,status:'review',reason:e.message};if(!dryRun)await call('inboxDone',{id:entry.id,status:'review',by:'headless-v1',note:(e.message.startsWith('NEW_FORMAT')?'新格式・待人工:':'待人工:')+e.message,importResult:receipt},true);record(receipt);result={status:'review'};break}
+   catch(e){if(e instanceof Review){const receipt={fileName:entry.fileName,contentHash:entry.contentHash||null,classification:e.category||null,added:0,overwritten:0,skipped:0,version:entry.contentHash||null,status:'review',reason:e.message};if(!dryRun)await call('inboxDone',{id:entry.id,status:'review',...(e.module?{module:e.module}:{}),by:'headless-v1',note:(e.message.startsWith('NEW_FORMAT')?'新格式・待人工:':'待人工:')+e.message,importResult:receipt},true);record(receipt);result={status:'review'};break}
     record({status:'retry',attempt,retryable:!!e.retryable});if(!e.retryable)throw e;if(attempt<3){await delay(600000);continue}
     if(!dryRun){await call('inboxDone',{id:entry.id,status:'error',by:'headless-v1',note:'HEADLESS_FAILED_'+attempt},true);await notify({attempts:attempt,reason:e.message});}record({status:'failed',attempts:attempt});result={status:'failed'};break;
    }
@@ -113,7 +131,7 @@ async function main(){
  const dryRun=process.argv.includes('--dry-run'),url=process.env.VRT_GAS_URL,key=process.env.VRT_INBOX_WRITER_KEY;if(!url)throw Error('VRT_GAS_URL_MISSING');if(!dryRun&&!key)throw Error('WRITE_KEY_MISSING');
  const policy=JSON.parse(fs.readFileSync(new URL('./inbox-content-policy.json',import.meta.url),'utf8'));
  // accepted = all routed modules; daily-modules-only = policy.daily.modules only (others become review MODULE_NOT_ENABLED_YET)
- const writableModules=policy.status==='accepted'?null:policy.status==='daily-modules-only'&&Array.isArray(policy.daily?.modules)&&policy.daily.modules.length?new Set(policy.daily.modules):undefined;
+ const writableModules=policy.status==='accepted'?null:policy.status==='daily-modules-only'&&Array.isArray(policy.daily?.modules)&&policy.daily.modules.length?new Set(policy.daily.modules.concat(policy.anomalyMail?.enabled===true?['anomaly']:[])):undefined;
  if(!dryRun&&writableModules===undefined)throw Error('CONTENT_POLICY_ADAPTERS_INCOMPLETE');
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok'}).format(new Date());
  if(!collectionDay(today)){console.log('SKIP_NON_WORKING_DAY');return;}

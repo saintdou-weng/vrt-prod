@@ -67,3 +67,41 @@ stores only validated sheets; date-conflicting or invalid ones remain review,
 with the complete original unchanged. Public workflow stdout exposes status
 codes only; detailed results stay in the existing private GAS ledger. Never
 change the daily output format mapping to treat fabric consumption as pieces.
+
+## Order-exception mail intake (same inbox and schedule)
+
+The existing attachment importer remains unchanged for spreadsheets. The exception
+extension reads genuine Outlook Unicode MSG or MIME EML contents (not filenames),
+classifies explicit surcharges, material-price changes, claims, freight, specification
+changes and quality issues. Only a new, single explicit recovery amount with an
+identified customer, PO and date may automatically create an OPEN anomaly case.
+Ambiguous messages, historical events beyond 60 days, claims, multiple amounts,
+and existing case updates are routed to review. No accounting entries are generated.
+The original stays in private Drive; planned recovery is not actual net loss.
+
+Install the updated Apps Script inbox fragment through the normal build/deploy
+procedure (including the existing authenticated writer hook), so the anomaly route
+is listed in `inboxRoutes`. No additional scheduled task is required. Existing daily
+sewing/cutting/QC permissions remain unchanged; anomaly mail is a separate gate.
+
+Outlook: the existing authorized collector must call `prod-mail-capture.ps1` in
+its mail-item loop **before** the attachment-count condition, with the current
+MailItem, stable Get-MessageId, original received timestamp (explicit UTC offset),
+and an archive subfolder under the existing private data directory. It returns
+a verified upload receipt, NOT an import receipt. Use the same collector error
+and retry handling. DryRun must be passed through. Record returned receipt in
+the existing collection ledger, do not create another schedule. Gmail retains
+the existing approved query scope and captures matching mail as EML. No mail is
+moved, modified, deleted or sent.
+
+Private historical batches (prepared JSON, never put in GitHub):
+```sh
+node scripts/prod-anomaly-mail.mjs --preview-reviewed /private/approved-cases.json
+node scripts/prod-anomaly-mail.mjs --apply-reviewed /private/approved-cases.json
+```
+The commands use the existing VRT_GAS_URL and VRT_INBOX_WRITER_KEY on the authorized
+machine. They append only new, complete records; a conflicting case blocks the
+batch for reconciliation. Readback of every anomaly bucket must succeed before
+claiming import. Record IDs, amounts and source documents must remain private.
+For local classification without upload: `node scripts/prod-anomaly-mail.mjs path.msg`.
+Check `node --test scripts/prod-anomaly-mail.test.mjs` plus the existing regressions.
