@@ -29,7 +29,7 @@ $receipt=$local+'.receipt.json'
 if ((Test-Path -LiteralPath $local) -and (Test-Path -LiteralPath $receipt)) {
  try {
   $r=Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
-  if ($r.received -eq $true -and $r.receiptId -and $r.contentHash -eq (Get-FileHash -LiteralPath $local -Algorithm SHA256).Hash.ToLowerInvariant()) { return $r }
+  if ($r.received -eq $true -and $r.receiptId -and $r.fileName -and $r.localPath -and $r.contentHash -eq (Get-FileHash -LiteralPath $local -Algorithm SHA256).Hash.ToLowerInvariant()) { return $r }
  } catch { }
 }
 if (-not (Test-Path -LiteralPath $local)) { $Mail.SaveAs($local,9) } # olMSGUnicode
@@ -37,6 +37,9 @@ if (-not (Test-Path -LiteralPath $local)) { $Mail.SaveAs($local,9) } # olMSGUnic
 $uploader=Join-Path $PSScriptRoot 'prod-collector-upload.ps1'
 $r=& $uploader -Path $local -Source email -SourceRef ('outlook-message:'+ $id) -OriginalName $name -SourceReceivedAt $SourceReceivedAt -Mime 'application/vnd.ms-outlook'
 if (-not $r.received -or -not $r.receiptId) { throw 'MAIL_RECEIPT_UNVERIFIED' }
+$r | Add-Member -NotePropertyName fileName -NotePropertyValue $name -Force
+$r | Add-Member -NotePropertyName localPath -NotePropertyValue $local -Force
+$r | Add-Member -NotePropertyName candidate -NotePropertyValue $true -Force
 $tmp=$receipt+'.tmp'
 $r | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $tmp -Encoding UTF8
 Move-Item -LiteralPath $tmp -Destination $receipt -Force
