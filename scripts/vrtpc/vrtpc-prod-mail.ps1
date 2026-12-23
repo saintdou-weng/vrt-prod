@@ -78,6 +78,7 @@ foreach ($d in @($DataDir, $script:LogDir, (Join-Path $DataDir 'attachments'))) 
 $LedgerPath = Join-Path $DataDir 'ledger.json'
 $StatePath  = Join-Path $DataDir 'state.json'
 $Uploader   = Join-Path $PSScriptRoot 'prod-collector-upload.ps1'
+$MailCapture = Join-Path $PSScriptRoot 'prod-mail-capture.ps1'
 $Holidays = @()
 $hf = Join-Path $PSScriptRoot ([string]$Cfg.holidaysFile)
 $hj = Read-Json $hf $null
@@ -152,6 +153,7 @@ if ($Mode -eq 'Check') {
 if ($Mode -eq 'Collect') {
   if (-not $DryRun) {
     if (-not (Test-Path -LiteralPath $Uploader)) { throw 'UPLOADER_MISSING' }
+    if (-not (Test-Path -LiteralPath $MailCapture)) { throw 'MAIL_CAPTURE_HELPER_MISSING' }
     if (-not $env:VRT_GAS_URL -or -not $env:VRT_INBOX_UPLOAD_KEY) { Set-State 'lastCollectError' 'COLLECTOR_CONFIG_MISSING'; Write-Json $StatePath $State; throw 'COLLECTOR_CONFIG_MISSING' }
   }
   $runStartUtc = [DateTime]::UtcNow
@@ -167,6 +169,7 @@ if ($Mode -eq 'Collect') {
   foreach ($e in $Ledger) { $seenKeys[[string]$e.key] = $e }
   $c = @{ mails = 0; files = 0; uploaded = 0; dup = 0; failed = 0; ignored = 0 }
   $sinceLocal = $sinceUtc.ToLocalTime()
+  $mailCaptureFailed = $false
   foreach ($f in $folders) {
     $isProd = Is-ProductionFolder $f.FolderPath
     $items = $f.Items
@@ -175,6 +178,33 @@ if ($Mode -eq 'Collect') {
     while ($it) {
       if ($it.Class -eq 43) {
         if ($it.ReceivedTime -lt $sinceLocal) { break }
+        # Read the message even without attachments, only in the pre-existing production
+        # folder/subject scope or an explicit exception subject. No Outlook item is changed.
+        $mailSubject = [string]$it.Subject
+        if (($isProd -or $mailSubject -match $Cfg.subjectPattern -or $mailSubject -match '(?i)extra costs?|dye.?lot|surcharge|chargeback|debit note|SCAR|CAPA|客訴') -and $mailSubject -notmatch $Cfg.excludeSubjectPattern) {
+          try {
+            if (-not (Test-Path -LiteralPath $MailCapture)) { throw 'MAIL_CAPTURE_HELPER_MISSING' }
+            $mailId = Get-MessageId $it
+            $mailRt = [DateTime]$it.ReceivedTime
+            $mailOffset = [TimeZoneInfo]::Local.GetUtcOffset($mailRt)
+            $mailStamp = (New-Object DateTimeOffset($mailRt,$mailOffset)).ToString('yyyy-MM-ddTHH:mm:sszzz')
+            $mailDir = Join-Path (Join-Path $DataDir 'attachments') $mailRt.ToString('yyyy-MM')
+            $mr = & $MailCapture -Mail $it -MessageIdentity $mailId -ArchiveDirectory $mailDir -SourceReceivedAt $mailStamp -DryRun:$DryRun
+            if ($mr.candidate -and $DryRun) { $c.files++ }
+            if ($mr.received) {
+              $mk = $mailId + '|original-exception-mail|' + $mr.contentHash
+              if ($seenKeys[$mk] -and $seenKeys[$mk].status -eq 'uploaded') { $c.dup++ }
+              else {
+                $mentry = [PSCustomObject]@{key=$mk;messageId=$mailId;subject=$mailSubject;folder=[string]$f.FolderPath;fileName=[string]$mr.fileName;localPath=[string]$mr.localPath;sha256=[string]$mr.contentHash;receivedAt=$mailStamp;downloadedAt=(Now-Cam).ToString('s');status='uploaded';attempts=1;error='';receiptId=[string]$mr.receiptId;queueStatus=[string]$mr.queueStatus;uploadedAt=(Now-Cam).ToString('s');reported=$false;cloudStatus='';module='anomaly'}
+                $Ledger += $mentry; $seenKeys[$mk] = $mentry; $c.files++; $c.uploaded++
+              }
+            }
+          } catch {
+            # Preserve scan watermark so the same source can be retried; normal
+            # attachment handling continues. Do not log mail contents or secrets.
+            $mailCaptureFailed = $true; $c.failed++; Log 'exception mail capture failed; source retained for retry'
+          }
+        }
         if ($it.Attachments.Count -gt 0) {
           $subject = [string]$it.Subject
           # 生產資料夾、主旨像生產報表、或附件檔名像生產報表，三個中一個就收；標籤訂單等排除
@@ -238,7 +268,7 @@ if ($Mode -eq 'Collect') {
     }
   }
   Write-Json $LedgerPath $Ledger
-  if (-not $DryRun) { Set-State 'lastScanUtc' ($runStartUtc.ToString('o')) }
+  if (-not $DryRun -and -not $mailCaptureFailed) { Set-State 'lastScanUtc' ($runStartUtc.ToString('o')) }
   Set-State 'lastCollect' ((Now-Cam).ToString('s')); Set-State 'lastCollectError' ''
   Write-Json $StatePath $State
   Log ('since ' + $sinceLocal.ToString('yyyy-MM-dd HH:mm') + ' · mails ' + $c.mails + ' · files ' + $c.files + ' · uploaded ' + $c.uploaded + ' · already ' + $c.dup + ' · failed ' + $c.failed + ' · other mails ignored ' + $c.ignored + $(if ($DryRun) { ' · DRY RUN' } else { '' }))
