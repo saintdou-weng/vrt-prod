@@ -163,11 +163,15 @@ async def main():
 
     wanted_ids = set(str(x) for x in TG.get('chatIds', []))
     wanted_titles = [t.lower() for t in TG.get('chatTitles', [])]
+    # Paul 12/24: never collect from these groups, even if their id is in chatIds
+    skip_titles = [t.lower() for t in TG.get('excludeTitles', [])]
     chats = []
     async for d in client.iter_dialogs():
         if not (d.is_group or d.is_channel):
             continue
         title = (d.name or '').lower()
+        if any(t in title for t in skip_titles):
+            continue
         if str(d.id) in wanted_ids or any(t in title for t in wanted_titles):
             chats.append(d)
     log('groups: ' + ', '.join(d.name for d in chats))
