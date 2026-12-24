@@ -20,7 +20,7 @@ if ($Uninstall) {
   Write-Host 'Removed the VRT PROD tasks (files and ledger kept).'
   exit 0
 }
-foreach ($f in @('vrtpc-prod-mail.ps1', 'vrtpc-prod-import.ps1', 'vrtpc-config.json', 'prod-collector-upload.ps1', 'data_freshness_holidays.json')) {
+foreach ($f in @('vrtpc-prod-mail.ps1', 'vrtpc-prod-import.ps1', 'vrtpc-config.json', 'prod-collector-upload.ps1', 'prod-mail-capture.ps1', 'data_freshness_holidays.json')) {
   if (-not (Test-Path -LiteralPath (Join-Path $InstallDir $f))) { throw ('MISSING ' + (Join-Path $InstallDir $f)) }
 }
 $missing = @()
