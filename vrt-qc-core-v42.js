@@ -73,8 +73,29 @@
   // KPI rows keep their own QK- identity (never rewritten to QC-), so cloud rows of the two kinds cannot collide.
   function kpiMerge(old,incoming){const fixed=(incoming||[]).map(r=>{const x=copy(r);x.line=line(x.line);x.reportKind='sewingkpi';if(!/^QK-/.test(String(x.id||'')))x.id=kpiId(x);return x});return baseMerge(old,fixed)}
   function kpiTotals(rs){const a=rs.filter(r=>!r.deleted),out=a.reduce((s,r)=>s+(n(r.sewingOutput)||0),0),def=a.reduce((s,r)=>s+(n(r.totalDefect)||0),0);return {records:a.length,lines:new Set(a.map(r=>r.line)).size,output:out,defects:def,rate:out?def/out:null,days:new Set(a.map(r=>r.date)).size}}
-  function parse(wb,filename){const k=defectKpi(wb,filename);if(k)return k;const w=weekly(wb,filename);if(w)return w;const p=baseQC(wb,filename);
-    for(const r of p.records){r.line=line(r.line);r.id=id(r);r.reportKind=r.reportKind||'daily';r.reconciliationGap=r.inspected-r.rejected-r.output;validate(r)}return {...p,kind:p.records.some(r=>r.reportKind==='weekly')?'export':'daily'};
+  /* 12/24 Daily line workbooks: a line sheet whose date cell was not updated (still 12/01, 12/17, 8/01…)
+     must never be saved under that old date, which would overwrite that day's real record.
+     The Summary sheet (B5 date + per-line Inspect/Output/Reject) decides:
+       · sheet all zero and Summary zero for that line → skipped;
+       · sheet numbers equal the Summary column → only the date cell is stale; kept under the Summary date;
+       · anything else → the whole file is refused. */
+  function staleDateSheets(wb,p){const sn=wb.SheetNames.find(s=>/^summary$/i.test(s));if(!sn||!p.records.length)return p;
+    const s=wb.Sheets[sn],sd=I.reportDate(s.B5?.v);if(!sd)return p;
+    const a=rows(s),hi=a.findIndex(r=>norm(r[0])==='LINE#'),pick=re=>a.find(r=>re.test(text(r[0]))),ins=pick(/^Inspect/i),out=pick(/^Actual\s*Output/i),rej=pick(/^Reject/i),sum={};
+    if(hi>=0&&ins&&out&&rej)a[hi].forEach((v,c)=>{if(c<1||!text(v)||/total|remark/i.test(text(v)))return;sum[line(v)]={inspected:n(ins[c])||0,output:n(out[c])||0,rejected:n(rej[c])||0}});
+    const kept=[],notes=[],stale=new Set();
+    for(const r of p.records){if(r.date===sd||r.reportKind!=='daily'||!r.sourceSheet){kept.push(r);continue}
+      const from=r.date,q=sum[r.line],zero=!r.inspected&&!r.rejected&&!r.output;stale.add(r.sourceSheet+' 日期 '+from);
+      r.issues=(r.issues||[]).filter(x=>!x.includes(' 與 Summary '));
+      if(zero&&(!q||(!q.inspected&&!q.output&&!q.rejected))){notes.push(r.sourceSheet+'：日期格 '+from+' 與報表日期 '+sd+' 不符、整頁為 0，已略過（不動 '+from+' 的資料）');continue}
+      if(q&&q.inspected===r.inspected&&q.output===r.output&&q.rejected===r.rejected){r.date=sd;r.id=id(r);const m='日期格仍是 '+from+'，數字與 '+sd+' Summary 相同，記為 '+sd;r.issues.push(m);notes.push(r.sourceSheet+'：'+m);kept.push(r);continue}
+      throw new Error(r.sourceSheet+' 日期 '+from+' 與 Summary '+sd+' 不同，數字也與 Summary 不符；整檔暫不匯入，請向寄件人確認原表')}
+    const warnings=p.warnings.filter(w=>![...stale].some(x=>w.startsWith(x)));
+    if(Object.keys(sum).length)for(const r of kept){const q=sum[r.line];if(r.date===sd&&q&&(q.inspected!==r.inspected||q.output!==r.output||q.rejected!==r.rejected))warnings.push(r.line+'：分頁 '+r.inspected+'/'+r.rejected+'/'+r.output+' 與 Summary '+q.inspected+'/'+q.rejected+'/'+q.output+' 不符，請核對')}
+    return {...p,records:kept,warnings:[...notes,...warnings]};
+  }
+  function parse(wb,filename){const k=defectKpi(wb,filename);if(k)return k;const w=weekly(wb,filename);if(w)return w;let p=baseQC(wb,filename);
+    for(const r of p.records){r.line=line(r.line);r.id=id(r);r.reportKind=r.reportKind||'daily';r.reconciliationGap=r.inspected-r.rejected-r.output;validate(r)}p=staleDateSheets(wb,p);return {...p,kind:p.records.some(r=>r.reportKind==='weekly')?'export':'daily'};
   }
   const rank=r=>r.reportKind==='manual'?3:r.reportKind==='weekly'?1:2;
   const content=r=>Object.fromEntries(Object.entries(r).filter(([k,v])=>v!==undefined&&!['updatedAt','createdAt','history','sourceFile','sourceSheet','sourceRow','sourceComparisons'].includes(k)));

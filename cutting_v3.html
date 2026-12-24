@@ -5,7 +5,7 @@
 <style>:where(button.tab[data-vrt-menu-key]){appearance:none;background-color:transparent;border-top:0;border-right:0;border-left:0;font-family:inherit;text-align:start}:where(button.tab[data-vrt-menu-key]:focus-visible){outline:2px solid #2478a0;outline-offset:-3px}</style>
 <script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-group-fold-v1.js?v=20261219.1" defer></script>
 <script src="shared/inbox-content-contract.js?v=20261218.2"></script>
-<script src="shared/cutting-parsers.js?v=20261218"></script>
+<script src="shared/cutting-parsers.js?v=20261224.sub"></script>
 <script src="vrt-deploy-config.js?v=20261216"></script>
 <script src="vrt-platform-v40.js?v=4.60.8"></script>
 <meta charset="UTF-8"><script src="vrt-dialog-v1.js?v=20261216"></script><script src="vrt-i18n-v1.js?v=20261216"></script>
@@ -1123,6 +1123,7 @@ async function doImport(){
   }
 
   btn.disabled=false;
+  window._cutHeld=previews.filter(p=>p._hold).map(p=>p.fname);
   if(!pendingRecs.length&&!previews.length){
     msg.textContent=errors.join(" · ")||"無法解析";msg.style.color="#dc2626";return;
   }
@@ -1136,12 +1137,15 @@ async function doImport(){
       ${p._note?`<div style="color:#92400e;font-size:11px;margin-top:4px">${p._note}</div>`:''}
       ${p.lineNames?.length?`<div class="preview-lines">${p.lineNames.slice(0,8).map(l=>`<span class="preview-line">${l}</span>`).join("")}</div>`:""}    </div>`).join("")
     +(errors.length?`<div class="al al-w">⚠️ 部分檔案問題：<br>${errors.join("<br>")}</div>`:"");
+  if(window._cutHeld.length){msg.textContent=`⛔ ${window._cutHeld.length} 個檔案與原件小計或日期不符，請先移除這些檔案再存入`;msg.style.color="#dc2626";return;}
   msg.textContent=`解析完成，共 ${pendingRecs.length} 筆，請確認後存入`;msg.style.color="#059669";
 }
 
 async function confirmImport(){
   if(!pendingRecs.length)return;
   const msgEl=document.getElementById("importMsg"),before=CUT.slice();
+  // 12/24: a file whose parsed pieces differ from its own Sub-Total row (or whose date is unclear) is never saved.
+  if((window._cutHeld||[]).length){msgEl.textContent=`⛔ 未存入：${window._cutHeld.join('、')} 與原件小計或日期不符`;msgEl.style.color="#dc2626";return;}
   msgEl.textContent="存入中：準備本機增量寫入…";msgEl.style.color="#6b7a9e";
   try{
     // Local import is always allowed. The "cloud has more than local" protection applies only
