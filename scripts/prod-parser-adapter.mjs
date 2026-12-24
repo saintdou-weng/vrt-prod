@@ -26,8 +26,8 @@ const core=source.slice(source.indexOf('  function stable('),source.indexOf('  f
 const sync=vm.createContext({crypto:webcrypto,TextEncoder,g:{crypto:webcrypto,TextEncoder}});
 vm.runInContext(core+'\n globalThis.api={stable,hashText,recordDate,semanticKey,bucketKey,mergeRecords,buildBuckets};',sync);
 export const smart=sync.api;
-export async function parseFile(module,bytes,name){
- const c=context(module);c.input=Uint8Array.from(bytes);c.filename=name;
+export async function parseFile(module,bytes,name,sourceName=''){
+ const c=context(module);c.input=Uint8Array.from(bytes);c.filename=name;c.sourceName=String(sourceName||'');
  let result,held=[];
  if(module==='orders')result=vm.runInContext("parseWeekly(input.buffer,'',filename)",c);
  else{
@@ -36,9 +36,17 @@ export async function parseFile(module,bytes,name){
    // For genuine daily line workbooks, validate one source sheet at a time.
    // Preserve the untouched sheets, and never downgrade a failed line's validation.
    const parts=vm.runInContext("workbook.SheetNames.filter(n=>/Final QC Inspection Report By Line/i.test(String(workbook.Sheets[n]?.A1?.v||'')))",c);
-   if(parts.length){
+   const summaryDate=vm.runInContext("VRTImport40.reportDate(workbook.Sheets[workbook.SheetNames.find(n=>/^summary$/i.test(n))]?.B5?.v)",c);
+   if(parts.length&&summaryDate){
+    // Same whole-workbook reader as the QC page: a line sheet with a stale date cell is skipped when empty,
+    // re-dated when its numbers equal the Summary, and otherwise the whole file is refused.
+    try{
+     result=vm.runInContext('VRTImport40.qc(workbook,filename)',c);
+     for(const r of result.records)if(r.date!==summaryDate)held.push({sheet:r.sourceSheet,reason:'QC_DATE_CONFLICT'});
+     for(const w of result.warnings||[])if(/^Line .*\u8207 Summary .*\u4e0d\u7b26|^SAMPLELINE.*\u8207 Summary .*\u4e0d\u7b26/.test(w))held.push({reason:'QC_SUMMARY_MISMATCH',note:w});
+    }catch(e){result={records:[],kpi:[]};held.push({reason:'QC_WORKBOOK_VALIDATION',note:String(e.message||e)})}
+   }else if(parts.length){
     const records=[];
-    const summaryDate=vm.runInContext("VRTImport40.reportDate(workbook.Sheets[workbook.SheetNames.find(n=>/^summary$/i.test(n))]?.B5?.v)",c);
     for(const sheet of parts){
      c.sheet=sheet;
      try{
@@ -48,7 +56,7 @@ export async function parseFile(module,bytes,name){
     }
     result={records,kpi:[]};
    }else result=vm.runInContext('VRTImport40.qc(workbook,filename)',c);
-  }else if(module==='cutting'){result=vm.runInContext('parseCuttingDateTabs(workbook)',c)||await vm.runInContext('parseWorkbook(workbook,filename)',c);held=result?.held||[];if(result?.summary?._hold)held.push({reason:'CUTTING_SUBTOTAL_OR_DATE_MISMATCH',note:result.summary._note});}else result=await vm.runInContext('parseWorkbook(workbook,filename)',c);
+  }else if(module==='cutting'){result=vm.runInContext('parseCuttingDateTabs(workbook)',c)||vm.runInContext('parseCuttingDayShift(workbook,filename,sourceName)',c)||await vm.runInContext('parseWorkbook(workbook,filename)',c);held=result?.held||[];if(result?.summary?._hold)held.push({reason:'CUTTING_SUBTOTAL_OR_DATE_MISMATCH',note:result.summary._note});}else result=await vm.runInContext('parseWorkbook(workbook,filename)',c);
  }
  if(!result)throw Error('PARSE_UNRECOGNIZED');
  let rows;
@@ -57,21 +65,29 @@ export async function parseFile(module,bytes,name){
  else rows=result.recs;
  if(!rows?.length&&!held.length)throw Error('PARSE_ZERO_ROWS');
  if(result.sourceAccounting)for(const row of rows){row.sourceFormat=result.sourceAccounting.format;row.id='CUT-DT-'+await smart.hashText(contentPolicy.rowKey('cutting',row));}
- return JSON.parse(JSON.stringify({rows,held,sourceAccounting:result.sourceAccounting}));
+ return JSON.parse(JSON.stringify({rows,held,sourceAccounting:result.sourceAccounting,dateFromName:/採檔名日期/.test(result.summary?._note||'')}));
 }
+export const isPeriodRow=r=>r.src==='ref'||r.reportKind==='weekly';
 export function businessDate(r){return smart.recordDate(r._vrtValue||r)}
-export async function parseClassifiedFile(bytes,receivedAt){
+export async function parseClassifiedFile(bytes,receivedAt,sourceName=''){
  const c=context('sewing');c.contentBytes=Uint8Array.from(bytes);
  const wb=vm.runInContext("XLSX.read(contentBytes,{type:'array',raw:true,cellDates:false})",c);
  const classification=contentPolicy.classifyWorkbook(wb,c.XLSX);
  if(!classification.module)throw Error(classification.reason);
  if(classification.kind==='snapshot')throw Error('SNAPSHOT_HISTORY_ADAPTER_PENDING');
  // A neutral name prevents all existing filename-date fallbacks and filename routing.
- const {rows,held,sourceAccounting}=await parseFile(classification.module,bytes,'content.xlsx');
+ // One exception (Paul 2026-12-24): the cutting day-shift reader also gets the attachment name, because its
+ // header is sometimes left on the previous day. It accepts a name date 1-7 days later and holds any other conflict.
+ const {rows,held,sourceAccounting,dateFromName}=await parseFile(classification.module,bytes,'content.xlsx',classification.module==='cutting'?sourceName:'');
  if(held.length)throw Error(sourceAccounting?'CUTTING_DATE_TABS_REQUIRES_REVIEW':'SOURCE_SHEETS_HELD');
+ // Weekly and monthly reports repeat the daily quantities. They are for checking only and never replace daily rows.
+ // A KPI workbook covers one week; a day far from the others is a mistyped date cell (e.g. 11/19 for 12/19).
+ const kpiDays=rows.filter(r=>r._vrtEntity==='qc.kpi').map(r=>Date.parse(r.date));
+ if(kpiDays.length&&Math.max(...kpiDays)-Math.min(...kpiDays)>7*864e5)throw Error('QC_KPI_DATE_OUTLIER');
+ if(rows.some(isPeriodRow))throw Error('PERIOD_REPORT_REFERENCE_ONLY');
  const receipt=contentPolicy.dateFromReceived(receivedAt);let usedReceipt=false;
  for(const row of rows)if(!businessDate(row)||businessDate(row).startsWith('1900-')){if(!receipt)throw Error('BUSINESS_DATE_MISSING');row.date=receipt;usedReceipt=true;}
- return {...classification,rows,sourceAccounting,dateSource:usedReceipt?'receivedAt':'content'};
+ return {...classification,rows,sourceAccounting,dateSource:usedReceipt?'receivedAt':dateFromName?'attachmentName':'content'};
 }
 export function mergeFile(module,cloud,incoming){
  const c=context(module);
