@@ -6,7 +6,7 @@
 (function(g){
 'use strict';
 if(g.VRTPhotos&&g.VRTPhotos.version)return;
-const VERSION='1.6.3',TOOL='item_photos',DBN='VRT_ItemPhotos';
+const VERSION='1.6.4',TOOL='item_photos',DBN='VRT_ItemPhotos';
 const DOMAINS=[
  ['fabric','🧶','布料','Fabric'],['accessory','🧷','輔料','Accessories'],['parts','🔩','零件','Spare parts'],['needle','🪡','針','Needles'],['defect','🔍','瑕疵','Defects'],
  ['customer','👥','客戶','Customers'],['style','📐','款式／BOM','Styles / BOM'],['ship','🚢','成品／出貨','FG / Shipping'],
@@ -54,7 +54,11 @@ function tell(){try{BC&&BC.postMessage('changed')}catch(_){}}
 async function reloadIdx(){try{const a=await idbAll('idx');const m=new Map();a.forEach(r=>m.set(r.id,r));IDX=m;emit()}catch(_){}}
 if(BC)BC.onmessage=()=>{reloadIdx()};
 const ready=(async()=>{try{(await idbAll('idx')).forEach(r=>IDX.set(r.id,r))}catch(e){console.warn('[VRTPhotos] IDB',e)}})();
-function itemRows(domain,key){const K=normKey(key);return [...IDX.values()].filter(r=>r.domain===domain&&r.itemKey===K&&!r.retired)}
+/* v1.6.4（Paul 12/24：款式卡變成輔料標籤圖）：12/16 一次照片表匯入把 190 張「#編號 DLBC料號 款號」的輔料標籤照放進了「款式」。
+   這些料號在「輔料」都已有自己的照片，所以款式頁、款式卡、照片庫的款式分頁都不顯示它們（只是不顯示，雲端原圖與索引都不動、不刪）。 */
+const ACC_CODE=/^#\d+\s+D[A-Z]{3}\d{4}\b/;
+const misfiled=r=>r&&r.domain==='style'&&ACC_CODE.test(String(r.caption||''));
+function itemRows(domain,key){const K=normKey(key);return [...IDX.values()].filter(r=>r.domain===domain&&r.itemKey===K&&!r.retired&&!misfiled(r))}
 function summary(domain,key){const a=itemRows(domain,key),ref=a.filter(r=>r.slot==='ref').sort((x,y)=>String(y.at).localeCompare(String(x.at))),mon=a.filter(r=>r.slot==='month');const cover=(ref.find(r=>r.cover)||ref[0]||mon.slice().sort((x,y)=>String(y.at).localeCompare(String(x.at)))[0]||null);
   const months=[...new Set(mon.map(r=>r.month))].sort();return {ref:ref.length,month:mon.length,total:a.length,cover:cover&&cover.thumb||'',lastMonth:months[months.length-1]||'',thisMonth:mon.filter(r=>r.month===ymNow()).length}}
 
@@ -290,7 +294,7 @@ function zipStore(files){const te=new TextEncoder(),parts=[],cen=[];let off=0;co
 const dataBytes=u=>{const b=atob(String(u).split(',')[1]||'');const a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a};
 const safeName=s=>String(s||'photo').replace(/[\\/:*?"<>|\s]+/g,'_').slice(0,80);
 function saveBlob(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
-async function exportZip(domain,onProg){await ready;const by=new Map();[...IDX.values()].filter(r=>r.domain===domain&&!r.retired&&r.slot==='ref').forEach(r=>{if(!by.has(r.itemKey))by.set(r.itemKey,[]);by.get(r.itemKey).push(r)});
+async function exportZip(domain,onProg){await ready;const by=new Map();[...IDX.values()].filter(r=>r.domain===domain&&!r.retired&&r.slot==='ref'&&!misfiled(r)).forEach(r=>{if(!by.has(r.itemKey))by.set(r.itemKey,[]);by.get(r.itemKey).push(r)});
   const files=[],rows=[['code / 料號','name / 名稱','file','date','caption']];let n=0,miss=0;
   for(const [k,list] of by){list.sort((a,b)=>(b.cover?1:0)-(a.cover?1:0)||String(b.at).localeCompare(String(a.at)));let j=0;
     for(const r of list){n++;onProg&&onProg(n);let d='';try{d=await image(r.hash)}catch(_){}if(!d){miss++;continue}const fn=safeName(k)+(j?'_'+(j+1):'')+'.jpg';j++;files.push({name:fn,bytes:dataBytes(d)});rows.push([k,r.itemName||'',fn,String(r.at||'').slice(0,10),r.caption||''])}}
@@ -346,7 +350,7 @@ function mount(host,ctx){css();ready.then(()=>{if(!host.isConnected)return;draw2
 function library(opt){css();opt=opt||{};let dom=opt.domain&&DOM[opt.domain]?opt.domain:'fabric',q='';const el=document.createElement('div');el.className='vp-lib';document.body.appendChild(el);
   el.innerHTML=`<div class="vp-lib-box"><div class="vp-lib-hd"><span style="font-size:20px">📷</span><b>照片庫 Photo library</b><button class="vp-btn ghost" data-a="x">✕</button></div><div class="vp-lib-tabs"></div><div class="vp-lib-body"></div></div>`;
   const close=()=>{listeners.delete(paint);el.remove()};el.addEventListener('click',e=>{if(e.target===el)close();const a=e.target.closest('[data-a=x]');if(a)close()});
-  function paint(){if(!el.isConnected)return;const all=[...IDX.values()].filter(r=>!r.retired);const cnt=d=>new Set(all.filter(r=>r.domain===d).map(r=>r.itemKey)).size;
+  function paint(){if(!el.isConnected)return;const all=[...IDX.values()].filter(r=>!r.retired&&!misfiled(r));const cnt=d=>new Set(all.filter(r=>r.domain===d).map(r=>r.itemKey)).size;
     el.querySelector('.vp-lib-tabs').innerHTML=DOMAINS.map(d=>`<button data-d="${d[0]}" class="${d[0]===dom?'on':''}">${d[1]} ${E(d[2])}<i>${cnt(d[0])}</i></button>`).join('');
     el.querySelectorAll('.vp-lib-tabs button').forEach(b=>b.onclick=()=>{dom=b.dataset.d;paint()});
     const rows=all.filter(r=>r.domain===dom);const items=new Map();rows.forEach(r=>{if(!items.has(r.itemKey))items.set(r.itemKey,{key:r.itemKey,name:r.itemName||r.itemKey});});
@@ -386,5 +390,5 @@ function seed(url){return seeding[url]||(seeding[url]=(async()=>{await ready;if(
 /* v1.2 每一頁打開就比對一次雲端照片索引（只抓有變的類別，縮圖在索引裡），還沒上傳完的照片也會接著上傳 */
 ready.then(()=>setTimeout(()=>{if(gasUrl())pull().catch(()=>{})},1200));
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reloadIdx()});
-g.VRTPhotos={retire:id=>update(id,{retired:true,cover:false}),setCaption:(id,c)=>update(id,{caption:String(c||'').slice(0,200)}),rows:(d,k)=>itemRows(d,k).map(r=>({id:r.id,thumb:r.thumb,caption:r.caption||'',slot:r.slot,month:r.month,at:r.at,cover:!!r.cover,stage:r.stage||''})).sort((a,b)=>String(b.at).localeCompare(String(a.at))),version:VERSION,pending:()=>[...IDX.values()].filter(r=>r._pend).length,DOMAINS,ready,mount,library,viewer,summary,add,pull,push,seed,normKey,exportZip,styleAuditRead,styleAuditWrite,photoRekey,prepareStylePhoto:prepare,readAuditPhoto:async(m,hash)=>(await verifiedPhotoBucket(m,'img_'+String(hash).slice(0,24))).find(x=>x.hash===hash&&x.data)?.data||'',styleAuditIndexId:(key,hash,month,domain='style')=>'ix_'+hash.slice(0,16)+'_'+fnv(domain+'|'+key+'|ref|'+month),styleIdentities:()=>[...IDX.values()].filter(x=>x.domain==='style'&&!x.retired&&x.verifiedStyleIdentity).map(x=>x.verifiedStyleIdentity),status:()=>st,on:f=>{listeners.add(f);return()=>listeners.delete(f)}};
+g.VRTPhotos={retire:id=>update(id,{retired:true,cover:false}),setCaption:(id,c)=>update(id,{caption:String(c||'').slice(0,200)}),rows:(d,k)=>itemRows(d,k).map(r=>({id:r.id,thumb:r.thumb,caption:r.caption||'',slot:r.slot,month:r.month,at:r.at,cover:!!r.cover,stage:r.stage||''})).sort((a,b)=>String(b.at).localeCompare(String(a.at))),version:VERSION,pending:()=>[...IDX.values()].filter(r=>r._pend).length,DOMAINS,ready,mount,library,viewer,summary,add,pull,push,seed,normKey,exportZip,styleAuditRead,styleAuditWrite,photoRekey,misfiled:r=>misfiled(r),prepareStylePhoto:prepare,readAuditPhoto:async(m,hash)=>(await verifiedPhotoBucket(m,'img_'+String(hash).slice(0,24))).find(x=>x.hash===hash&&x.data)?.data||'',styleAuditIndexId:(key,hash,month,domain='style')=>'ix_'+hash.slice(0,16)+'_'+fnv(domain+'|'+key+'|ref|'+month),styleIdentities:()=>[...IDX.values()].filter(x=>x.domain==='style'&&!x.retired&&x.verifiedStyleIdentity).map(x=>x.verifiedStyleIdentity),status:()=>st,on:f=>{listeners.add(f);return()=>listeners.delete(f)}};
 })(window);
