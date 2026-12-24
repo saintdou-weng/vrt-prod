@@ -7,6 +7,8 @@
   "sameFilenameDifferentHash": "new-version",
   "datePriority": ["content", "source-received-at", "review"],
   "filenameDateIsEvidence": false,
+  "filenameDateException": "Paul 2026-12-24: cutting day-shift only; attachment date 1-7 days after a stale header is used, other conflicts are held",
+  "periodReports": "weekly cutting/QC reports are reference only and never replace daily rows",
   "daily": {"modules":["sewing","cutting","qc"],"writeMode":"row-upsert-new-values-win-no-addition"},
   "snapshot": {"modules":["cuttingplan","prodplan","orders","fabricstock","fg"],"writeMode":"replace-active-snapshot-preserve-complete-history","sameDay":"latest-version"},
   "po": {"identity":"content-po-number","writeMode":"revision","diffFields":["quantity","delivery-date","unit-price"],"missingIdentity":"review"},

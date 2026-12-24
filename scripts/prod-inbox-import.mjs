@@ -34,7 +34,7 @@ export async function importEntry(call,entry,all,{today,dryRun=false,writableMod
  if(verified){const previous=verified.importResult,m=await call('smartManifest',{tool:previous.module});if(!m.exists||Number(m.recordCount)<Number(previous.recordCount))throw new Review('VERIFIED_CLOUD_BASELINE_MISSING');return {fileName:name,module:previous.module,kind:previous.kind,contentHash,version:contentHash,revision:m.revision,verifiedCloud:true,verification:'cloud-hash-duplicate-v1',duplicateOf:verified.id,partial:false,added:0,overwritten:0,skipped:previous.parsed||0,parsed:previous.parsed||0,recordCount:m.recordCount,uploaded:0,duplicate:true};}
  // An old queue status is not proof of cloud import. Even known hashes are parsed
  // and compared with the actual cloud buckets before completion or zero-upload.
- let parsed;try{parsed=await parseBounded('auto',bytes,'content.xlsx',{receivedAt:entry.receivedAt,detailed:true})}catch(e){throw new Review(/^[A-Z_]+$/.test(e.message)?e.message:'PARSE_FAILED')}
+ let parsed;try{parsed=await parseBounded('auto',bytes,'content.xlsx',{receivedAt:entry.receivedAt,sourceName:name,detailed:true})}catch(e){throw new Review(/^[A-Z_]+$/.test(e.message)?e.message:'PARSE_FAILED')}
  const {module,kind,dateSource,sourceAccounting,rows:incoming}=parsed;
  // A monthly lay-detail workbook is only a preview until it can use native cutdetail identities.
  // Never publish its Qty to the cutting production-piece module.
