@@ -48,7 +48,7 @@ export async function parseFile(module,bytes,name){
     }
     result={records,kpi:[]};
    }else result=vm.runInContext('VRTImport40.qc(workbook,filename)',c);
-  }else if(module==='cutting'){result=vm.runInContext('parseCuttingDateTabs(workbook)',c)||await vm.runInContext('parseWorkbook(workbook,filename)',c);held=result?.held||[];}else result=await vm.runInContext('parseWorkbook(workbook,filename)',c);
+  }else if(module==='cutting'){result=vm.runInContext('parseCuttingDateTabs(workbook)',c)||await vm.runInContext('parseWorkbook(workbook,filename)',c);held=result?.held||[];if(result?.summary?._hold)held.push({reason:'CUTTING_SUBTOTAL_OR_DATE_MISMATCH',note:result.summary._note});}else result=await vm.runInContext('parseWorkbook(workbook,filename)',c);
  }
  if(!result)throw Error('PARSE_UNRECOGNIZED');
  let rows;
