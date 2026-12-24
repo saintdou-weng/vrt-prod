@@ -361,6 +361,8 @@ function parseCuttingWeekly(wb, fname, parentFname) {
 
     if (c1.includes('sub total output')||c1.includes('grand total output')||c1==='man power '||c1==='man power') break;
     if (!c2||c2.length<2) continue;
+    // 12/24: per-section "Sub Total Output:" rows sit in the style column; counting them doubled the week.
+    if (/sub\s*-?\s*total|grand\s*total|^total\b/i.test(c2)) continue;
 
     for (const [ci,ds] of Object.entries(dateCols)) {
       const pcs = parseFloat(rr[ci]);
@@ -550,6 +552,31 @@ function parseCuttingDayShift(wb, fname, parentFname) {
   }
   if (!date) return null; // Still no date — refuse to avoid wrong date pollution
 
+  // 12/24: the sheet header is sometimes left over from the previous day's template
+  // (e.g. attachment "…as_of_December_21_2026.xlsx" whose header still says "As of December 19").
+  // The attachment/e-mail name is then the only correct date. Use it only when it is a few days
+  // LATER than the header; any other disagreement holds the file for review.
+  const notes = [];
+  let hold = false;
+  const nameDate = (() => {
+    for (const nm of [fname, parentFname]) {
+      const pf = String(nm || '').replace(/_/g, ' ');
+      const m = pf.match(/as\s+of\s+([A-Za-z]{3,})\s+(\d{1,2})[,.\s]+(\d{4})/i);
+      if (m) { const mo = MONTHS[m[1].toLowerCase().slice(0,3)]; if (mo) return `${m[3]}-${String(mo).padStart(2,'0')}-${String(m[2]).padStart(2,'0')}`; }
+    }
+    return '';
+  })();
+  if (nameDate && nameDate !== date) {
+    const days = (Date.parse(nameDate) - Date.parse(date)) / 864e5;
+    if (days > 0 && days <= 7) {
+      notes.push(`⚠️ 表頭寫 As of ${date}，檔名是 ${nameDate}；表頭沿用舊範本，採檔名日期 ${nameDate}`);
+      date = nameDate;
+    } else {
+      notes.push(`⛔ 表頭日期 ${date} 與檔名日期 ${nameDate} 不一致，無法判斷，暫不存入`);
+      hold = true;
+    }
+  }
+
   let defaultSection = 'Garment';
   if ((fname||'').toLowerCase().includes('apron')) defaultSection = 'Apron';
   let curSection = defaultSection;
@@ -600,10 +627,16 @@ function parseCuttingDayShift(wb, fname, parentFname) {
   let colNapkin=9, colApron=10, colGarment=11;
   const effBySection = {}; // section → eff%
   let totalWorkers = 0;
+  let sheetSub = null; // the sheet's own "Sub-Total Daily Output/Pcs" row: {Napkin, Apron, Garment, total}
 
   for (let i = Math.floor(rows.length * 0.6); i < rows.length; i++) {
     const r = rows[i] || [];
     const c6 = String(r[6]||'').trim().toLowerCase();
+
+    if (!sheetSub && /sub-?total daily output/i.test(c6)) {
+      const num = ci => { const v = parseFloat(String(r[ci] ?? '').replace(/,/g, '')); return isNaN(v) ? 0 : v; };
+      sheetSub = { Napkin: num(colNapkin), Apron: num(colApron), Garment: num(colGarment), total: num(colGarment + 1) };
+    }
 
     // Find the summary header row to confirm column positions
     const rowTxt = r.map(c=>String(c||'')).join(' ');
@@ -674,17 +707,18 @@ function parseCuttingDayShift(wb, fname, parentFname) {
       const SECS = {apron:'Apron', garment:'Garment', napkin:'Napkin', top:'Napkin', bottom:'Garment', bag:'Napkin'};
       // Track styles added from summary to avoid re-adding
       const sumStyles = new Set();
+      const extra = [];
       for (let i = sumHdrRow + 1; i < sumRows.length; i++) {
         const r = sumRows[i] || [];
         const c1 = String(r[1]||'').trim();
         const c2 = String(r[2]||'').trim();
-        const c3 = parseFloat(r[3]);
+        const c3 = parseFloat(String(r[3] ?? '').replace(/,/g, ''));
         if (!c2 || isNaN(c3) || c3 <= 0) continue;
         if (/^total$/i.test(c2) || /^-$/.test(c2)) break;
         const sec = SECS[c1.toLowerCase()] || 'Garment';
         // Only add for sections missing from detail AND not already added from summary
         if (!(detailPcsBySec[sec] > 0) && !sumStyles.has(c2)) {
-          recs.push({
+          extra.push({
             id: uid(), date, section: sec,
             lineNo: 'Summary', styleNo: c2, po: '', color: '', size: '',
             pieces: Math.round(c3), workers: 0,
@@ -694,20 +728,52 @@ function parseCuttingDayShift(wb, fname, parentFname) {
           sumStyles.add(c2);
         }
       }
+      // 12/24: the hidden Summary (A&B) sheet often keeps quantities from earlier days
+      // (e.g. Apron 8,200 / Napkin 47,476 on days the cutting sheet shows 0). When the
+      // sheet has its own Sub-Total row, a section is supplemented only if that row shows
+      // pieces for it and the Summary rows add up to exactly that number.
+      if (sheetSub) {
+        const bySec = {};
+        extra.forEach(x => { bySec[x.section] = (bySec[x.section] || 0) + x.pieces; });
+        for (const sec of Object.keys(bySec)) {
+          if ((sheetSub[sec] || 0) > 0 && bySec[sec] === Math.round(sheetSub[sec])) {
+            recs.push(...extra.filter(x => x.section === sec));
+          } else {
+            notes.push(`Summary 分頁 ${sec} ${bySec[sec].toLocaleString()} 件與日報小計 ${Math.round(sheetSub[sec] || 0).toLocaleString()} 不符，不採用（舊資料）`);
+          }
+        }
+      } else {
+        recs.push(...extra);
+      }
     }
   }
 
   if (!recs.length) return null;
   const tables = [...new Set(recs.map(r=>r.lineNo))];
+  const totalPcs = recs.reduce((s,r)=>s+r.pieces, 0);
+  // Reconcile with the sheet's own Sub-Total row; any difference holds the whole file.
+  let check = null;
+  if (sheetSub) {
+    const got = {};
+    recs.forEach(r => { got[r.section] = (got[r.section] || 0) + r.pieces; });
+    const want = Math.round(sheetSub.total || (sheetSub.Napkin + sheetSub.Apron + sheetSub.Garment));
+    const bad = ['Napkin', 'Apron', 'Garment'].filter(s => (got[s] || 0) !== Math.round(sheetSub[s] || 0));
+    check = { sheetTotal: want, parsedTotal: totalPcs, ok: totalPcs === want && !bad.length };
+    if (check.ok) notes.push(`✓ 與原件小計一致：${want.toLocaleString()} 件`);
+    else { hold = true; notes.push(`⛔ 讀出 ${totalPcs.toLocaleString()} 件，原件小計 ${want.toLocaleString()} 件（${bad.join('、') || '合計'}不符），暫不存入`); }
+  }
   return {
     recs,
     summary: {
       date, section: defaultSection,
       lines: tables.length,
-      totalPcs: recs.reduce((s,r)=>s+r.pieces, 0),
+      totalPcs,
       lineNames: tables.slice(0,10),
       _sheet: sheetName,
-      _mode: 'dayshift'
+      _mode: 'dayshift',
+      _check: check,
+      _hold: hold,
+      _note: notes.join('；')
     }
   };
 }
