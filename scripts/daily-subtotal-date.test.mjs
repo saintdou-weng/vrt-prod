@@ -43,6 +43,16 @@ test('cutting: parsed pieces that differ from the Sub-Total row hold the file', 
   assert.equal(r.summary._hold, true); assert.match(r.summary._note, /原件小計/);
 });
 
+test('merge: old identical double imports stay untouched and do not block other dates', async () => {
+  const {createRequire} = await import('node:module');
+  const P = createRequire(import.meta.url)('../shared/inbox-content-contract.js');
+  const old = {date: '2026-08-20', lineNo: 'B808-1', section: 'Garment', styleNo: 'A0882', po: '1', color: 'W', size: 'XL', pieces: 108};
+  const existing = [{...old, id: 'a'}, {...old, id: 'b'}];
+  const r = P.mergeDaily('cutting', existing, [{date: '2026-12-21', lineNo: 'B812-1', section: 'Garment', styleNo: 'HA1072', pieces: 120, id: 'n'}]);
+  assert.equal(r.records.length, 3); assert.deepEqual(r.records.map(x => x.id).sort(), ['a', 'b', 'n']); assert.equal(r.added, 1);
+  assert.throws(() => P.mergeDaily('cutting', existing, [{...old, pieces: 200, id: 'x'}]), /LEGACY_BUSINESS_KEY_COLLISION/);
+});
+
 /* QC daily line workbook Summary sheet (B5 date, per-line Inspect/Output/Reject). */
 function qcBook(X, summaryDate, summaryCols) {
   const b = X.utils.book_new();
