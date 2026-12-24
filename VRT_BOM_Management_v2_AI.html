@@ -855,7 +855,7 @@ function MAIN(){ return document.getElementById('main'); }
 function buildRibbon1(){
   const el=document.getElementById('rib1'); if(!el)return;
   el.innerHTML=TABS.map(tb=>`<button class="tab ${tb.id===CURRENT?'on':''}" onclick="go('${tb.id}')">
-    <i class="bi ${tb.icon}"></i><span>${t(tb.label)}</span></button>`).join('');
+    <i class="bi ${tb.icon}"></i><span>${t(tb.label)}</span></button>`).join('')+'<a class="tab" style="text-decoration:none" href="vrt_anomaly_v1.html?v=20261224.width1#width" target="_blank" rel="noopener"><i class="bi bi-exclamation-triangle"></i><span>Width Risk / 幅寬風險</span></a>';
 }
 /* ---------- Ribbon 2 (contextual toolbar) ---------- */
 function renderRibbon2(){
