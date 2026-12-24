@@ -12,7 +12,7 @@
    Pure helpers (route / sniff / msg / eml / zip) are exported for the tests (Node: require this file, pass XLSX). */
 (function(g){'use strict';
   if(g.VRTSmartImport&&g.VRTSmartImport.version)return;
-  const VERSION='1.4.5';
+  const VERSION='1.4.6';
   /* ── modules: page + file types each page's own importer takes; msgWhole = the page reads .msg/.eml itself (keeps the mail name / date) ── */
   const MODULES={
     fabricarrival:{zh:'🚢 布料到廠行程／周報來源',en:'Fabric delivery detail / report source',page:'vrt_fabric_arrival_source.html',ext:'xlsx xls xlsb xlsm'},
@@ -51,7 +51,7 @@
     {re:/(?:排單|縮組|停工|產能|效率|出貨|生產|loading|consolidation|shutdown|capacity|efficiency|production).*(?:報告|方案|週報|周報|月報|雙週|雙周|report|review|status|options|proposal|update)|(?:報告|方案).*(?:排單|縮組|停工|產能|效率)/i,module:'reportref',onlyExt:['docx','md','txt','msg','eml'],not:/daily|日報|output|cutting|packing|final\s*qc|needle|spare|sample|樣品|smv|fg\b|inventory|stock|attendance/i},
     {re:/sample\s*(?:loading\s*plan|room|development)|production\s*input\s*to\s*sample\s*line|樣品組|樣品打樣|樣品支援車縫/i,module:'sample'},
     {re:/fabric\s*(?:in\s*(?:and|&|\/)\s*out|movement)|布料進出庫|布倉進出庫/i,module:'fabricstock'},
-    {re:/(?:fabric|accessor(?:y|ies)|acessor(?:y|ies)|accessary|acessory|style|part|needle|machine|defect|布料|輔料|款式|零件|機台).*(?:photo|picture|\bpic\b|照片|圖片)|(?:photo|picture|\bpic\b|照片|圖片).*(?:fabric|accessor(?:y|ies)|acessor(?:y|ies)|acessory|style|part|needle|machine|defect|布料|輔料|款式|零件|機台)/i,module:'photos'},
+    {re:/(?:fabric|accessor(?:y|ies)|acessor(?:y|ies)|accessary|acessory|style|part|needle|machine|defect|布料|輔料|款式|零件|機台).*(?:photo|picture|\bpics?\b|照片|圖片)|(?:photo|picture|\bpics?\b|照片|圖片).*(?:fabric|accessor(?:y|ies)|acessor(?:y|ies)|acessory|style|part|needle|machine|defect|布料|輔料|款式|零件|機台)/i,module:'photos'},
     {re:/packing\s*(?:output|report)|daily\s*packing|cutting\s*(?:&|and)\s*packing/i,module:'cutpack'},   /* v4.23: Och Chanmalen 的 Cutting & Packing Report（裁剪用布明細＋裝箱） */
     {re:/daily\s*cutting\s*report\s*for/i,module:'cutpack'},
     {re:/asset\s*register|machine\s*register|idle\s*machine|machine\s*list|機台清冊|閒置機台|资产登记|資產登記/i,module:'spareparts'},   /* 2026-11-26 機台清冊（閒置機台及資產登記表）→ 機修零件的機台清冊 */
@@ -69,7 +69,7 @@
     {re:/month(?:l)?y?\s*fg\s*stock|fg\s*stock|fg\s*inventory/i,module:'fg'},
     {re:/cutting\s*(?:output|report|daily|eff)|daily\s*cutting/i,module:'cutting'},
     {re:/daily\s*(?:production\s*)?(?:sewing\s*)?output|garment|apron|sewing\s*output/i,module:'sewing'},
-    {re:/obd|smv\s*update|approved|time\s*study|line\s*balanc/i,module:'ie'},
+    {re:/obd|smv\s*update|ie\s*weekly|approved|time\s*study|line\s*balanc/i,module:'ie'},
     {re:/\bsmv\b|\bsam\b|工時/i,module:'smv'},
     {re:/\bbom\b|bill\s*of\s*materials?|用料/i,module:'bom'},
     {re:/\bpo\s*#?\s*\d{5,}|purchase\s*orders?/i,module:'podelivery',ext:{pdf:'orders',msg:'orders',eml:'orders'}},
