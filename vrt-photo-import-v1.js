@@ -253,6 +253,10 @@ const guessHead=t=>{const s=String(t).toUpperCase();/* 順序有意義：瑕疵 
   if(/TRIM|ACCESSOR|輔料|副料/.test(s))return 'accessory';if(/FABRIC|布料|ក្រណាត់/.test(s))return 'fabric';if(/STYLE|款式|款號/.test(s))return 'style';return ''};
 const guessDomain=t=>{const s=String(t).toUpperCase();if(/STITCH|SEAM|PUCKER|TRIM|RAW EDGE|LABEL|STAIN|HOLE|SHADE|瑕疵|跳針|漏針/.test(s))return 'defect';if(/NEEDLE\b|機針|縫紉機針/.test(s)&&!/PLATE|針板/.test(s))return 'needle';if(/HOOK|FEED DOG|PLATE|KNIFE|BLADE|LOOPER|SPRING|旋梭|送布牙|針板|刀/.test(s))return 'parts';if(/FABRIC|TWILL|JERSEY|布/.test(s))return 'fabric';return ''};
 
+/* v1.13：看料號判斷類別（輔料 D+3字母+4數字；布料 TCF…；機台 VRT-AMCH-…），至少 2 列且佔有料號列的 60% 才算 */
+function codeDomainOf(codes){const cs=(codes||[]).map(c=>String(c==null?'':c).trim().toUpperCase()).filter(Boolean);if(!cs.length)return null;
+  const best=[['accessory',/^D[A-Z]{3}\d{4}$/],['fabric',/^TCF[A-Z0-9-]*\d/],['machine',/^VRT-AMCH-/]].map(([d,re])=>({domain:d,n:cs.filter(c=>re.test(c)).length,of:cs.length})).sort((x,y)=>y.n-x.n)[0];
+  return best.n>=Math.max(2,cs.length*0.6)?best:null}
 const strictMaterial=d=>d==='fabric'||d==='accessory';
 const exactCode=v=>String(v??'').trim().toUpperCase();
 function exactItem(code,items){const c=exactCode(code);if(!c)return null;
@@ -281,7 +285,7 @@ async function importReviewed(rows,{domain,add,push,pending}){
 }
 
 /* ── 畫面 ── */
-function open(opt){opt=opt||{};const P=g.VRTPhotos;if(!P)return;const DOMS=P.DOMAINS;let dom=opt.domain||'defect',rows=[],items=[],slot='ref';
+function open(opt){opt=opt||{};const P=g.VRTPhotos;if(!P)return;const DOMS=P.DOMAINS;let dom=opt.domain||'defect',rows=[],items=[],slot='ref',codeDom='';
   const el=document.createElement('div');el.className='vp-lib';el.style.zIndex=9997;document.body.appendChild(el);
   el.innerHTML=`<div class="vp-lib-box"><div class="vp-lib-hd"><span style="font-size:20px">📥</span><b>匯入照片對照表 Import photo chart</b><button class="vp-btn ghost" data-a="x">✕</button></div><div class="vp-lib-body"><div class="vp" id="piBody"></div></div></div>`;
   el.addEventListener('click',e=>{if(e.target===el||e.target.closest('[data-a=x]'))el.remove()});const B=el.querySelector('#piBody');let logs=[];const log=m=>{logs.push(m);const l=B.querySelector('#piLog');if(l)l.innerHTML=logs.slice(-6).map(E).join('<br>')};
@@ -350,19 +354,23 @@ function open(opt){opt=opt||{};const P=g.VRTPhotos;if(!P)return;const DOMS=P.DOM
       for(const f of files){const cn=!/\.(xls[xm]?|pdf|docx)$/i.test(f.name)&&f.type!=='application/pdf'?codeOfName(f.name):'';if(cn){rows.push({blob:f,url:URL.createObjectURL(f),p:parseRow([cn],[{col:0,text:cn,head:'Code'}]),head:'',src:f.name+'（檔名＝編號）',on:true,newName:cn,byName:true});continue}
         log('⏳ 讀取 '+f.name+' …');try{if(!/\.(xls[xm]?|pdf|docx|jpe?g|png|gif|bmp|webp|heic)$/i.test(f.name)&&!/^image\//.test(f.type)&&f.type!=='application/pdf'){log('略過（不是照片表）'+f.name);continue}const rs=/\.xls$/i.test(f.name)?await readLegacyXls(f,log):/\.xls[xm]$/i.test(f.name)?await readXlsx(f,log):/\.docx$/i.test(f.name)?await readDocx(f,log):/\.pdf$/i.test(f.name)||f.type==='application/pdf'?await readPdf(f,log):await readImage(f,log);
         rs.forEach(r=>{const p=parseRow(r.texts,r.cells);rows.push({blob:r.blob,url:URL.createObjectURL(r.blob),p,head:r.head||'',src:r.src,on:true,render:!/\.(xls[xm]?|docx)$/i.test(f.name),newName:p.code||p.name||''})})}catch(err){log('⚠️ '+f.name+'：'+(err.message||err))}}
-      {const gd=guessHead(files.map(f=>f.name).join(' ')+' '+[...new Set(rows.map(r=>r.head))].join(' '))||guessDomain(rows.map(r=>r.p.all).join(' '));if(gd&&gd!==dom&&!strictMaterial(opt.domain)){dom=gd;log('自動判斷是「'+(DOMS.find(d=>d[0]===gd)||[])[2]+'」，可在上面改')}}
+      {const gd=guessHead(files.map(f=>f.name).join(' ')+' '+[...new Set(rows.map(r=>r.head))].join(' '))||guessDomain(rows.map(r=>r.p.all).join(' '));if(gd&&gd!==dom&&!strictMaterial(opt.domain)){dom=gd;log('自動判斷是「'+(DOMS.find(d=>d[0]===gd)||[])[2]+'」，可在上面改')}
+      /* v1.13（Paul 12/24：輔料標籤照跑到款式）：列裡的料號本身就說明類別，比檔名／表頭的 STYLE 字樣可靠。
+         多數列是輔料料號（D+3字母+4數字，如 DLBC0489）→ 輔料；TCF… → 布料；VRT-AMCH-… → 機台。這時不再自動換到其他類別。 */
+      codeDom='';{const cs=rows.map(r=>r.p.code);const pick=codeDomainOf(cs);
+        if(pick&&!strictMaterial(opt.domain)){codeDom=pick.domain;if(dom!==codeDom){dom=codeDom;log('列裡多數是「'+(DOMS.find(d=>d[0]===codeDom)||[])[2]+'」料號（'+pick.n+'/'+pick.of+'），放到這一類，可在上面改')}}}}
       /* v1.5 機台表：機台編號欄就是編號；其他類別的「機台編號」只是說明 */
       rows.forEach(r=>{if(dom==='machine'&&!r.p.code&&r.p.mid){r.p.code=r.p.mid;r.newName=r.p.mid}else if(dom!=='machine'&&r.p.mid&&!r.p.code){r.newName=r.p.name||r.newName}});
       /* v1.5 同一個項目同一張照片（每天一張表、照片重複貼）只留一列 */
       {const seen=new Set(),keep=[];let dropped=0;for(const r of rows){let h='';try{const b=new Uint8Array(await r.blob.arrayBuffer());const d=await crypto.subtle.digest('SHA-1',b);h=[...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch(_){h=r.blob.size+''}const k=(r.p.code||r.p.name||'').toUpperCase()+'|'+h;if(seen.has(k)){dropped++;continue}seen.add(k);keep.push(r)}if(dropped){rows=keep;log('同一項目、同一張照片重複出現 '+dropped+' 次，只留 1 張')}}
       await loadItems();rows.forEach(r=>reselect(r));
       /* 檔名＝編號的照片：這一類對不到，就到其他類別找（布料／零件／針／機台／款式／輔料），哪一類對到最多就放哪一類 */
-      if(!strictMaterial(opt.domain)&&rows.length&&rows.every(r=>r.byName)&&rows.filter(r=>r.match).length<rows.length){let bestD=dom,bestN=rows.filter(r=>r.match).length;const keep=dom;
+      if(!codeDom&&!strictMaterial(opt.domain)&&rows.length&&rows.every(r=>r.byName)&&rows.filter(r=>r.match).length<rows.length){let bestD=dom,bestN=rows.filter(r=>r.match).length;const keep=dom;
         for(const d of ['fabric','parts','needle','machine','style','accessory','defect','customer']){if(d===keep)continue;dom=d;await loadItems();const n=rows.filter(r=>best(r.p)).length;if(n>bestN){bestN=n;bestD=d}}
         dom=bestD;await loadItems();rows.forEach(r=>reselect(r));if(bestD!==keep)log('照片檔名對到「'+(DOMS.find(x=>x[0]===bestD)||[])[2]+'」'+bestN+' 個編號，可在上面改')}
       /* PDF／圖片切出來的照片每次都不一樣（重新畫的），已經有標準照的預設不勾，要換再勾 */
       rows.forEach(r=>{const k=r.match?r.match.key:r.newName;if(r.render&&k&&P.summary&&P.summary(dom,k).ref>0){r.on=false;r.hadRef=true}});
       {const seen=new Map();rows.forEach(r=>{const k=r.match?r.match.key:r.newName;if(!k)return;if(seen.has(k)){r.dupRow=seen.get(k)}else seen.set(k,r.src)});}log('✅ 共 '+rows.length+' 列，自動對到 '+rows.filter(r=>r.match).length+' 列，請核對後按匯入');paint()}
   paint();loadItems().then(()=>{if(opt.files&&opt.files.length)handle(opt.files)})}
-g.VRTPhotoImport={version:'1.12.0',exactItem,importReviewed,legacyPictures,readLegacyXls,unzip,codeOfName,open,readXlsx,readPdf,readDocx,expandFiles,gridCut,parseRow,score};
+g.VRTPhotoImport={version:'1.13.0',codeDomainOf,exactItem,importReviewed,legacyPictures,readLegacyXls,unzip,codeOfName,open,readXlsx,readPdf,readDocx,expandFiles,gridCut,parseRow,score};
 })(window);
