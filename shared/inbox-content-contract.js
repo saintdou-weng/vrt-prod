@@ -28,12 +28,16 @@
  function comparable(r){const v={};for(const k of Object.keys(r).sort())if(!/^(id|updatedAt|createdAt|history|sourceFile|sourceSheet|sourceHash|sourceVersion)$/.test(k))v[k]=r[k];return JSON.stringify(v);}
  function mergeDaily(module,existing,incoming){
   const map=new Map(),stats={added:0,overwritten:0,skipped:0};
-  for(const r of existing){const key=rowKey(module,r);if(map.has(key))throw Error('LEGACY_BUSINESS_KEY_COLLISION');map.set(key,r);}
+  // 12/24: older double imports (e.g. cutting 8/19–8/20) left identical rows under one key. They are kept
+  // untouched; only an incoming row for such a key is refused, so other dates can still be imported.
+  const collided=new Set(),legacy=[];
+  for(const r of existing){const key=rowKey(module,r);if(map.has(key)){collided.add(key);legacy.push(r);continue;}map.set(key,r);}
   const batch=new Map();for(const r of incoming)batch.set(rowKey(module,r),r);
+  for(const key of batch.keys())if(collided.has(key))throw Error('LEGACY_BUSINESS_KEY_COLLISION');
   for(const [key,r]of batch){const old=map.get(key);if(old?.deleted||(old&&comparable(old)===comparable(r))){stats.skipped++;continue;}
    if(old){stats.overwritten++;map.set(key,{...old,...r,id:old.id||r.id});}else{stats.added++;map.set(key,r);}
   }
-  return {records:[...map.values()],...stats};
+  return {records:[...map.values(),...legacy],...stats};
  }
  function receivedTimestamp(value){if(!value)return NaN;let s=String(value);if(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(s))s+='+07:00';return +new Date(s);}
  function dateFromReceived(value){const stamp=receivedTimestamp(value);if(!Number.isFinite(stamp))return '';return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok'}).format(new Date(stamp));}
