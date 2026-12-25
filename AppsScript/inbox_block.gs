@@ -21,6 +21,10 @@ const INBOX_MAX_BYTES_ = 20 * 1024 * 1024;
 /* v4.9: same order and patterns as the web 智慧匯入 (vrt-smart-import-v1.js ROUTES) — cutting reports are checked BEFORE the generic
    'daily output' (a 'Daily Output & Eff% Cutting Report' used to land in sewing); ext = module by file type (customer PO PDFs → orders). */
 const INBOX_ROUTES = [
+  /* Paul 12/24：照片表依「照片拍的是什麼」分類（work/file-routing.md）：款式照 → IE／SMV；布料／輔料照 → 布料庫存；機台／零件／機針／瑕疵照 → 機修零件 */
+  { re:/(?:style|款式).*(?:photos?|pictures?|\bpics?\b|照片|圖片)|(?:photos?|pictures?|\bpics?\b|照片|圖片).*(?:style|款式)|ie\s*weekly/i, module:'ie', page:'ie_smv_report_v2_1.html', zh:'IE／SMV（款式照片、IE 週報）' },
+  { re:/(?:fabric|accessor|acessor|accessary|trim|布料|布倉|輔料).*(?:photos?|pictures?|\bpics?\b|照片|圖片)|(?:photos?|pictures?|\bpics?\b|照片|圖片).*(?:fabric|accessor|acessor|accessary|trim|布料|布倉|輔料)/i, module:'fabricstock', page:'vrt_fabric_stock_control_v1.html', zh:'布料庫存（布料／輔料照片）' },
+  { re:/(?:machine|parts?|needles?|defect|機台|零件|機針|瑕疵).*(?:photos?|pictures?|\bpics?\b|照片|圖片)|(?:photos?|pictures?|\bpics?\b|照片|圖片).*(?:machine|parts?|needles?|defect|機台|零件|機針|瑕疵)/i, module:'spareparts', page:'vrt_spare_parts_v2.html', zh:'機修零件（機台／零件／機針／瑕疵照片）' },
   { re:/daily\s*needles?|needles?\s*change|換針/i,                       module:'spareparts',    page:'vrt_spare_parts_v2.html',                       zh:'機修零件（換針）' },
   { re:/spare\s*parts?|part\s*change|換件|machine\s*parts?\s*stock/i,    module:'spareparts',    page:'vrt_spare_parts_v2.html',                       zh:'機修零件（換件）' },
   { re:/final\s*qc|end-?line|top\s*\d?\s*defect|qc\s*inspection/i,     module:'qc',            page:'vrt_final_qc_v1.html',                          zh:'Final QC' },
@@ -35,7 +39,7 @@ const INBOX_ROUTES = [
   { re:/month(?:l)?y?\s*fg\s*stock|fg\s*stock|fg\s*inventory/i,         module:'fg',            page:'VRT_FG_Inventory_Management_v1.html',           zh:'FG 成品（快照）' },
   { re:/cutting\s*(?:output|report|daily|eff)|daily\s*cutting/i,         module:'cutting',       page:'cutting_v3.html',                               zh:'裁剪' },
   { re:/daily\s*(?:production\s*)?(?:sewing\s*)?output|garment|apron|sewing\s*output/i, module:'sewing', page:'sewing_v5.html',                       zh:'車縫' },
-  { re:/obd|smv\s*update|approved|time\s*study|line\s*balanc/i,         module:'ie',            page:'ie_smv_report_v2_1.html',                       zh:'IE／SMV' },
+  { re:/obd|smv\s*update|ie\s*weekly|approved|time\s*study|line\s*balanc/i,         module:'ie',            page:'ie_smv_report_v2_1.html',                       zh:'IE／SMV' },
   { re:/\bsmv\b|\bsam\b|工時/i,                                          module:'smv',           page:'smv_manager_v5_final.html',                     zh:'SMV 管理（新款估算）' },
   { re:/\bbom\b|bill\s*of\s*materials?|用料/i,                          module:'bom',           page:'VRT_BOM_Management_v2_AI.html',                 zh:'BOM' },
   { re:/\bpo\s*#?\s*\d{5,}|purchase\s*orders?/i,                        module:'podelivery',    page:'VRT_PO_Delivery_Control_Center.html',           zh:'PO 交期（採購單）', ext:{pdf:'orders',msg:'orders',eml:'orders'} },

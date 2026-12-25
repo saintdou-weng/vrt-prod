@@ -692,7 +692,8 @@ function parseDailyOutputReport(wb, fname){
       let date="";
       for(let i=0;i<Math.min(8,rows.length);i++){
         const line=(rows[i]||[]).map(c=>String(c==null?"":c)).join(" ");
-        const m=line.match(/As\s+of\s+([A-Za-z]+)\s+(\d{1,2})\s*,\s*(20\d{2})/i);
+        // 12/24: "As of December11, 2026" (no space) also counts; it was silently skipped before.
+        const m=line.match(/As\s+of\s+([A-Za-z]+)\s*(\d{1,2})\s*,\s*(20\d{2})/i);
         if(m){
           const mo=MONTHS[m[1].toLowerCase().slice(0,3)];
           if(mo) date=`${m[3]}-${String(mo).padStart(2,"0")}-${String(parseInt(m[2],10)).padStart(2,"0")}`;
@@ -839,6 +840,20 @@ function parseDailyOutputReport(wb, fname){
     });
 
     if(!recs.length) return null;
+    // 12/24: a monthly workbook can carry a copied tab from another month (e.g. "6-16 (2)" dated 6/01).
+    // Only the month most days belong to is imported; other-month tabs never overwrite that month's records.
+    let _note='';
+    if(daysWithData.length>2){
+      const cnt={};daysWithData.forEach(d=>{const k=d.slice(0,7);cnt[k]=(cnt[k]||0)+1;});
+      const main=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0];
+      const stray=daysWithData.filter(d=>d.slice(0,7)!==main);
+      if(stray.length&&cnt[main]>stray.length){
+        for(let i=recs.length-1;i>=0;i--)if(String(recs[i].date).slice(0,7)!==main)recs.splice(i,1);
+        for(let i=daysWithData.length-1;i>=0;i--)if(daysWithData[i].slice(0,7)!==main)daysWithData.splice(i,1);
+        for(let i=totalChecks.length-1;i>=0;i--)if(totalChecks[i].date.slice(0,7)!==main)totalChecks.splice(i,1);
+        _note=`已略過非本月（${main}）的分頁日期：${stray.join('、')}`;
+      }
+    }
     daysWithData.sort();
     const lineNames=[...new Set(recs.map(r=>r.lineNo))];
     const gT=recs.reduce((s,r)=>s+(r.gPcs||0),0), aT=recs.reduce((s,r)=>s+(r.aPcs||0),0);
@@ -849,7 +864,7 @@ function parseDailyOutputReport(wb, fname){
       section:`🎯 Daily Output（目標來源｜成衣 ${gT.toLocaleString()} / Apron ${aT.toLocaleString()}）`,
       lines:lineNames.length,
       totalPcs: recs.reduce((s,r)=>s+r.pieces,0), lineNames,totalChecks,
-      sourceTotalMismatch:totalChecks.filter(x=>!x.ok).length
+      sourceTotalMismatch:totalChecks.filter(x=>!x.ok).length, _note
     }};
   }catch(e){ console.warn("[DailyOutputReport] parse error:", e); return null; }
 }

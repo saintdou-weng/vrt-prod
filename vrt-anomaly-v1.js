@@ -36,10 +36,29 @@ async function load(force){if(LOADING&&!force)return LOADING;
     return ROWS})()}
 function smartSync(){return new Promise((res,rej)=>{if(g.VRTSmartSync)return res(g.VRTSmartSync);const s=document.createElement('script');s.src='vrt-smart-sync-v3.js?v=4.19.0';s.onload=()=>g.VRTSmartSync?res(g.VRTSmartSync):rej(new Error('smart sync missing'));s.onerror=()=>rej(new Error('smart sync load failed'));document.head.appendChild(s)})}
 /* 寫：整份上傳（筆數少，一年一個分桶 p:anomaly_2026）；刪除＝標記 deleted，不真的刪 */
-async function save(rows,onStatus){rows=rows.map(r=>Object.assign({},r,{date:r.date||'',_smartBucket:'anomaly_'+(String(r.date||'').slice(0,4)||'x')}));const S=await smartSync();
-  const res=await S.push({tool:TOOL,records:rows,meta:{kind:'anomaly',count:rows.length},onStatus:onStatus||(()=>{})});
-  if(res&&res.ok===false)throw new Error(res.needsPull?'請先重新整理（雲端有較新的資料）':'上傳沒有成功');
-  await iset(CACHE,{rows,h:{},b:{},at:new Date().toISOString()});set(rows);return res}
+async function save(rows,onStatus){
+  const notify=onStatus||(()=>{}),S=await smartSync(),prior=ROWS.slice();
+  // Refresh the shared smart-sync baseline before any write, including metadata.
+  // Only apply explicit edits to the newest remote records; never replace the whole
+  // store with an older page snapshot or bypass the conflict/shrink safeguards.
+  const pulled=await S.pull({tool:TOOL,localRecords:[],onStatus:notify});
+  if(!pulled||(!pulled.ok&&!pulled.noCloud)||pulled.partial||pulled.legacyRetry||(pulled.missingBuckets||[]).length)throw new Error('雲端資料未完整拉取，停止上傳');
+  const remote=(pulled.records||[]).map(r=>r._vrtValue||r);
+  if(remote.some(r=>!r||!r.id)||new Set(remote.map(r=>r.id)).size!==remote.length||(!remote.length&&prior.length))throw new Error('雲端資料不完整，停止上傳');
+  const old=new Map(prior.map(r=>[r.id,r])),next=new Map(remote.map(r=>[r.id,r]));
+  for(const r of rows){
+    const before=old.get(r.id);
+    if(before&&S.stable(before)===S.stable(r))continue;
+    const current=next.get(r.id);
+    if(before&&(!current||S.stable(before)!==S.stable(current)))throw new Error('此筆異常已被他人更新，請重新整理再編輯');
+    if(!before&&(current||(r.case&&remote.some(x=>x.case===r.case))))throw new Error('相同異常編號已存在，請重新整理再編輯');
+    next.set(r.id,r);
+  }
+  rows=[...next.values()].map(r=>Object.assign({},r,{date:r.date||'',_smartBucket:'anomaly_'+(String(r.date||'').slice(0,4)||'x')}));
+  const res=await S.push({tool:TOOL,records:rows,meta:Object.assign({},pulled.meta||{},{kind:'anomaly',count:rows.length}),onStatus:notify});
+  if(!res||res.ok===false)throw new Error(res&&res.needsPull?'請先重新整理（雲端有較新的資料）':'上傳沒有成功');
+  await iset(CACHE,{rows,h:{},b:{},at:new Date().toISOString()});set(rows);return res
+}
 function upsert(rec){const now=new Date().toISOString();rec=Object.assign({},rec,{updatedAt:now});if(!rec.id)rec.id='AR'+Date.now().toString(36).toUpperCase();
   const rows=ROWS.slice();const i=rows.findIndex(r=>r.id===rec.id);if(i>=0)rows[i]=Object.assign({},rows[i],rec);else rows.push(Object.assign({createdAt:now},rec));return rows}
 /* 查：某個款號／PO／機台／線別 有哪些異常（款號用前綴也算：W154-SP 對到 W154-SP-GN-RC） */

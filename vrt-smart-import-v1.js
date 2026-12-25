@@ -12,12 +12,12 @@
    Pure helpers (route / sniff / msg / eml / zip) are exported for the tests (Node: require this file, pass XLSX). */
 (function(g){'use strict';
   if(g.VRTSmartImport&&g.VRTSmartImport.version)return;
-  const VERSION='1.4.5';
+  const VERSION='1.4.6';
   /* ── modules: page + file types each page's own importer takes; msgWhole = the page reads .msg/.eml itself (keeps the mail name / date) ── */
   const MODULES={
     fabricarrival:{zh:'🚢 布料到廠行程／周報來源',en:'Fabric delivery detail / report source',page:'vrt_fabric_arrival_source.html',ext:'xlsx xls xlsb xlsm'},
     yearlyorder:{zh:'📅 客戶年度／月接單量',en:'Customer yearly/monthly order volume',page:'vrt_yearly_order_source.html',ext:'xlsx xls xlsb xlsm'},
-    reportref:{zh:'📘 生產周／雙周／月報參考',en:'Production report reference',page:'vrt_report_reference.html',ext:'docx pdf md txt'},
+    reportref:{zh:'📘 生產周／雙周／月報參考',en:'Production report reference',page:'vrt_report_reference.html',ext:'docx pdf md txt msg eml'},
     sample:{zh:'🧪 樣品組／支援車縫',en:'🧪 Sample room / production support',page:'vrt_sample_v1.html',ext:'xlsx xls xlsm xlsb csv msg eml json pdf',msgWhole:false},
     sewing:{zh:'🧵 車縫',en:'🧵 Sewing',page:'sewing_v5.html',ext:'xlsx xls csv eml msg',msgWhole:true},
     cutting:{zh:'✂️ 裁剪',en:'✂️ Cutting',page:'cutting_v3.html',ext:'xlsx xls csv eml msg json',msgWhole:true},
@@ -47,9 +47,11 @@
     {re:/customer\s*(?:yearly|annual|monthly)\s*order\s*volume|customer\s*order\s*volume|客戶.*(?:年|月).*接單量|客戶.*(?:年|月).*訂單量/i,module:'yearlyorder'},
     {re:/fabric\s*delivery\s*detail|fabric\s*arrival\s*(?:schedule|detail)|布料.*(?:到廠|到達|到貨).*(?:行程|明細|排程)/i,module:'fabricarrival'},
     {re:/產能效率.*排單.*(?:雙週|雙周|週報|周報|月報)|生產.*(?:雙週報|雙周報|週報|周報|月報)|capacity.*efficiency.*loading|production.*(?:fortnightly|weekly|monthly).*report/i,module:'reportref'},
+    /* 12/17 Paul：產能效率報告、排單現況與縮組方案、停工方案…的 Word／信件 → 報告參考（只限 docx／md／txt／msg／eml，Excel 不走這條；日報類排除） */
+    {re:/(?:排單|縮組|停工|產能|效率|出貨|生產|loading|consolidation|shutdown|capacity|efficiency|production).*(?:報告|方案|週報|周報|月報|雙週|雙周|report|review|status|options|proposal|update)|(?:報告|方案).*(?:排單|縮組|停工|產能|效率)/i,module:'reportref',onlyExt:['docx','md','txt','msg','eml'],not:/daily|日報|output|cutting|packing|final\s*qc|needle|spare|sample|樣品|smv|fg\b|inventory|stock|attendance/i},
     {re:/sample\s*(?:loading\s*plan|room|development)|production\s*input\s*to\s*sample\s*line|樣品組|樣品打樣|樣品支援車縫/i,module:'sample'},
     {re:/fabric\s*(?:in\s*(?:and|&|\/)\s*out|movement)|布料進出庫|布倉進出庫/i,module:'fabricstock'},
-    {re:/(?:fabric|accessor(?:y|ies)|acessor(?:y|ies)|accessary|acessory|style|part|needle|machine|defect|布料|輔料|款式|零件|機台).*(?:photo|picture|\bpic\b|照片|圖片)|(?:photo|picture|\bpic\b|照片|圖片).*(?:fabric|accessor(?:y|ies)|acessor(?:y|ies)|acessory|style|part|needle|machine|defect|布料|輔料|款式|零件|機台)/i,module:'photos'},
+    {re:/(?:fabric|accessor(?:y|ies)|acessor(?:y|ies)|accessary|acessory|style|part|needle|machine|defect|布料|輔料|款式|零件|機台).*(?:photo|picture|\bpics?\b|照片|圖片)|(?:photo|picture|\bpics?\b|照片|圖片).*(?:fabric|accessor(?:y|ies)|acessor(?:y|ies)|acessory|style|part|needle|machine|defect|布料|輔料|款式|零件|機台)/i,module:'photos'},
     {re:/packing\s*(?:output|report)|daily\s*packing|cutting\s*(?:&|and)\s*packing/i,module:'cutpack'},   /* v4.23: Och Chanmalen 的 Cutting & Packing Report（裁剪用布明細＋裝箱） */
     {re:/daily\s*cutting\s*report\s*for/i,module:'cutpack'},
     {re:/asset\s*register|machine\s*register|idle\s*machine|machine\s*list|機台清冊|閒置機台|资产登记|資產登記/i,module:'spareparts'},   /* 2026-11-26 機台清冊（閒置機台及資產登記表）→ 機修零件的機台清冊 */
@@ -67,7 +69,7 @@
     {re:/month(?:l)?y?\s*fg\s*stock|fg\s*stock|fg\s*inventory/i,module:'fg'},
     {re:/cutting\s*(?:output|report|daily|eff)|daily\s*cutting/i,module:'cutting'},
     {re:/daily\s*(?:production\s*)?(?:sewing\s*)?output|garment|apron|sewing\s*output/i,module:'sewing'},
-    {re:/obd|smv\s*update|approved|time\s*study|line\s*balanc/i,module:'ie'},
+    {re:/obd|smv\s*update|ie\s*weekly|approved|time\s*study|line\s*balanc/i,module:'ie'},
     {re:/\bsmv\b|\bsam\b|工時/i,module:'smv'},
     {re:/\bbom\b|bill\s*of\s*materials?|用料/i,module:'bom'},
     {re:/\bpo\s*#?\s*\d{5,}|purchase\s*orders?/i,module:'podelivery',ext:{pdf:'orders',msg:'orders',eml:'orders'}},
@@ -75,7 +77,7 @@
   ];
   const extOf=n=>{const m=String(n||'').toLowerCase().match(/\.([a-z0-9]{1,5})$/);return m?m[1]:''};
   const normName=n=>String(n||'').replace(/\.[a-z0-9]{1,5}$/i,'').replace(/[_\-]+/g,' ').replace(/%20/g,' ');
-  function routeName(name,extra){const n=normName(name),e=extOf(name);for(const r of (extra||[]).concat(ROUTES)){if(r.re.test(n)){const m=r.ext&&r.ext[e]||r.module;return m}}return ''}
+  function routeName(name,extra){const n=normName(name),e=extOf(name);for(const r of (extra||[]).concat(ROUTES)){if(r.onlyExt&&r.onlyExt.indexOf(e)<0)continue;if(r.not&&r.not.test(n))continue;if(r.re.test(n)){const m=r.ext&&r.ext[e]||r.module;return m}}return ''}
   /* a remembered choice: the file name without dates / numbers / copies, e.g. 'vrt daily needles # oct# revised' */
   const MONTHS='january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec';
   function learnKey(name){return normName(name).toLowerCase().replace(/\(\d+\)/g,' ').replace(new RegExp('\\b('+MONTHS+')\\b','g'),' ').replace(/\d+/g,'#').replace(/[^a-z\u0080-￿#]+/g,' ').replace(/(#\s*)+/g,'# ').replace(/\s+/g,' ').trim()+'.'+extOf(name)}
@@ -248,6 +250,7 @@
   async function classify(name,u8,ctx){ctx=ctx||{};const e=extOf(name),named=routeName(name);
     const review=inboxReviewKind(name);if(review)return {module:'',review,reason:reviewLabel(review)};
     if(['yearlyorder','fabricarrival','reportref'].includes(named)&&accepts(named,name))return {module:named,reason:L('專用報表類型','Dedicated report type')};
+    if(e==='docx'&&u8&&!named){try{const X=await needX(),z=X.CFB.read(u8,{type:'array'}),f=z.FileIndex.find((x,i)=>/word\/document\.xml$/.test(z.FullPaths[i]||''));const t=f?new TextDecoder().decode(f.content).replace(/<[^>]+>/g,' ').slice(0,6000):'';if(/管理前言|Executive view|產能效率|排單現況|縮組|停工方案|CAPACITY|LOADING|SHUTDOWN|CONSOLIDATION/i.test(t))return {module:'reportref',reason:L('Word 內容是生產報告','Word content is a production report')}}catch(_){}}
     if(/^(jpe?g|png|webp|heic|heif|gif|bmp)$/.test(e))return {module:'photos',reason:L('圖片檔：先核對物品編號及類別','Image file: match item code and category')};
     if(named==='sample'&&accepts('sample',name))return {module:'sample',reason:L('樣品原始報表檔名','Sample report name')};
     if(e==='json'&&u8){try{const v=JSON.parse(new TextDecoder().decode(u8));if(v.format==='VRT sample source staging v1')return {module:'sample',reason:L('樣品歷史資料包','Sample history package')}}catch(_){}}
@@ -279,6 +282,7 @@
         if(isDevelopmentMail(M)&&accepts('sample',name)){addRow(Object.assign({},base,{module:'sample',reason:L('客戶開發郵件（內文＋照片）→ 💡 開發樣','Development mail (text + photos) → 💡 Development'),subject:subj,mailDate:M.date,mailFrom:M.from}));kids=kids.filter(k=>!/^image\//i.test(k.type||'')&&!/\.(jpe?g|png|webp|gif|heic|heif)$/i.test(k.name));if(!kids.length)return;kids.forEach(k=>addRow(Object.assign({},k,{lastModified:base.lastModified,from:{parent:name,parentKind:e,subject:subj,date:M.date}})));return}
         const mods=[...new Set(kids.map(k=>k.module))];const subjM=routeName(subj+'.'+e);const whole=kids.length&&mods.length===1&&mods[0]&&MODULES[mods[0]].msgWhole&&accepts(mods[0],name);
         if(whole||(!kids.length&&subjM&&MODULES[subjM].msgWhole)){const m=whole?mods[0]:subjM;addRow(Object.assign(base,{module:m,reason:L('整封信（','whole mail (')+kids.length+L(' 個附件）',' attachments)'),subject:subj,mailDate:M.date,mailFrom:M.from,kids:kids.map(k=>({name:k.name,hash:k.hash,size:k.size}))}));return}
+        if(!kids.length&&subjM==='reportref'&&M.text){const tb=new TextEncoder().encode((subj?subj+'\n\n':'')+M.text),th=await sha256(tb);addRow(Object.assign({},base,{name:(subj||name).replace(/[\\/:*?"<>|]+/g,' ').slice(0,120)+'.txt',u8:tb,size:tb.length,hash:th,type:'text/plain',module:'reportref',reason:L('信件內文是生產報告','mail body is a production report'),subject:subj,mailDate:M.date,from:{parent:name,parentKind:e,subject:subj,date:M.date}}));return}
         if(!kids.length){addRow(Object.assign(base,{module:subjM||'',reason:L('信裡沒有附件','no attachments in this mail'),subject:subj,status:subjM?'':'bad',include:!!subjM}));return}
         kids.forEach(k=>addRow(Object.assign({},k,{lastModified:base.lastModified,from:{parent:name,parentKind:e,subject:subj,date:M.date}})));return}
     }
@@ -412,7 +416,7 @@
       Object.assign(r,{paper:{from:r.name,form:out[0].form},name:out[0].name,u8:out[0].u8,size:out[0].u8.length,type:out[0].type,module:out[0].module,reason:L('紙本表單 → ','paper form → ')+mz(out[0].module)});rows.splice(rows.indexOf(r)+1,0,...extra)}}
     finally{busy=false}}
   async function go(gopt){gopt=gopt||{};await paperFirst();const P=plan();if(!P.sel.length||busy)return;busy=true;els.go.disabled=true;const here=pageModule();const batch='b'+Date.now().toString(36);const result={here:null,away:{},at:new Date().toISOString()};
-    try{for(const m of Object.keys(P.by)){const list=P.by[m];if(sourceModules.has(m)){await sourceSave(m,list);(result.sources||(result.sources={}))[m]=list.length;continue;}if(['prodplan','custstats','monthship'].includes(m)){try{if(!g.VRTReportSources)await loadJs('vrt-report-source-archive-v1.js?v=20261209.2');for(const r of list)if(/\.(xlsx|xlsb|xlsm|xls)$/i.test(r.name))await g.VRTReportSources.save(m,toFile(r))}catch(e){console.warn('Report source archive not saved; original import still proceeds',e)}}
+    try{for(const m of Object.keys(P.by)){const list=P.by[m];if(sourceModules.has(m)){await sourceSave(m,list);(result.sources||(result.sources={}))[m]=list.length;continue;}if(['prodplan','custstats','monthship'].includes(m)){try{if(!g.VRTReportSources)await loadJs('vrt-report-source-archive-v1.js?v=20261223.2');for(const r of list)if(/\.(xlsx|xlsb|xlsm|xls)$/i.test(r.name))await g.VRTReportSources.save(m,toFile(r))}catch(e){console.warn('Report source archive not saved; original import still proceeds',e)}}
         if(m==='photos'){let items=!!(g.VRTPhotoItems&&g.VRTPhotoItems.full);try{items=items||!!(g.parent&&g.parent!==g&&g.parent.VRTPhotoItems&&g.parent.VRTPhotoItems.full)}catch(_){}
           /* Excel 照片表：表頭有類別、編號，在這一頁就能匯入；只有「檔名＝編號」的照片而這一頁沒有物品清單 → 交給入口頁（有全部的料號、款號、機台清單可以對） */
           /* v4.40：要有完整清單才對得準（零件、款式、機台用名稱對）→ 入口頁或入口頁裡的子頁面就地匯入；QC 頁（瑕疵清單）也可以；其他頁交給入口頁 */
@@ -428,7 +432,7 @@
     upload(P.sel)}
   /* v4.37 照片對照表：在這一頁直接開「匯入照片對照表」（需要的元件自動載入） */
   function loadJs(src){return new Promise((res,rej)=>{if(document.querySelector('script[src^="'+src.split('?')[0]+'"]')){res();return}const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error(L('元件載入失敗：','failed to load: ')+src));document.head.appendChild(s)})}
-  async function openPhotos(files){if(!g.VRTPhotos)await loadJs('vrt-item-photos-v1.js?v=20261216.p3');if(!g.VRTPhotoImport)await loadJs('vrt-photo-import-v1.js?v=20261213.e45');
+  async function openPhotos(files){if(!g.VRTPhotos)await loadJs('vrt-item-photos-v1.js?v=20261224.a');if(!g.VRTPhotoImport)await loadJs('vrt-photo-import-v1.js?v=20261224.a');
     if(!g.VRTPhotoImport)throw new Error(L('照片匯入元件沒有載入','photo importer not loaded'));g.VRTPhotoImport.open({files,onDone:()=>{try{g.dispatchEvent(new CustomEvent('vrt-photos-imported'))}catch(_){}}})}
   const toFile=r=>new File([r.u8||r.data],r.name,{type:r.type||'',lastModified:r.lastModified||Date.now()});
   async function record(r,m,status){const at=new Date().toISOString();const base={module:m,at,status,name:r.name,page:pageFile(),inboxId:r.inboxId||''};if(r.paper)Object.assign(base,{paper:r.paper.form,photo:r.paper.from});
@@ -465,7 +469,7 @@
   /* ── handoff: files waiting for another page ── */
   const sourceModules=new Set(['yearlyorder','fabricarrival','reportref']);
   async function pending(){try{const a=await idb.all('handoff');if(!Array.isArray(a))return [];for(const h of a){const m=routeName(h.name);if(sourceModules.has(m)&&accepts(m,h.name)&&h.module!==m){h.module=m;await idb.put('handoff',h);const l=await idb.get('ledger',h.hash);if(l&&l.status==='queued')await idb.put('ledger',{...l,module:m});}}return a;}catch(_){return []}}
-  async function sourceSave(m,list){if(!g.VRTReportSources)await loadJs('vrt-report-source-archive-v1.js?v=20261209.2');if(m!=='reportref'||list.some(r=>/\.docx$/i.test(r.name)))await needX();for(const r of list){await g.VRTReportSources.save(m,toFile(r));await record(r,m,'done');}}
+  async function sourceSave(m,list){if(!g.VRTReportSources)await loadJs('vrt-report-source-archive-v1.js?v=20261223.2');if(m!=='reportref'||list.some(r=>/\.docx$/i.test(r.name)))await needX();for(const r of list){await g.VRTReportSources.save(m,toFile(r));await record(r,m,'done');}}
   function paintPending(){return paintPending0().catch(e=>{try{console.warn('[smart import]',e&&e.message||e)}catch(_){}})}
   async function paintPending0(){const all=await pending();const by={};all.forEach(h=>(by[h.module]=by[h.module]||[]).push(h));const here=pageModule();const mods=Object.keys(by);
     if(els.n){els.n.textContent=all.length;els.n.title=L('本機已分派、待各模組處理的檔案；不與雲端收件數相加','Files routed on this device; do not add to the cloud inbox count');els.n.classList.toggle('on',all.length>0)}if(!els.pend)return;

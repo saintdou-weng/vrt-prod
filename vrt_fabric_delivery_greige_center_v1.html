@@ -156,6 +156,7 @@ td[contenteditable]:focus{outline:2px solid #f59e0b;background:#fff}
 </script>
 <script src="vrt-prod-storage-vnext.js?v=20261216"></script>
 <script src="vrt-smart-sync-v3.js?v=20261215.1"></script>
+<script src="vrt-anomaly-v1.js?v=1.0.0"></script>
 <script src="vrt-auto-sync-v3.js?v=4.19.0"></script>
 <script src="vrt-theme-v1.js?v=20261216.5"></script>
 <link rel="icon" type="image/svg+xml" href="psj-w-brand.svg?v=20261220.1">
@@ -830,15 +831,21 @@ function renderOS(){
 }
 
 /* ---------- 風險分析 ---------- */
+/* Candidate warning only: matching oz + listed width does not prove the same fabric. */
+function widthRiskCandidates(f){
+  const A=window.VRTAnomaly;if(!A)return [];
+  const oz=parseFloat(f.weightOz),w=parseFloat(f.width);if(!Number.isFinite(oz)||!Number.isFinite(w))return [];
+  return A.rows().filter(r=>A.isOpen(r)&&/width risk|幅寬風險/i.test(r.cat||'')&&Math.abs(parseFloat(r.wrOz)-oz)<.055&&[r.wrRequired,r.wrAvailable,r.wrAlternative].some(x=>Math.abs(parseFloat(x)-w)<.25));
+}
 function renderRisk(){
   const order={crit:0,high:1,med:2,low:3};
   const rows=[...FAB].sort((a,b)=>order[a.riskLevel]-order[b.riskLevel]||b.shortageQty-a.shortageQty);
   curRows=rows.map(f=>({fabric:f.fabricKey,risk:f.riskLevel,reason:f.riskReason,shortage:f.shortageQty,required:f.nearestShip?fmtD(f.nearestShip):"",estArrival:f.estimatedArrivalDate?fmtD(f.estimatedArrivalDate):"",action:f.actionNeeded}));
-  let h='<div class="panel"><h3>⚠️ '+t("tabRisk")+'</h3><div class="legend">'
+  let h='<div class="panel"><h3>⚠️ '+t("tabRisk")+'</h3><div class="fbar"><a class="btn line" href="vrt_anomaly_v1.html?v=20261224.width1#width" target="_blank" rel="noopener">🧵 幅寬風險 / Width Risk</a></div><div class="legend">'
    +'<span><span class="dot" style="background:#10b981"></span>Low 庫存足夠</span><span><span class="dot" style="background:#f59e0b"></span>Medium 缺料但交期可趕</span><span><span class="dot" style="background:#ef4444"></span>High 缺料且交期趕不上 / 未匹配</span><span><span class="dot" style="background:#1e2640"></span>Critical LD/GRS/無交期資料</span></div>'
    +'<div class="fbar"><button class="btn line" onclick="exportCurrent(\'risk\')">'+t("exportCur")+'</button></div>'
    +'<div class="tblwrap"><table><thead><tr><th>'+t("risk")+'</th><th>Fabric</th><th class="num">'+t("demand")+'</th><th class="num">'+t("shortage")+'</th><th>需求交期</th><th>'+t("estArrival")+'</th><th>原因</th><th>'+t("action")+'</th></tr></thead><tbody>';
-  rows.forEach(f=>{h+='<tr><td>'+pill(f.riskLevel)+'</td><td><b>'+fabName(f)+'</b><br><span class="hint">'+f.colorArr.slice(0,4).map(esc).join(" / ")+(f.colorArr.length>4?" …":"")+'</span></td><td class="num">'+fmtN(f.totalDemandQty)+'</td><td class="num">'+(f.shortageQty?'<b style="color:#dc2626">'+fmtN(f.shortageQty)+'</b>':"0")+'</td><td>'+(f.nearestShip?fmtD(f.nearestShip):"-")+'</td><td>'+(f.estimatedArrivalDate?fmtD(f.estimatedArrivalDate):"-")+'</td><td style="white-space:normal;max-width:280px;font-size:11px">'+esc(f.riskReason||"—")+'</td><td style="white-space:normal;max-width:200px;font-size:11px"><b>'+esc(f.actionNeeded)+'</b></td></tr>'});
+  rows.forEach(f=>{h+='<tr><td>'+pill(f.riskLevel)+'</td><td><b>'+fabName(f)+'</b><br><span class="hint">'+f.colorArr.slice(0,4).map(esc).join(" / ")+(f.colorArr.length>4?" …":"")+'</span></td><td class="num">'+fmtN(f.totalDemandQty)+'</td><td class="num">'+(f.shortageQty?'<b style="color:#dc2626">'+fmtN(f.shortageQty)+'</b>':"0")+'</td><td>'+(f.nearestShip?fmtD(f.nearestShip):"-")+'</td><td>'+(f.estimatedArrivalDate?fmtD(f.estimatedArrivalDate):"-")+'</td><td style="white-space:normal;max-width:280px;font-size:11px">'+esc(f.riskReason||"—")+(widthRiskCandidates(f).length?'<br><a style="font-weight:700;color:#b45309" href="vrt_anomaly_v1.html?v=20261224.width1#width" target="_blank" rel="noopener">⚠️ '+(typeof LANG!=="undefined"&&LANG==="en"?"Possible width risk":"幅寬風險待核 / Check width risk")+' ('+widthRiskCandidates(f).length+')</a>':'')+'</td><td style="white-space:normal;max-width:200px;font-size:11px"><b>'+esc(f.actionNeeded)+'</b></td></tr>'});
   h+='</tbody></table></div></div>';
   $("pg-risk").innerHTML=h;
 }
@@ -1364,8 +1371,11 @@ window.cycleLang=cycleLang;
 /* PROD v3.4 HRA-style automatic reconcile; manual cloud buttons and original business logic remain unchanged. */
 window.addEventListener('load',function(){setTimeout(function(){try{if(window.VRTProdAutoSync)VRTProdAutoSync.install({key:'fabricdelivery',lockKey:'fabricdelivery',pull:async function(){return await (window.gasDownload&&window.gasDownload(true));},push:async function(){return await (window.gasUpload&&window.gasUpload(true));},canSync:function(){return !!((window.S&&S.cfg&&S.cfg.gasEndpoint)||VRTPlatform.getGasUrl());},startDelay:1200});}catch(e){console.warn('[VRT Auto fabricdelivery]',e)}},0)},{once:true});
 </script>
-<script src="vrt-inbox-v1.js?v=20261216"></script><script>/* v4.16 (修改指令 C) ☁ 待匯入 */try{VRTInbox.init({module:"fabricdelivery",label:"🧶 胚布中心",input:'#impFile'})}catch(e){console.warn("VRTInbox init",e)}</script>
+<script src="vrt-inbox-v1.js?v=20261224.a"></script><script>/* v4.16 (修改指令 C) ☁ 待匯入 */try{VRTInbox.init({module:"fabricdelivery",label:"🧶 胚布中心",input:'#impFile'})}catch(e){console.warn("VRTInbox init",e)}</script>
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
-<script src="vrt-smart-import-v1.js?v=20261216.p2"></script>
+<script src="vrt-smart-import-v1.js?v=20261224.a"></script>
+<script>
+try{if(window.VRTAnomaly){VRTAnomaly.on(function(){try{if(curTab==='risk')renderRisk()}catch(_){}});VRTAnomaly.load().catch(function(){});}}catch(_){}
+</script>
 </body>
 </html>

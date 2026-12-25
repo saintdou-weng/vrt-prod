@@ -193,6 +193,6 @@ window.VRTCutPack={version:VER,importFiles,commit,get:()=>({PACK,CUT,META}),_pur
 (async()=>{wire();await load();const last=[...PACK,...CUT].map(r=>r.date).sort().pop();if(last){ANCHOR=last;$('#anchor').value=last}await render();if(window.VRTSmartSync&&(PACK.length+CUT.length)===0)pull()})();
 })();
 </script>
-<script src="vrt-inbox-v1.js?v=20261216"></script><script>try{VRTInbox.init({module:"cutpack",label:"✂️📦 裁剪用布＋裝箱",feed:f=>VRTCutPack.importFiles([f]),feedAll:fs=>VRTCutPack.importFiles(fs)})}catch(e){console.warn("VRTInbox init",e)}</script>
-<script src="vrt-smart-import-v1.js?v=20261216.p2"></script>
+<script src="vrt-inbox-v1.js?v=20261224.a"></script><script>try{VRTInbox.init({module:"cutpack",label:"✂️📦 裁剪用布＋裝箱",feed:f=>VRTCutPack.importFiles([f]),feedAll:fs=>VRTCutPack.importFiles(fs)})}catch(e){console.warn("VRTInbox init",e)}</script>
+<script src="vrt-smart-import-v1.js?v=20261224.a"></script>
 </body></html>
