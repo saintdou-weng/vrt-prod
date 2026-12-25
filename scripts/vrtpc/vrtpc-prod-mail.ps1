@@ -404,7 +404,9 @@ if ($Mode -eq 'Report') {
     if ($env:VRT_INBOX_UPLOAD_KEY) {
       try {
         $r = Gas-Post @{ action = 'inboxPcReport'; inboxUploadKey = $env:VRT_INBOX_UPLOAD_KEY; chatId = $chatId; text = $text }
-        $sent = $true; Log 'notification sent via PROD bot (private chat)'
+        # 雲端外層回 ok，真正的 Telegram 結果在裡面；Telegram 失敗（例如 Paul 還沒私訊過機器人＝chat not found）不能算已發
+        if ($r -and $r.ok -eq $false) { throw ('Telegram: ' + [string]$r.error) }
+        $sent = $true; Log 'notification sent via PROD bot (private chat), Telegram ok'
       } catch { Log ('PROD bot notification failed: ' + $_.Exception.Message) }
     }
     if (-not $sent -and $env:VRT_TG_BOT_TOKEN -and $env:VRT_TG_CHAT_ID) {
