@@ -362,9 +362,9 @@ if ($Mode -eq 'Report') {
       [void]$lines.Add('✉️ ' + $subj + '（' + $g.Count + ' 檔）'); $shown++
     }
     if ($mails.Count -gt $shown) { [void]$lines.Add('✉️ 另 ' + ($mails.Count - $shown) + ' 封') }
-    $modName = @{ sewing = '🧵 車縫'; cutting = '✂️ 裁剪'; qc = '🔍 QC'; finalinsp = '✅ Final 驗貨文件' }
+    $modName = @{ sewing = '🧵 車縫'; cutting = '✂️ 裁剪'; qc = '🔍 QC'; finalinsp = '✅ Final 驗貨文件'; poref = '📦 主輔料 PO（採購單參考）' }
     $listed = 0; $maxFiles = 10
-    foreach ($grp in @('sewing', 'cutting', 'qc', 'finalinsp', '')) {
+    foreach ($grp in @('sewing', 'cutting', 'qc', 'finalinsp', 'poref', '')) {
       $fs = @($pendingReport | Where-Object { if ($grp) { $_.module -eq $grp } else { -not $modName.ContainsKey([string]$_.module) } })
       if ($fs.Count -eq 0) { continue }
       $label = if ($grp) { $modName[$grp] } else { '📄 其他' }
