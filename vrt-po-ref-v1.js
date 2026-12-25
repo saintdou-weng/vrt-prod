@@ -24,59 +24,102 @@
     const n = Number(t); return Number.isFinite(n) ? n : 0;
   }
   function round(n, d) { const p = Math.pow(10, d); return Math.round(n * p) / p; }
-  function parse(text, fileName) {
-    const raw = String(text || '').replace(/\\([#\]*.])/g, '$1').replace(/\r/g, '');
+  const CODE = /\b([A-Z]{4}\d{4})\b/g;
+  const HDR = /^(No\.?|ERP|Code|ERP Code|Description|Order Quantity|Unit Price.*|Amount.*|\(US\$\)|Purchase Order|Total)$/i;
+  function parse(text, fileName, opt) {
+    opt = opt || {};
+    const raw = String(text || '').replace(/\\([#\]*.])/g, '$1').replace(/\r/g, '').replace(/\t/g, ' ');
     const tok = raw.split('\n').map(x => x.trim()).filter(Boolean);
     const all = tok.join('\n');
     const fnNo = (String(fileName || '').match(/po\s*#\s*(\d{3}-\d{2}|\d{5,7})/i) || [])[1] || '';
+    const hasHead = /Order\s*No\.?\s*:?\s*\d{5,7}|Purchase\s*Order\s*:\s*\d/i.test(all);
     let poNo = (all.match(/Order\s*No\.?\s*:?\s*(\d{5,7})/i) || all.match(/Purchase\s*Order\s*(?:No\.?)?\s*:\s*(\d{3}-\d{2}|\d{5,7})/i) || [])[1] || fnNo;
-    const date = day((all.match(/(?:^|\n)\s*Date\s*:?\s*([^\n]+)/i) || [])[1]);
+    const warn = [];
+    let date = day((all.match(/(?:^|\n)\s*Date\s*:\s*(\d{1,2}[-\s][A-Za-z]{3}[^\n]*)/i) || [])[1]);
+    if (!date) date = day((all.match(/(?:^|\n)\s*DATE\s*:?\s*([^\n]+)/) || [])[1]);
+    if (!date && opt.fallbackDate) { date = String(opt.fallbackDate).slice(0, 10); warn.push('單上沒讀到日期，用收信日'); }
     const delivery = day((all.match(/Delivery\s*Date\s*:?\s*([^\n]+)/i) || [])[1]);
     let supplier = '';
     for (let i = 0; i < tok.length; i++) {
-      const m = tok[i].match(/^To\s*:?\s*(.*)$/i);
+      const m = tok[i].match(/^To\s*:\s*(.*)$/i);
       if (!m) continue;
       let s = m[1].trim();
       for (let j = i + 1; !s && j < Math.min(tok.length, i + 4); j++) if (/[A-Za-z]{3}/.test(tok[j]) && !/^(TEL|FAX|HP|Attn)\b/i.test(tok[j])) s = tok[j];
-      supplier = s.replace(/\s+/g, ' ').replace(/[.,\s]+$/, ''); break;
+      supplier = s.replace(/\s+/g, ' ').replace(/\s*\(\d{2,4}\)?\s*$/, '').replace(/[.,\s]+$/, ''); break;
     }
-    const attn = ((all.match(/Attn\s*:?\s*([^\n]+)/i) || [])[1] || '').trim();
+    const attn = ((all.match(/Attn\s*:[ \t]*([^\n]*)/i) || [])[1] || '').trim();
     const noteRaw = ((all.match(/Note\s*:?\s*([^\n]+)/i) || [])[1] || '').trim();
     const refs = [...new Set(noteRaw.split(/[,;\s]+/).map(x => x.trim()).filter(x => x && /\d/.test(x)))];
-    // 本文：Approved By／Say total 之前（後面多是簽名、標籤圖稿，會重複料號）
-    let end = tok.findIndex(x => /^Approved\s*By/i.test(x)); if (end < 0) end = tok.length;
-    const body = tok.slice(0, end);
-    const codes = [], qtys = [], prices = [];
-    for (let i = 0; i < body.length; i++) {
-      const t = body[i];
-      const c = t.match(/^(?:\d{1,2}\s+)?([A-Z]{4}\d{4})\b\s*(.*)$/);
-      if (c) {
-        let desc = c[2].trim();
-        if (!desc) { const n = body[i + 1] || ''; if (/[A-Za-z]{2}/.test(n) && !/^\$|^[\d,.]+\s*[A-Za-z]{0,4}$|^(Payment|Note|Total)\b/i.test(n)) desc = n; }
-        codes.push({ code: c[1], desc: desc.replace(/\s+/g, ' ') });
-        continue;
+    let lines = [], kind = '輔料', source = 'po';
+    if (/FABRIC\s+PU\w*CHASING\s+LIST/i.test(all)) {
+      /* 布料採購單：附的「VRT-FABRIC PURCHASING LIST」頁（ERP 料號、顏色、庫存、建議採購量、客戶單號、款號） */
+      kind = '主料'; source = 'fabric-list';
+      const yd = t => { const m = t.match(/^([\d,]+(?:\.\d+)?)\s*Yds?$/i); return m ? num(m[1]) : null; };
+      for (let i = 0; i < tok.length; i++) {
+        if (!/^C[A-Z0-9][A-Z0-9-]{5,}$/.test(tok[i]) || yd(tok[i + 3] || '') == null) continue;
+        const v = []; let k = i + 3; while (v.length < 7 && yd(tok[k] || '') != null) { v.push(yd(tok[k])); k++; }
+        if (v.length < 7) continue;
+        let cust = []; while (k < tok.length && !/^\d{3}-\d{2}$/.test(tok[k]) && cust.length < 4) cust.push(tok[k++]);
+        const fpo = /^\d{3}-\d{2}$/.test(tok[k] || '') ? tok[k++] : '';
+        const style = tok[k] && !/^C[A-Z0-9][A-Z0-9-]{5,}$/.test(tok[k]) && !/^TOTAL/i.test(tok[k]) ? tok[k] : '';
+        lines.push({ code: tok[i], desc: tok[i + 1], color: tok[i + 2], onHand: v[0], onOrder: v[1], stock: v[2], needed: v[3], shortage: v[5], qty: v[6], unit: 'Yds', price: 0, amount: 0, customer: cust.join(' ').replace(/\s*,\s*/g, ', ').replace(/,\s*$/, ''), fabricPO: fpo, style });
+        if (fpo && !poNo) poNo = fpo;
+        i = k - 1;
       }
-      if (/^Total\b/i.test(t) || /^Say\s+total/i.test(t)) continue;
-      let q = t.match(new RegExp('^([\\d,]+\\.\\d{1,3})\\s*' + UNIT + '\\.?$', 'i'));
-      if (q) { qtys.push({ qty: num(q[1]), unit: q[2] }); continue; }
-      q = t.match(/^([\d,]+\.\d{2})$/);
-      const nx = body[i + 1] || '';
-      const u = nx.match(new RegExp('^' + UNIT + '\\.?$', 'i'));
-      if (q && u && prices.length < codes.length + 2) { qtys.push({ qty: num(q[1]), unit: u[1] }); i++; continue; }
-      if (/^\$\s*\d/.test(t)) { const p = price(t); if (p > 0 && p < 1000) prices.push(p); }
+      if (!supplier) warn.push('主頁是圖片，供應商和單價請開檔看');
+    } else {
+      let end = tok.findIndex(x => /^Approved\s*B/i.test(x)); if (end < 0) end = tok.length;
+      const body = tok.slice(0, end);
+      const codes = [], qtys = [], prices = [], bare = [];
+      for (let i = 0; i < body.length; i++) {
+        const t = body[i];
+        const found = [...t.matchAll(/(?:^|\s)(?:\d{1,2}\s+)?([A-Z]{4}\d{4})\b\s*((?:(?![A-Z]{4}\d{4}\b).)*)/g)];
+        if (found.length && /^(?:\d{1,2}\s+)?[A-Z]{4}\d{4}\b/.test(t)) {
+          found.forEach(f => {
+            let desc = f[2].trim();
+            if (!desc && found.length === 1) {
+              const n = body[i + 1] || '', pv = body[i - 1] || '', pv2 = body[i - 2] || '';
+              if (/[A-Za-z]{2}/.test(n) && !HDR.test(n) && !/^\$|^[\d,.]+\s*[A-Za-z/]{0,6}$|^(Payment|Note|Total|To\s*:)/i.test(n)) desc = n;
+              else { const c = /^\d{1,2}$/.test(pv) ? pv2 : pv; if (/[A-Za-z]{3}/.test(c) && !HDR.test(c) && !/:/.test(c)) desc = c; }
+            }
+            codes.push({ code: f[1], desc: desc.replace(/\s+/g, ' ') });
+          });
+          continue;
+        }
+        if (/^Total\b|^\$\s*Total|^Say\s+total/i.test(t)) continue;
+        let q = t.match(new RegExp('^([\\d,]+\\.\\d{1,3})\\s*' + UNIT + '(?:/\\w+)?\\.?$', 'i'));
+        if (q) { qtys.push({ qty: num(q[1]), unit: q[2] }); continue; }
+        q = t.match(/^([\d,]+\.\d{2})$/);
+        const u = (body[i + 1] || '').match(new RegExp('^' + UNIT + '(?:/\\w+)?\\.?$', 'i'));
+        if (q && u) { qtys.push({ qty: num(q[1]), unit: u[1] }); i++; continue; }
+        const pz = t.match(/^\$?\s*(\d{1,3}\.\d{3,4})\s*\$?$/) || (/^\$\s*\d/.test(t) && [0, String(price(t))]);
+        if (pz) { const p = Number(pz[1]); if (p > 0 && p < 1000) { prices.push(p); continue; } }
+        if (q && !prices.length) bare.push(num(q[1]));
+      }
+      if (qtys.length < codes.length && bare.length >= codes.length) bare.forEach((b, i) => { if (i >= qtys.length) qtys.push({ qty: b, unit: '' }); });
+      lines = codes.map((c, i) => { const q = qtys[i] || { qty: 0, unit: '' }, p = prices[i] || 0; return { code: c.code, desc: c.desc, qty: q.qty, unit: q.unit, price: p, amount: round(q.qty * p, 2) }; });
+      if (!hasHead && /LABEL\s+PURCHASING\s+ORDER/i.test(all)) {
+        /* 主頁是圖片、只讀到標籤圖稿頁：照料號加總數量，單價／供應商請開檔看 */
+        source = 'label-sheet'; const pc = [], pq = [], agg = new Map(), add = (c, q) => { const o = agg.get(c) || { code: c, desc: 'Label', qty: 0, unit: 'Pcs', price: 0, amount: 0 }; o.qty += q; agg.set(c, o); };
+        for (const t of tok) {
+          const inl = t.match(/^(?:ITEM\s*:\s*)?([A-Z]{4}\d{4})\b.*?(?:QTY\s*:\s*)?\b(\d[\d,]*)\s*Pcs\b/i);
+          if (inl && !/TOTAL/i.test(t.slice(0, inl.index + inl[0].length))) { add(inl[1], num(inl[2])); continue; }
+          const c = t.match(/^(?:ITEM\s*:\s*)?([A-Z]{4}\d{4})$/i); if (c) { pc.push(c[1]); continue; }
+          const q = t.match(/^(?:QTY\s*:\s*)?(\d[\d,]*)\s*Pcs$/i); if (q) pq.push(num(q[1]));
+        }
+        if (pc.length && pc.length === pq.length) pc.forEach((c, i) => add(c, pq[i]));
+        lines = [...agg.values()];
+        warn.push('主頁是圖片，只讀到標籤圖稿頁：單價、供應商請開檔看');
+      }
+      if (/^\d{3}-\d{2}$/.test(poNo) && !lines.length) kind = '主料';
     }
-    const fabric = /^\d{3}-\d{2}$/.test(poNo) || (!codes.length && /fabric|construction|yarn/i.test(all));
-    const lines = codes.map((c, i) => {
-      const q = qtys[i] || { qty: 0, unit: '' }, p = prices[i] || 0;
-      return { code: c.code, desc: c.desc, qty: q.qty, unit: q.unit, price: p, amount: round(q.qty * p, 2) };
-    });
-    const total = round(lines.reduce((s, l) => s + l.amount, 0), 2);
-    const warn = [];
+    const total = round(lines.reduce((s, l) => s + (l.amount || 0), 0), 2);
+    const qtyTotal = round(lines.reduce((s, l) => s + (l.qty || 0), 0), 2);
     if (!poNo) warn.push('沒讀到 PO 號');
     if (!date) warn.push('沒讀到日期');
-    if (!fabric && !lines.length) warn.push('沒讀到品項');
-    if (lines.some(l => !l.qty || !l.price)) warn.push('有品項缺數量或單價');
-    return { poNo, date, month: date.slice(0, 7), delivery, supplier, attn, refs, noteRaw, kind: fabric ? '主料' : '輔料', lines, total, warn, fileName: String(fileName || '') };
+    if (!lines.length) warn.push('沒讀到品項');
+    if (source === 'po' && lines.some(l => !l.qty || !l.price)) warn.push('有品項缺數量或單價');
+    return { poNo, date, month: date.slice(0, 7), delivery, supplier, attn, refs, noteRaw, kind, source, lines, total, qtyTotal, warn, fileName: String(fileName || '') };
   }
   const api = { parse, day, price };
   if (typeof module === 'object' && module.exports) { module.exports = api; return; }
@@ -140,7 +183,7 @@
           if (/\.pdf$/i.test(x.fileName)) {
             const d = await post({ action: 'inboxOcrText', id: x.id });
             if (!d || d.ok === false) throw new Error((d && d.error) || 'OCR failed');
-            const r = parse(d.text, x.fileName);
+            const r = parse(d.text, x.fileName, { fallbackDate: x.receivedAt });
             if (!r.poNo) throw new Error('沒讀到 PO 號');
             r.inboxId = x.id; r.driveId = x.driveId || ''; r.contentHash = x.contentHash || ''; r.receivedAt = x.receivedAt || ''; r.importedAt = new Date().toISOString();
             upsert(r);
@@ -171,7 +214,8 @@
         let items = '';
         if (r.kind === '主料') {
           const fl = fabLines(r.poNo);
-          items = fl.length ? `<table><thead><tr><th>ERP 料號／TCF</th><th>客戶 PO</th><th>QTY/YDS</th><th>到廠</th><th>📷</th></tr></thead><tbody>${fl.map(l => `<tr><td>${E(l.erpCode || '')}<br><span style="color:var(--muted)">${E(l.fabricItem || '')}</span></td><td>${E((l.customerPORefs || []).join(', '))}</td><td style="text-align:right">${F(l.qtyYds, 0)}</td><td>${E(l.fabArrival || '')}</td><td>${l.fabricItem ? `<button class="btn btn-sm" data-poref-ph="fabric|${E(l.fabricItem)}|${E(l.erpCode || l.fabricItem)}">📷</button>` : ''}</td></tr><tr class="poref-ph" data-for="fabric|${E(l.fabricItem)}" style="display:none"><td colspan="5"></td></tr>`).join('')}</tbody></table>` : `<div style="color:var(--muted)">布料品項從布料採購表（NEW PO#…xlsx）來；收件匣收到後會自動匯入，這張單的品項還沒進來。</div>`;
+          if (r.source === 'fabric-list' && r.lines.length) items = `<table><thead><tr><th>ERP 料號</th><th>品名／顏色</th><th>現有庫存</th><th>已訂未到</th><th>生產需求</th><th>建議採購</th><th>客戶單號</th><th>款號</th></tr></thead><tbody>${r.lines.map(l => `<tr><td>${E(l.code)}</td><td>${E(l.desc)}<br><span style="color:var(--muted)">${E(l.color)}</span></td><td style="text-align:right">${F(l.onHand, 0)}</td><td style="text-align:right">${F(l.onOrder, 0)}</td><td style="text-align:right">${F(l.needed, 0)}</td><td style="text-align:right"><b>${F(l.qty, 0)}</b> Yds</td><td>${E(l.customer)}</td><td>${E(l.style)}</td></tr>`).join('')}</tbody></table><div style="font-size:11px;color:var(--muted);margin-top:4px">數量來自單上附的布料採購表（庫存是開單當時的數字）；到廠和 ERP 實數以 ERP 為準。</div>` + (fl.length ? '<div style="margin-top:8px"><b>布料 PO 明細（布料採購表匯入）</b></div>' : '');
+          if (fl.length || !(r.source === 'fabric-list' && r.lines.length)) items += fl.length ? `<table><thead><tr><th>ERP 料號／TCF</th><th>客戶 PO</th><th>QTY/YDS</th><th>到廠</th><th>📷</th></tr></thead><tbody>${fl.map(l => `<tr><td>${E(l.erpCode || '')}<br><span style="color:var(--muted)">${E(l.fabricItem || '')}</span></td><td>${E((l.customerPORefs || []).join(', '))}</td><td style="text-align:right">${F(l.qtyYds, 0)}</td><td>${E(l.fabArrival || '')}</td><td>${l.fabricItem ? `<button class="btn btn-sm" data-poref-ph="fabric|${E(l.fabricItem)}|${E(l.erpCode || l.fabricItem)}">📷</button>` : ''}</td></tr><tr class="poref-ph" data-for="fabric|${E(l.fabricItem)}" style="display:none"><td colspan="5"></td></tr>`).join('')}</tbody></table>` : `<div style="color:var(--muted)">布料品項從布料採購表（NEW PO#…xlsx）來；收件匣收到後會自動匯入，這張單的品項還沒進來。</div>`;
         } else {
           items = `<table><thead><tr><th>ERP 料號</th><th>品名</th><th>訂購量</th><th>單價 US$</th><th>金額 US$</th><th>已收料</th><th>未收</th><th>📷</th></tr></thead><tbody>${r.lines.map(l => { const rc = received(r, l); return `<tr><td>${E(l.code)}</td><td>${E(l.desc)}</td><td style="text-align:right">${F(l.qty, 0)} ${E(l.unit)}</td><td style="text-align:right">${F(l.price, 4)}</td><td style="text-align:right">${F(l.amount)}</td><td style="text-align:right">${rc ? F(rc.q, 0) + (rc.last ? `<br><span style="color:var(--muted)">${rc.last}</span>` : '') : '—'}</td><td style="text-align:right">${rc ? F(Math.max(0, l.qty - rc.q), 0) : '—'}</td><td><button class="btn btn-sm" data-poref-ph="accessory|${E(l.code)}|${E(l.code + ' · ' + l.desc)}">📷</button></td></tr><tr class="poref-ph" data-for="accessory|${E(l.code)}" style="display:none"><td colspan="8"></td></tr>`; }).join('')}</tbody></table>`;
           if (TRIM && TRIM.last) items += `<div style="font-size:11px;color:var(--muted);margin-top:4px">已收料來自布料庫存頁的輔料收料紀錄（最新到 ${TRIM.last}）；比對 PO 號＋料號。</div>`;
@@ -179,7 +223,7 @@
         sub = `<tr><td colspan="9" style="background:var(--bg2,#f7f7f9)"><div style="font-size:12px;margin-bottom:6px">${r.attn ? 'Attn：' + E(r.attn) + '　' : ''}${r.noteRaw ? 'Note：' + E(r.noteRaw) : ''}${r.warn && r.warn.length ? `　<b style="color:#b45309">⚠ ${E(r.warn.join('、'))}，請開檔核對</b>` : ''}</div>${items}</td></tr>`;
       }
       const link = r.driveId ? `<a href="https://drive.google.com/file/d/${encodeURIComponent(r.driveId)}/view" target="_blank" rel="noopener">📄</a>` : '';
-      return `<tr data-poref-row="${E(r.id)}" style="cursor:pointer"><td>${E(r.date)}</td><td><b>${E(r.poNo)}</b>${/rev/i.test(r.fileName) ? ' <span class="badge">Rev</span>' : ''}</td><td>${E(r.supplier)}</td><td>${r.kind === '主料' ? '🧵 主料' : '🧷 輔料'}</td><td style="text-align:right">${r.kind === '主料' ? fabLines(r.poNo).length || '—' : r.lines.length}</td><td style="text-align:right">${r.total ? F(r.total) : '—'}</td><td>${E(r.delivery || '')}</td><td>${E((r.refs || []).join(', '))}</td><td>${link}${r.warn && r.warn.length ? ' ⚠' : ''}</td></tr>${sub}`;
+      return `<tr data-poref-row="${E(r.id)}" style="cursor:pointer"><td>${E(r.date)}</td><td><b>${E(r.poNo)}</b>${/rev/i.test(r.fileName) ? ' <span class="badge">Rev</span>' : ''}</td><td>${E(r.supplier)}</td><td>${r.kind === '主料' ? '🧵 主料' : '🧷 輔料'}</td><td style="text-align:right">${r.lines.length || fabLines(r.poNo).length || '—'}</td><td style="text-align:right">${r.total ? F(r.total) : (r.kind === '主料' && r.qtyTotal ? F(r.qtyTotal, 0) + ' Yds' : '—')}</td><td>${E(r.delivery || '')}</td><td>${E((r.refs || []).join(', '))}</td><td>${link}${r.warn && r.warn.length ? ' ⚠' : ''}</td></tr>${sub}`;
     }).join('');
     return `<div class="panel" id="porefPanel" style="margin-top:18px"><h3>📦 主輔料採購單（參考） · ${list.length} 張 · 輔料 ${nT}／主料 ${list.length - nT} · US$ ${F(tot)}</h3>
 <div style="font-size:12px;color:var(--muted);margin-bottom:8px">收件匣的主輔料 PO 會自動匯進這裡；只當參考，數量和金額以 ERP 為準，不寫回 ERP。點一張單看品項、已收料和照片。</div>
