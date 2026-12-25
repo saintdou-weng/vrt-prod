@@ -1,34 +1,30 @@
 {
-  "checkedAt": "2026-12-24T18:24+07:00",
-  "today": "2026-12-24",
+  "checkedAt": "2026-12-25T18:28+07:00",
+  "today": "2026-12-25",
   "rule": "超過 1 個工作天沒有新資料＝斷線（週日與假日不算）",
   "modules": [
     {
       "tool": "sewing",
       "name": "車縫 Sewing",
-      "latestDate": "2026-12-21",
-      "missingWorkdays": 2,
-      "stale": true
+      "latestDate": "2026-12-23",
+      "missingWorkdays": 1,
+      "stale": false
     },
     {
       "tool": "cutting",
       "name": "裁剪 Cutting",
-      "latestDate": "2026-12-21",
-      "missingWorkdays": 2,
-      "stale": true
+      "latestDate": "2026-12-24",
+      "missingWorkdays": 0,
+      "stale": false
     },
     {
       "tool": "qc",
       "name": "QC",
-      "latestDate": "2026-12-19",
-      "missingWorkdays": 3,
-      "stale": true
+      "latestDate": "2026-12-23",
+      "missingWorkdays": 1,
+      "stale": false
     }
   ],
-  "stale": [
-    "sewing",
-    "cutting",
-    "qc"
-  ],
+  "stale": [],
   "errors": []
 }
