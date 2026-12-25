@@ -1,0 +1,124 @@
+{
+  "version": "1.0",
+  "updatedAt": "2026-12-21",
+  "purpose": "VRT 公司電腦（DESKTOP-BKU0B70）只下載生產郵件附件、送 PROD 雲端收件匣；不分類、不搬信、不刪信。",
+  "dataDir": "C:\\VRT\\prod-mail\\data",
+  "firstRunLookbackDays": 3,
+  "overlapMinutes": 120,
+  "maxAttempts": 5,
+  "extensions": [
+    ".xls",
+    ".xlsx",
+    ".xlsm",
+    ".xlsb",
+    ".csv",
+    ".pdf"
+  ],
+  "storeNameContains": [],
+  "skipFolders": [
+    "Deleted Items",
+    "刪除的郵件",
+    "已刪除的郵件",
+    "Junk",
+    "Junk Email",
+    "垃圾郵件",
+    "Sent Items",
+    "寄件備份",
+    "已傳送的郵件",
+    "Outbox",
+    "寄件匣",
+    "Drafts",
+    "草稿",
+    "RSS",
+    "Sync Issues",
+    "同步處理問題",
+    "Conversation History",
+    "Archive",
+    "封存"
+  ],
+  "productionFolders": [
+    "sewing",
+    "cutting",
+    "qc",
+    "ie-smv",
+    "weekly order",
+    "shipping schedule",
+    "adi spreadsheet",
+    "vestis spreadsheet",
+    "total pur",
+    "buyer po",
+    "fabric",
+    "greige",
+    "bom",
+    "spare parts",
+    "prd_生產"
+  ],
+  "subjectPattern": "(?i)(sewing|車縫|cutting|裁剪|\\bqc\\b|final ?qc|inspection|\\bie\\b|smv|daily output|production|生產|weekly order|outstanding order|shipping schedule|spreadsheet|\\bpo ?#|purchase order|fabric|greige|胚布|布料|\\bbom\\b|spare parts|零件)",
+  "excludeSubjectPattern": "(?i)(printed main label|payslip|salary|薪資|invoice from|statement of account)",
+  "expectedDaily": [
+    {
+      "tool": "sewing",
+      "name": "車縫"
+    },
+    {
+      "tool": "cutting",
+      "name": "裁剪"
+    },
+    {
+      "tool": "qc",
+      "name": "QC"
+    }
+  ],
+  "maxMissingWorkdays": 1,
+  "holidaysFile": "data_freshness_holidays.json",
+  "localImportFallback": false,
+  "filePattern": "(?i)(sewing|車縫|daily ?output|output|garment|apron|\\beff|cutting|裁剪|\\bqc\\b|final ?qc|inspection|end ?line|defect|smv|\\bobd\\b|time study|line balanc|approved|open order|weekly order|shipping schedule|customer statistics|fabric stock|greige|production plan|fg stock|\\bbom\\b|needle|spare ?parts?|vrt.*std)",
+  "excludeFilePattern": "(?i)(label)",
+  "telegram": {
+    "note": "用 Paul 自己的帳號在背景收（vrtpc-telegram.py）。chatIds 沿用 PROD GAS 機器人收件的生產群組；chatTitles 用名稱補充。 Paul 12/24：收 AI Production project、VRT Production Management、VRT - IE Management、VRT - WAREHOUSE TRIM、VRT- WAREHOUSE MATERIAL、VRT M/C &NEEDLE REPORT、VRT QA AND QC GROUP；不收 VRT Malen、VRT GARMENT（群）。",
+    "chatIds": [
+      "-5085666675",
+      "-5349210462",
+      "-5561581636",
+      "-5419501013",
+      "-5437119163",
+      "-5487337519"
+    ],
+    "chatTitles": [
+      "AI Production project",
+      "Production Management",
+      "IE Management",
+      "WAREHOUSE TRIM",
+      "WAREHOUSE MATERIAL",
+      "M/C &NEEDLE REPORT",
+      "QA AND QC"
+    ],
+    "extraExtensions": [
+      ".zip"
+    ],
+    "firstRunLookbackDays": 3,
+    "react": true,
+    "reactions": [
+      "👍",
+      "👌",
+      "🙏",
+      "👏",
+      "🔥",
+      "💯",
+      "🤝",
+      "🏆",
+      "🎉",
+      "🫡",
+      "✍",
+      "🆒",
+      "❤",
+      "🤗",
+      "🤩"
+    ],
+    "reactionsNote": "Paul 12/21：只用正面的（讚、加油、收到、感謝這類），不用負面或意思不明的。程式只接受 vrtpc-telegram.py 裡 POSITIVE 清單內的表情。",
+    "excludeTitles": [
+      "VRT Malen",
+      "VRT GARMENT"
+    ]
+  }
+}
