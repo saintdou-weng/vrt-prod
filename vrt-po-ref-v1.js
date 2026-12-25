@@ -159,7 +159,7 @@
     return TRIM;
   }
   function received(rec, line) {
-    if (!TRIM || !TRIM.length) return null;
+    if (!TRIM || !TRIM.length || (TRIM.last && TRIM.last < rec.date)) return null; // 收料資料還沒到這張單的日期，不顯示 0
     const hit = TRIM.filter(x => x.c === line.code && (x.po === rec.poNo || (!x.po && x.d >= rec.date)));
     return { q: hit.reduce((s, x) => s + x.q, 0), last: hit.reduce((a, x) => x.d > a ? x.d : a, '') };
   }
@@ -219,7 +219,7 @@
           if (fl.length || !(r.source === 'fabric-list' && r.lines.length)) items += fl.length ? `<table><thead><tr><th>ERP 料號／TCF</th><th>客戶 PO</th><th>QTY/YDS</th><th>到廠</th><th>📷</th></tr></thead><tbody>${fl.map(l => `<tr><td>${E(l.erpCode || '')}<br><span style="color:var(--muted)">${E(l.fabricItem || '')}</span></td><td>${E((l.customerPORefs || []).join(', '))}</td><td style="text-align:right">${F(l.qtyYds, 0)}</td><td>${E(l.fabArrival || '')}</td><td>${l.fabricItem ? `<button class="btn btn-sm" data-poref-ph="fabric|${E(l.fabricItem)}|${E(l.erpCode || l.fabricItem)}">📷</button>` : ''}</td></tr><tr class="poref-ph" data-for="fabric|${E(l.fabricItem)}" style="display:none"><td colspan="5"></td></tr>`).join('')}</tbody></table>` : `<div style="color:var(--muted)">布料品項從布料採購表（NEW PO#…xlsx）來；收件匣收到後會自動匯入，這張單的品項還沒進來。</div>`;
         } else {
           items = `<table><thead><tr><th>ERP 料號</th><th>品名</th><th>訂購量</th><th>單價 US$</th><th>金額 US$</th><th>已收料</th><th>未收</th><th>📷</th></tr></thead><tbody>${r.lines.map(l => { const rc = received(r, l); return `<tr><td>${E(l.code)}</td><td>${E(l.desc)}</td><td style="text-align:right">${F(l.qty, 0)} ${E(l.unit)}</td><td style="text-align:right">${F(l.price, 4)}</td><td style="text-align:right">${F(l.amount)}</td><td style="text-align:right">${rc ? F(rc.q, 0) + (rc.last ? `<br><span style="color:var(--muted)">${rc.last}</span>` : '') : '—'}</td><td style="text-align:right">${rc ? F(Math.max(0, l.qty - rc.q), 0) : '—'}</td><td><button class="btn btn-sm" data-poref-ph="accessory|${E(l.code)}|${E(l.code + ' · ' + l.desc)}">📷</button></td></tr><tr class="poref-ph" data-for="accessory|${E(l.code)}" style="display:none"><td colspan="8"></td></tr>`; }).join('')}</tbody></table>`;
-          if (TRIM && TRIM.last) items += `<div style="font-size:11px;color:var(--muted);margin-top:4px">已收料來自布料庫存頁的輔料收料紀錄（最新到 ${TRIM.last}）；比對 PO 號＋料號。</div>`;
+          if (TRIM) items += `<div style="font-size:11px;color:var(--muted);margin-top:4px">已收料來自布料庫存頁的輔料收料紀錄（最新到 ${TRIM.last || '—'}）；比對 PO 號＋料號。${TRIM.last && TRIM.last < r.date ? '收料紀錄還沒更新到這張單的日期，所以先顯示 —。' : ''}</div>`;
         }
         sub = `<tr><td colspan="9" style="background:var(--bg2,#f7f7f9)"><div style="font-size:12px;margin-bottom:6px">${r.attn ? 'Attn：' + E(r.attn) + '　' : ''}${r.noteRaw ? 'Note：' + E(r.noteRaw) : ''}${r.warn && r.warn.length ? `　<b style="color:#b45309">⚠ ${E(r.warn.join('、'))}，請開檔核對</b>` : ''}</div>${items}</td></tr>`;
       }
