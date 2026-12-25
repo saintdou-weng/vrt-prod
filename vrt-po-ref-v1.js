@@ -73,7 +73,7 @@
       const codes = [], qtys = [], prices = [], bare = [];
       for (let i = 0; i < body.length; i++) {
         const t = body[i];
-        const found = [...t.matchAll(/(?:^|\s)(?:\d{1,2}\s+)?([A-Z]{4}\d{4})\b\s*((?:(?![A-Z]{4}\d{4}\b).)*)/g)];
+        const found = [...t.matchAll(/(?<=^|\s)(?:\d{1,2}\s+)?([A-Z]{4}\d{4})\b\s*((?:(?![A-Z]{4}\d{4}\b).)*)/g)];
         if (found.length && /^(?:\d{1,2}\s+)?[A-Z]{4}\d{4}\b/.test(t)) {
           found.forEach(f => {
             let desc = f[2].trim();
@@ -100,7 +100,7 @@
       lines = codes.map((c, i) => { const q = qtys[i] || { qty: 0, unit: '' }, p = prices[i] || 0; return { code: c.code, desc: c.desc, qty: q.qty, unit: q.unit, price: p, amount: round(q.qty * p, 2) }; });
       if (!hasHead && /LABEL\s+PURCHASING\s+ORDER/i.test(all)) {
         /* 主頁是圖片、只讀到標籤圖稿頁：照料號加總數量，單價／供應商請開檔看 */
-        source = 'label-sheet'; const pc = [], pq = [], agg = new Map(), add = (c, q) => { const o = agg.get(c) || { code: c, desc: 'Label', qty: 0, unit: 'Pcs', price: 0, amount: 0 }; o.qty += q; agg.set(c, o); };
+        source = 'label-sheet'; const pc = [], pq = [], agg = new Map(), add = (c, q) => { const o = agg.get(c) || { code: c, desc: 'Label', qty: 0, unit: 'Pcs', price: 0, amount: 0 }; o.qty = (o.qty || 0) + q; agg.set(c, o); };
         for (const t of tok) {
           const inl = t.match(/^(?:ITEM\s*:\s*)?([A-Z]{4}\d{4})\b.*?(?:QTY\s*:\s*)?\b(\d[\d,]*)\s*Pcs\b/i);
           if (inl && !/TOTAL/i.test(t.slice(0, inl.index + inl[0].length))) { add(inl[1], num(inl[2])); continue; }
@@ -108,6 +108,7 @@
           const q = t.match(/^(?:QTY\s*:\s*)?(\d[\d,]*)\s*Pcs$/i); if (q) pq.push(num(q[1]));
         }
         if (pc.length && pc.length === pq.length) pc.forEach((c, i) => add(c, pq[i]));
+        else if (pc.length) { pc.forEach(c => { if (!agg.has(c)) agg.set(c, { code: c, desc: 'Label', qty: null, unit: 'Pcs', price: 0, amount: 0 }); }); warn.push('部分標籤數量對不上，請開檔看'); }
         lines = [...agg.values()];
         warn.push('主頁是圖片，只讀到標籤圖稿頁：單價、供應商請開檔看');
       }
