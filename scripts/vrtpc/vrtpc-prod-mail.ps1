@@ -1,4 +1,4 @@
-# VRT 公司電腦：生產郵件附件 → PROD 雲端收件匣（不用 AI、不用 Chrome）
+﻿# VRT 公司電腦：生產郵件附件 → PROD 雲端收件匣（不用 AI、不用 Chrome）
 # Windows PowerShell 5.1。只讀 Outlook：不分類、不搬信、不刪信、不寄信。
 #
 #   -Mode Check    只檢查 Outlook 有沒有登入、讀不讀得到信，什麼都不上傳
