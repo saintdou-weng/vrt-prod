@@ -226,7 +226,7 @@
       const link = r.driveId ? `<a href="https://drive.google.com/file/d/${encodeURIComponent(r.driveId)}/view" target="_blank" rel="noopener">📄</a>` : '';
       return `<tr data-poref-row="${E(r.id)}" style="cursor:pointer"><td>${E(r.date)}</td><td><b>${E(r.poNo)}</b>${/rev/i.test(r.fileName) ? ' <span class="badge">Rev</span>' : ''}</td><td>${E(r.supplier)}</td><td>${r.kind === '主料' ? '🧵 主料' : '🧷 輔料'}</td><td style="text-align:right">${r.lines.length || fabLines(r.poNo).length || '—'}</td><td style="text-align:right">${r.total ? F(r.total) : (r.kind === '主料' && r.qtyTotal ? F(r.qtyTotal, 0) + ' Yds' : '—')}</td><td>${E(r.delivery || '')}</td><td>${E((r.refs || []).join(', '))}</td><td>${link}${r.warn && r.warn.length ? ' ⚠' : ''}</td></tr>${sub}`;
     }).join('');
-    return `<div class="panel" id="porefPanel" style="margin-top:18px"><h3>📦 主輔料採購單（參考） · ${list.length} 張 · 輔料 ${nT}／主料 ${list.length - nT} · US$ ${F(tot)}</h3>
+    return `<div class="panel" id="porefPanel" data-keynote="off" style="margin-top:18px"><h3>📦 主輔料採購單（參考） · ${list.length} 張 · 輔料 ${nT}／主料 ${list.length - nT} · US$ ${F(tot)}</h3>
 <div style="font-size:12px;color:var(--muted);margin-bottom:8px">收件匣的主輔料 PO 會自動匯進這裡；只當參考，數量和金額以 ERP 為準，不寫回 ERP。點一張單看品項、已收料和照片。</div>
 <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px">${chips} <button class="btn btn-sm" data-poref-act="import">⟳ 從收件匣匯入</button> <span style="font-size:12px">${E(MSG)}</span></div>
 <div class="tablewrap"><table><thead><tr><th>日期</th><th>PO#</th><th>供應商</th><th>種類</th><th>品項</th><th>金額 US$</th><th>交期</th><th>客戶單號參考</th><th>檔案</th></tr></thead><tbody>${rows || '<tr><td colspan="9" style="color:var(--muted)">還沒有資料</td></tr>'}</tbody></table></div></div>`;
