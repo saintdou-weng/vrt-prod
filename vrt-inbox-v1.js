@@ -16,7 +16,7 @@
   const N=n=>Number(n||0).toLocaleString('en-US');const kb=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':n>=1024?Math.round(n/1024)+' KB':n+' B';
   const gasUrl=()=>{try{return (g.VRTPlatform&&g.VRTPlatform.getGasUrl&&g.VRTPlatform.getGasUrl())||localStorage.getItem('vrt_portal_gas_url')||''}catch(_){return ''}};
   const who=()=>{try{return localStorage.getItem('vrt_user_name')||localStorage.getItem('vrt_operator')||'web'}catch(_){return 'web'}};
-  const autoKey=()=>'vrt:inbox:auto:'+(cfg&&cfg.module||'');const autoOn=()=>{try{return localStorage.getItem(autoKey())==='1'}catch(_){return false}};
+  const autoKey=()=>'vrt:inbox:auto:'+(cfg&&cfg.module||'');const autoOn=()=>{if(cfg&&cfg.autoAlways)return true;try{return localStorage.getItem(autoKey())==='1'}catch(_){return false}};
   async function call(body){const url=gasUrl();if(!url)throw new Error(L('尚未設定 GAS 網址','GAS URL not set'));const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body),redirect:'follow'});let d=null;try{d=await r.json()}catch(_){}if(!d)throw new Error('GAS no JSON reply');if(d.ok===false)throw new Error(d.error||'GAS error');const x=d.data||{};if(x.ok===false)throw new Error(x.error||'inbox error');return x}
   const css=`#vrtInboxFab{position:fixed;left:16px;bottom:62px;z-index:9997;border:0;border-radius:999px;padding:9px 13px;background:#0e7490;color:#fff;font:600 12.5px/1 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans TC",sans-serif;box-shadow:0 6px 20px rgba(14,116,144,.35);cursor:pointer;display:none;align-items:center;gap:6px}
   #vrtInboxFab.show{display:flex}#vrtInboxFab:hover{background:#155e75}#vrtInboxFab .n{background:#fff;color:#0e7490;border-radius:999px;padding:1px 7px;font-size:11px}
@@ -69,7 +69,7 @@
   async function markRow(id,status,note){const r=rows.find(x=>x.id===id);if(!r)return;try{await mark(r,status,note,who());await refresh(false)}catch(e){msg('❌ '+e.message)}}
   async function reroute(id,module){const r=rows.find(x=>x.id===id);if(!r||!module)return;try{await call({action:'inboxDone',id,status:'pending',module,by:who(),note:'改分類 rerouted'});await refresh(false)}catch(e){msg('❌ '+e.message)}}
   let autoRan=false;
-  async function autoRun(){if(!cfg||!cfg.feed||!autoOn()||autoRan)return;autoRan=true;await refresh(false);const mine=rows.filter(r=>r.module===cfg.module&&r.status!=='review'&&r.driveId&&!/需人工確認|needs confirmation|import failed/.test(r.note||''));if(!mine.length)return;toggle(true);for(const r of mine){await importRow(r.id,true)}autoRan=false}
+  async function autoRun(){if(!cfg||!cfg.feed||!autoOn()||autoRan)return;autoRan=true;await refresh(false);const mine=rows.filter(r=>r.module===cfg.module&&(r.status!=='review'||cfg.autoReview)&&r.driveId&&!/需人工確認|needs confirmation|import failed/.test(r.note||''));if(!mine.length)return;toggle(true);for(const r of mine){await importRow(r.id,true)}autoRan=false}
   function init(c){cfg=Object.assign({autoDone:false},c||{});if(!cfg.module)throw new Error('VRTInbox.init: module required');const start=()=>{ui();paint();refresh(false).then(()=>{if(autoOn())autoRun()})};if(document.body)setTimeout(start,0);else document.addEventListener('DOMContentLoaded',start);return api}
   const api={version:VERSION,init,open:()=>toggle(true),close:()=>toggle(false),refresh:()=>refresh(true),importRow:id=>importRow(id,false),setAuto,autoOn,get rows(){return rows},get cfg(){return cfg},fetchFile};
   g.VRTInbox=api;
