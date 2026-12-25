@@ -65,3 +65,9 @@ Paul 12/21 決定：公司那台 ERP 電腦（DESKTOP-BKU0B70）專門自動下�
 - GitHub 的匯入排程 12/21 10:30 沒有被觸發（執行次數 0），11:15 斷線檢查 12/20、12/21 也沒跑 → 主力改由這台電腦觸發。
 - 12/21 Paul 同意：`inbox-content-policy.json` 改成 daily-modules-only，只開車縫、裁剪、QC 正式寫入；
   排單、布料、成品、PO 等其他檔仍標待確認（MODULE_NOT_ENABLED_YET），不會寫進雲端。
+
+## 2026-12-25 收信摘要改由 PROD 機器人私訊 Paul
+- 匯入通知（10:55、14:55）每次有新檔就發一則：幾封信＋每封主旨、檔名按 🧵車縫／✂️裁剪／🔍QC／📄其他分列（最多列 10 個檔名）、匯入結果、雲端最新日期。
+- 由 PROD 雲端 Apps Script 新動作 `inboxPcReport` 代發（第 57 版），這台用原本的 `VRT_INBOX_UPLOAD_KEY` 證明身分，不放機器人資料。
+- 私訊對象：Paul 自己的 Telegram 數字 id（`vrtpc-telegram.py` 每次跑會寫 `data\tg-me.json`），雲端第一次收到就固定在指令碼屬性 `PC_REPORT_CHAT_ID`，之後不能改成別人或群組。
+- 安裝程式會自己找真的 Python，沒有就用 winget 裝 Python 3.12（這個使用者底下）並 `pip install telethon`，Telegram 排程用 pythonw（不跳黑視窗）。

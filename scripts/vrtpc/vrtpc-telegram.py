@@ -142,6 +142,7 @@ async def main():
     if a.login:
         await client.start()  # 在主控台輸入手機號碼、登入碼（和兩步驟密碼）
         me = await client.get_me()
+        save(os.path.join(DATA, 'tg-me.json'), {'id': me.id, 'savedAt': dt.datetime.now(CAM).isoformat(timespec='seconds')})
         log('login OK as ' + (me.first_name or '') + ' — session kept only on this PC')
         await client.disconnect()
         return
@@ -150,6 +151,12 @@ async def main():
         st = load(STATE, {}); st['lastError'] = 'TELEGRAM_NOT_LOGGED_IN'; save(STATE, st)
         log('not logged in — run with --login once on this PC')
         return
+    # Paul 12/25：收信摘要由 PROD 機器人私訊他；他的私訊 chat id 就是他自己的 Telegram 數字 id（只存這台電腦）
+    try:
+        me = await client.get_me()
+        save(os.path.join(DATA, 'tg-me.json'), {'id': me.id, 'savedAt': dt.datetime.now(CAM).isoformat(timespec='seconds')})
+    except Exception as ex:
+        log('could not read own id: ' + str(ex)[:120])
 
     ledger = load(LEDGER, [])
     seen = {e['key']: e for e in ledger}

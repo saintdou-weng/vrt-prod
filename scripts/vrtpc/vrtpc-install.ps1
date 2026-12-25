@@ -24,7 +24,7 @@ foreach ($f in @('vrtpc-prod-mail.ps1', 'vrtpc-prod-import.ps1', 'vrtpc-config.j
   if (-not (Test-Path -LiteralPath (Join-Path $InstallDir $f))) { throw ('MISSING ' + (Join-Path $InstallDir $f)) }
 }
 $missing = @()
-foreach ($v in @('VRT_GAS_URL', 'VRT_INBOX_UPLOAD_KEY', 'VRT_INBOX_WRITER_KEY', 'VRT_TG_BOT_TOKEN', 'VRT_TG_CHAT_ID')) {
+foreach ($v in @('VRT_GAS_URL', 'VRT_INBOX_UPLOAD_KEY', 'VRT_INBOX_WRITER_KEY', 'VRT_TG_API_ID', 'VRT_TG_API_HASH')) {
   if (-not [Environment]::GetEnvironmentVariable($v, 'User')) { $missing += $v }
 }
 if ($missing.Count -gt 0) { Write-Warning ('User environment variables not set yet: ' + ($missing -join ', ') + ' — tasks are registered but uploads/notifications will fail until they are set.') }
@@ -58,7 +58,26 @@ $impTriggers = @(); foreach ($t in @('10:30', '14:30')) { $impTriggers += New-Sc
 $how = Register-Bg 'VRT PROD 匯入' $impAction $impTriggers $impSettings 'VRT: PROD cloud inbox -> PROD import, same program as GitHub (no AI). Skips Cambodian holidays.'
 Write-Host ('Registered \VRT\VRT PROD 匯入 at 10:30, 14:30 Mon-Fri · ' + $how)
 # Telegram：用 Paul 自己的帳號在背景收檔（先跑過 vrtpc-telegram.py --login）
-$py = (Get-Command python -ErrorAction SilentlyContinue).Source
+# Paul 12/25「Python 也補」：找真的 Python（不算 Windows 商店的假捷徑），沒有就用 winget 裝在這個使用者底下，再裝 telethon。
+function Find-Python {
+  $c = @()
+  $cmd = Get-Command python -ErrorAction SilentlyContinue
+  if ($cmd -and $cmd.Source -notlike '*\WindowsApps\*') { $c += $cmd.Source }
+  $c += @(Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python3*\python.exe') -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | ForEach-Object { $_.FullName })
+  $c += @(Get-ChildItem 'C:\Program Files\Python3*\python.exe' -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | ForEach-Object { $_.FullName })
+  return ($c | Where-Object { $_ } | Select-Object -First 1)
+}
+$py = Find-Python
+if (-not $py -and (Get-Command winget -ErrorAction SilentlyContinue)) {
+  Write-Host 'Python not found: installing Python 3.12 for this user (winget)...'
+  winget install --id Python.Python.3.12 -e --scope user --silent --accept-package-agreements --accept-source-agreements | Out-Host
+  $py = Find-Python
+}
+if ($py) {
+  & $py -m pip install --user --upgrade --disable-pip-version-check telethon | Out-Host
+  $pyw = Join-Path (Split-Path $py) 'pythonw.exe'; if (Test-Path -LiteralPath $pyw) { $py = $pyw }  # 背景跑不跳黑視窗
+  Write-Host ('Python: ' + $py)
+}
 if ($py -and (Test-Path -LiteralPath (Join-Path $InstallDir 'vrtpc-telegram.py'))) {
   $action = New-ScheduledTaskAction -Execute $py -Argument ('"' + (Join-Path $InstallDir 'vrtpc-telegram.py') + '"') -WorkingDirectory $InstallDir
   $triggers = @(); foreach ($t in @('10:05', '14:05')) { $triggers += New-ScheduledTaskTrigger -Weekly -DaysOfWeek $days -At $t }

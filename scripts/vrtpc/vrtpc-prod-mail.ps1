@@ -352,7 +352,30 @@ if ($Mode -eq 'Report') {
       if (-not $imp.ok -and $imp.mode -eq 'import' -and ([string]$imp.lastRunAt).StartsWith((Now-Cam).ToString('yyyy-MM-dd'))) { $importFail = $true; [void]$lines.Add('🔴 匯入沒跑成：' + [string]$imp.explain) }
     } catch { }
   }
-  if ($pendingReport.Count -gt 0) { [void]$lines.Add('📨 郵件 ' + $mailNew.Count + ' 檔｜💬 Telegram ' + $tgNew.Count + ' 檔') }
+  if ($pendingReport.Count -gt 0) {
+    # Paul 12/25：要看收了哪些信、下載了哪些檔（信件主旨＋檔名按車縫／裁剪／QC 分開）
+    $mails = @($mailNew | Group-Object messageId)
+    [void]$lines.Add('📨 收到 ' + $mails.Count + ' 封信、' + $mailNew.Count + ' 個附件｜💬 Telegram ' + $tgNew.Count + ' 檔')
+    $shown = 0
+    foreach ($g in ($mails | Select-Object -First 8)) {
+      $subj = [string]$g.Group[0].subject; if ($subj.Length -gt 60) { $subj = $subj.Substring(0, 60) + '…' }
+      [void]$lines.Add('✉️ ' + $subj + '（' + $g.Count + ' 檔）'); $shown++
+    }
+    if ($mails.Count -gt $shown) { [void]$lines.Add('✉️ 另 ' + ($mails.Count - $shown) + ' 封') }
+    $modName = @{ sewing = '🧵 車縫'; cutting = '✂️ 裁剪'; qc = '🔍 QC' }
+    $listed = 0; $maxFiles = 10
+    foreach ($grp in @('sewing', 'cutting', 'qc', '')) {
+      $fs = @($pendingReport | Where-Object { if ($grp) { $_.module -eq $grp } else { -not $modName.ContainsKey([string]$_.module) } })
+      if ($fs.Count -eq 0) { continue }
+      $label = if ($grp) { $modName[$grp] } else { '📄 其他' }
+      $names = @($fs | ForEach-Object { [string]$_.fileName } | Select-Object -Unique)
+      $room = [Math]::Max(0, $maxFiles - $listed)
+      $part = @($names | Select-Object -First $room)
+      $listed += $part.Count
+      $tail = if ($names.Count -gt $part.Count) { $(if ($part.Count -gt 0) { '…' } else { '' }) + '另 ' + ($names.Count - $part.Count) + ' 檔' } else { '' }
+      [void]$lines.Add($label + ' ' + $names.Count + ' 檔：' + (($part -join '、') + $(if ($tail) { $(if ($part.Count -gt 0) { '、' } else { '' }) + $tail } else { '' })))
+    }
+  }
   if ($big.Count -gt 0) { [void]$lines.Add('🟡 大檔待人工（超過 15 MB，已存這台電腦）' + $big.Count + ' 檔：' + (($big | Select-Object -First 3 | ForEach-Object { $_.fileName }) -join '、')) }
   if ($pendingReport.Count -gt 0) {
     $byMod = ($done | Group-Object module | ForEach-Object { $_.Name + ' ' + $_.Count }) -join '、'
@@ -371,10 +394,27 @@ if ($Mode -eq 'Report') {
   $text = $lines -join "`n"
   Log ($text -replace "`n", ' · ')
   if ($worth -and -not $NoNotify -and -not $DryRun) {
-    if (-not $env:VRT_TG_BOT_TOKEN -or -not $env:VRT_TG_CHAT_ID) { Log 'Telegram not configured, message not sent' }
-    else {
+    # Paul 12/25：由 PROD 雲端的機器人私訊他（這台不放機器人資料，用上傳金鑰證明是這台）；
+    # 私訊對象＝Paul 自己的 Telegram 數字 id（vrtpc-telegram.py 寫的 tg-me.json，或設定檔 notify.chatId），雲端第一次收到後就固定。
+    $sent = $false
+    $chatId = ''
+    if ($Cfg.PSObject.Properties['notify'] -and $Cfg.notify.chatId) { $chatId = [string]$Cfg.notify.chatId }
+    $mePath = Join-Path $DataDir 'tg-me.json'
+    if (-not $chatId -and (Test-Path -LiteralPath $mePath)) { try { $chatId = [string](Get-Content -LiteralPath $mePath -Raw -Encoding UTF8 | ConvertFrom-Json).id } catch { } }
+    if ($env:VRT_INBOX_UPLOAD_KEY) {
+      try {
+        $r = Gas-Post @{ action = 'inboxPcReport'; inboxUploadKey = $env:VRT_INBOX_UPLOAD_KEY; chatId = $chatId; text = $text }
+        $sent = $true; Log 'notification sent via PROD bot (private chat)'
+      } catch { Log ('PROD bot notification failed: ' + $_.Exception.Message) }
+    }
+    if (-not $sent -and $env:VRT_TG_BOT_TOKEN -and $env:VRT_TG_CHAT_ID) {
       $body = $Utf8.GetBytes((@{ chat_id = $env:VRT_TG_CHAT_ID; text = $text; disable_web_page_preview = $true } | ConvertTo-Json -Compress))
       Invoke-RestMethod -Uri ('https://api.telegram.org/bot' + $env:VRT_TG_BOT_TOKEN + '/sendMessage') -Method Post -ContentType 'application/json; charset=utf-8' -Body $body -TimeoutSec 60 | Out-Null
+      $sent = $true
+    }
+    if (-not $sent) { Log 'Telegram notification not sent' ; Set-State 'lastNotifyError' 'NOT_SENT' }
+    else {
+      Set-State 'lastNotifyError' ''
       # 只把有結果的標成已報；還在排隊的下次再報一次
       foreach ($e in $pendingReport) { if ($e.cloudStatus -eq 'done' -or $e.cloudStatus -eq 'review' -or $e.cloudStatus -eq 'error') { $e.reported = $true } }
       foreach ($e in $failed) { $e.reported = $true }
