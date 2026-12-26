@@ -6,7 +6,7 @@
 (function(g){
 'use strict';
 if(g.VRTPhotos&&g.VRTPhotos.version)return;
-const VERSION='1.6.4',TOOL='item_photos',DBN='VRT_ItemPhotos';
+const VERSION='1.6.5',TOOL='item_photos',DBN='VRT_ItemPhotos';
 const DOMAINS=[
  ['fabric','🧶','布料','Fabric'],['accessory','🧷','輔料','Accessories'],['parts','🔩','零件','Spare parts'],['needle','🪡','針','Needles'],['defect','🔍','瑕疵','Defects'],
  ['customer','👥','客戶','Customers'],['style','📐','款式／BOM','Styles / BOM'],['ship','🚢','成品／出貨','FG / Shipping'],
@@ -207,6 +207,39 @@ async function photoRekey(rev,moves,domain='parts'){
   return {moved:ids.size,m:next.m};
  }catch(err){throw new Error('已提交雲端，但尚未驗證讀回：'+(err.message||err.name));}
 }
+/* v1.6.5（Paul 12/26「輔料的照片移到輔料那邊」）：款式裡的標籤／輔料照搬到「輔料」同料號。
+   原圖、hash 都不動也不刪；輔料已有同一張（或幾乎一樣）就不重複放；款式那筆改成封存（retired，可還原）。
+   兩個索引同一次提交，寫前比 revision、寫後逐筆讀回。 */
+async function photoToAccessory(rev,moves){
+ if(!Array.isArray(moves)||!moves.length||moves.length>300)throw new Error('搬移筆數不正確');
+ if(pushing||[...IDX.values()].some(r=>(r.domain==='style'||r.domain==='accessory')&&r._pend))throw new Error('有其他照片等待同步，先不並行寫入');
+ const A=await styleAuditRead('style'),B=await styleAuditRead('accessory');
+ if(A.m.revision!==rev||B.m.revision!==rev)throw new Error('照片索引已變動，請重新比對');
+ const m=B.m,sm=new Map(A.rows.map(r=>[r.id,r])),am=new Map(B.rows.map(r=>[r.id,r])),ids=new Set();let copied=0,same=0;const at=isoLocal();
+ for(const x of moves){
+  const old=sm.get(x.id),to=normKey(x.to);
+  if(!old||old.retired||old.hash!==x.hash||ids.has(x.id))throw new Error('待搬照片已變動：'+x.id);
+  if(!/^D[A-Z]{3}\d{4}$/.test(to))throw new Error('輔料料號不正確：'+x.to);
+  if(!m.hashes['img_'+String(old.hash).slice(0,24)])throw new Error('雲端找不到原圖，不搬：'+to);
+  ids.add(x.id);
+  const has=[...am.values()].some(r=>!r.retired&&r.itemKey===to&&(r.hash===old.hash||ham(r.ah,old.ah)<=4));
+  if(has)same++;else{
+   const id='ix_'+String(old.hash).slice(0,16)+'_'+fnv('accessory|'+to+'|ref|'+(old.month||ymNow()));
+   if(am.has(id)&&!am.get(id).retired)throw new Error('輔料已有同一筆：'+to);
+   const n=clean({...old,id,domain:'accessory',itemKey:to,itemName:String(x.name||to).slice(0,120),slot:'ref',cover:false,stage:'photo',retired:false,movedFrom:'style|'+old.itemKey,movedAt:at,_smartBucket:'idx_accessory'});
+   delete n.verifiedStyleIdentity;am.set(id,n);copied++;
+  }
+  sm.set(x.id,{...old,retired:true,cover:false,movedTo:'accessory|'+to,movedAt:at});
+ }
+ const set={idx_style:sortRows([...sm.values()]),idx_accessory:sortRows([...am.values()])},hashes={...m.hashes},counts={...m.counts},contentHashes={},uploadId=Date.now().toString(36)+'_toacc_'+Math.random().toString(36).slice(2,9);
+ if(set.idx_style.length!==A.rows.length||set.idx_accessory.length<B.rows.length)throw new Error('筆數不一致，未寫入');
+ for(const k in set){hashes[k]=await bucketHash(set[k]);counts[k]=set[k].length;contentHashes[k]=await hashText(JSON.stringify(set[k]));await jpost({action:'smartBucket',tool:TOOL,uploadId,bucket:k,hash:hashes[k],contentHash:contentHashes[k],count:counts[k],records:set[k]})}
+ await jpost({action:'smartCommit',tool:TOOL,uploadId,baseRevision:m.revision,contentHashes,allowShrink:false,hashes,counts,deleted:[],changedBuckets:Object.keys(set),recordCount:Object.values(counts).reduce((a,v)=>a+Number(v),0),meta:m.meta,summary:{photos:Object.keys(hashes).filter(k=>/^img_/.test(k)).length}});
+ for(const d of ['style','accessory']){const next=await styleAuditRead(d),by=new Map(next.rows.map(r=>[r.id,r]));
+  if(set['idx_'+d].some(r=>stable(r)!==stable(by.get(r.id))))throw new Error('已提交雲端，但讀回不一致：'+d);
+  for(const r of next.rows)if(!IDX.get(r.id)?._pend)IDX.set(r.id,r);try{await idbPutMany('idx',next.rows)}catch(_){}}
+ emit();tell();return {moved:ids.size,copied,same};
+}
 let pulling=null;
 function pull(){return pulling||(pulling=(async()=>{await ready;if(!gasUrl())return;setStatus('☁↓ 比對雲端照片…','busy');
   try{const m=await manifest();if(!m.exists){setStatus('☁ 雲端還沒有照片','ok');return}
@@ -390,5 +423,5 @@ function seed(url){return seeding[url]||(seeding[url]=(async()=>{await ready;if(
 /* v1.2 每一頁打開就比對一次雲端照片索引（只抓有變的類別，縮圖在索引裡），還沒上傳完的照片也會接著上傳 */
 ready.then(()=>setTimeout(()=>{if(gasUrl())pull().catch(()=>{})},1200));
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reloadIdx()});
-g.VRTPhotos={retire:id=>update(id,{retired:true,cover:false}),setCaption:(id,c)=>update(id,{caption:String(c||'').slice(0,200)}),rows:(d,k)=>itemRows(d,k).map(r=>({id:r.id,thumb:r.thumb,caption:r.caption||'',slot:r.slot,month:r.month,at:r.at,cover:!!r.cover,stage:r.stage||''})).sort((a,b)=>String(b.at).localeCompare(String(a.at))),version:VERSION,pending:()=>[...IDX.values()].filter(r=>r._pend).length,DOMAINS,ready,mount,library,viewer,summary,add,pull,push,seed,normKey,exportZip,styleAuditRead,styleAuditWrite,photoRekey,misfiled:r=>misfiled(r),prepareStylePhoto:prepare,readAuditPhoto:async(m,hash)=>(await verifiedPhotoBucket(m,'img_'+String(hash).slice(0,24))).find(x=>x.hash===hash&&x.data)?.data||'',styleAuditIndexId:(key,hash,month,domain='style')=>'ix_'+hash.slice(0,16)+'_'+fnv(domain+'|'+key+'|ref|'+month),styleIdentities:()=>[...IDX.values()].filter(x=>x.domain==='style'&&!x.retired&&x.verifiedStyleIdentity).map(x=>x.verifiedStyleIdentity),status:()=>st,on:f=>{listeners.add(f);return()=>listeners.delete(f)}};
+g.VRTPhotos={retire:id=>update(id,{retired:true,cover:false}),setCaption:(id,c)=>update(id,{caption:String(c||'').slice(0,200)}),rows:(d,k)=>itemRows(d,k).map(r=>({id:r.id,thumb:r.thumb,caption:r.caption||'',slot:r.slot,month:r.month,at:r.at,cover:!!r.cover,stage:r.stage||''})).sort((a,b)=>String(b.at).localeCompare(String(a.at))),version:VERSION,pending:()=>[...IDX.values()].filter(r=>r._pend).length,DOMAINS,ready,mount,library,viewer,summary,add,pull,push,seed,normKey,exportZip,styleAuditRead,styleAuditWrite,photoRekey,photoToAccessory,misfiled:r=>misfiled(r),prepareStylePhoto:prepare,readAuditPhoto:async(m,hash)=>(await verifiedPhotoBucket(m,'img_'+String(hash).slice(0,24))).find(x=>x.hash===hash&&x.data)?.data||'',styleAuditIndexId:(key,hash,month,domain='style')=>'ix_'+hash.slice(0,16)+'_'+fnv(domain+'|'+key+'|ref|'+month),styleIdentities:()=>[...IDX.values()].filter(x=>x.domain==='style'&&!x.retired&&x.verifiedStyleIdentity).map(x=>x.verifiedStyleIdentity),status:()=>st,on:f=>{listeners.add(f);return()=>listeners.delete(f)}};
 })(window);
