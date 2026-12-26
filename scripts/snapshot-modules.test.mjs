@@ -1,0 +1,31 @@
+// Synthetic inputs only.
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {parseSnapshot,mergeSnapshot} from './prod-snapshot-modules.mjs';
+import {smart} from './prod-parser-adapter.mjs';
+const X=createRequire(import.meta.url)('../vendor/xlsx.full.min.js');
+const write=sheets=>{const wb=X.utils.book_new();for(const [n,a]of sheets)X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(a),n);return Buffer.from(X.write(wb,{type:'buffer',bookType:'xlsx'}))};
+const PH=['Sewing Line #','SelfKey','Customer P.O','Style','Color','Size','Unit','Quantity','Total Ctns','Type'];
+const pk=(n,rows)=>[n,[['Packing'],PH,...rows]],line=(l,q)=>['Line '+l,'K','P','S','WHITE','M',25,q,1,'GARMENT'];
+const NAME='Daily Packing Output Report December 2026.xlsx';
+test('packing: new days added, same file again changes nothing, a day with fewer rows keeps the cloud',()=>{
+ const a=parseSnapshot('packing',write([pk('12-1',[line(1,10),line(2,20)]),pk('12-2',[line(1,5)])]),NAME);
+ assert.deepEqual(a.rows.map(r=>[r.date,r.qty]),[['2026-12-01',10],['2026-12-01',20],['2026-12-02',5]]);
+ const m=mergeSnapshot('packing',[],a.rows,a.extra,{},smart);assert.equal(m.added,3);
+ const again=mergeSnapshot('packing',m.records,a.rows,a.extra,m.meta,smart);assert.deepEqual([again.added,again.overwritten],[0,0]);
+ const b=parseSnapshot('packing',write([pk('12-1',[line(1,10)]),pk('12-2',[line(1,9)])]),NAME),n=mergeSnapshot('packing',m.records,b.rows,b.extra,{},smart);
+ assert.equal(n.held[0].date,'2026-12-01');assert.equal(n.records.filter(r=>r.date==='2026-12-01').length,2);assert.equal(n.records.find(r=>r.date==='2026-12-02').qty,9);
+ assert.throws(()=>parseSnapshot('packing',write([pk('12-1',[line(1,10)])]),'packing.xlsx'),/FILE_YEAR_MISSING/);
+});
+const GH=['SPEC.','Finished width','YARN','WEIGHT','STOCK','VRT SAFETY STOCK','MIN.INVENTORY'],g=(s,q)=>[s,'60"','Y1','5OZ',q,null,null];
+test('greige: latest stock replaces, ids kept, missing fabric leaves a tombstone, total never drops',()=>{
+ const p=rows=>parseSnapshot('fabricdelivery',write([['VRT',[['X',null,46377],GH,...rows]]]),'greige inventory 20261221.xlsx');
+ const a=p([g('10*20*30"',100),g('11*21*31"',200),g('12*22*32"',5)]);assert.equal(a.extra.asOf,'2026-12-21');
+ const other={id:'o1',syncType:'order',qty:1},m=mergeSnapshot('fabricdelivery',[other],a.rows,a.extra,{},smart,'2026-12-21T00:00:00Z');assert.equal(m.records.length,4);
+ const b=p([g('10*20*30"',150),g('11*21*31"',200)]),n=mergeSnapshot('fabricdelivery',m.records,b.rows,b.extra,{},smart,'2026-12-28T00:00:00Z');
+ const id=s=>m.records.find(r=>r.spec===s).id,now=n.records.find(r=>r.spec==='10*20*30"');
+ assert.equal(now.stockQty,150);assert.equal(now.id,id('10*20*30"'));assert.deepEqual([n.added,n.overwritten],[0,1]);
+ assert.ok(n.records.some(r=>r.syncType==='tombstone'&&r.id===id('12*22*32"')));assert.ok(n.records.length>=m.records.length);assert.ok(n.records.includes(other));
+ const few=mergeSnapshot('fabricdelivery',m.records,b.rows.slice(0,1),b.extra,{},smart);assert.equal(few.held.length,1);assert.equal(few.records,m.records);
+});
