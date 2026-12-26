@@ -1,7 +1,7 @@
 <!doctype html><html lang="zh-Hant"><head>
 <script src="shared/inbox-content-contract.js?v=20261224.legacy"></script>
 <meta charset="utf-8"><script src="vrt-dialog-v1.js?v=20261216"></script><script src="vrt-i18n-v1.js?v=20261216"></script><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>PSJ 品質檢驗分析系統 · Final QC v4.14</title>
-<script src="vrt-deploy-config.js?v=20261216"></script><script src="vrt-platform-v40.js?v=4.60.8"></script><script src="vendor/xlsx.full.min.js"></script><script src="vrt-data-core-v39.js?v=4.19.0"></script><script src="vrt-import-core-v40.js?v=20261216"></script><script src="vrt-qc-core-v42.js?v=20261224.date"></script><script src="vrt-prod-storage-vnext.js?v=20261216"></script><script src="vrt-smart-sync-v3.js?v=20261226.e"></script><script src="vrt-auto-sync-v3.js?v=4.19.0"></script><link rel="stylesheet" href="vrt-qc-v42.css?v=4.19.0">
+<script src="vrt-deploy-config.js?v=20261216"></script><script src="vrt-platform-v40.js?v=4.60.8"></script><script src="vendor/xlsx.full.min.js"></script><script src="vrt-data-core-v39.js?v=4.19.0"></script><script src="vrt-import-core-v40.js?v=20261216"></script><script src="vrt-qc-core-v42.js?v=20261224.date"></script><script src="vrt-prod-storage-vnext.js?v=20261216"></script><script src="vrt-smart-sync-v3.js?v=20261226.e"></script><script src="vrt-auto-sync-v3.js?v=4.19.1"></script><link rel="stylesheet" href="vrt-qc-v42.css?v=4.19.0">
 <script src="vrt-theme-v1.js?v=20261216.5"></script>
 <style>/* 12/09：單獨開這頁時，右上 ERP/PROD 小標、智慧匯入、語言切換是浮在最上面的 → header 往下讓開（桌面蓋到 Push/Pull，手機蓋到標題）；在入口頁分頁裡沒有這些就不留白 */
 body:has(>.vrt-badge) .hdr,body:has(>#vrtSiBtn) .hdr{padding-top:46px}
@@ -23,6 +23,6 @@ try{VRTTelegram.init({kind:"qc",tool:"qc",getData:()=>{const s=QC.getState();ret
 </script>
 <script src="vrt-inbox-v1.js?v=20261225.c"></script><script>/* v4.16 (修改指令 C) ☁ 待匯入 */try{VRTInbox.init({module:"qc",label:"✅ Final QC",alsoModules:["finalinsp"],alsoLabel:"客戶驗貨文件",feed:f=>QC.importFiles([f]),feedAll:fs=>QC.importFiles(fs)})}catch(e){console.warn("VRTInbox init",e)}</script>
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
-<script src="vrt-smart-import-v1.js?v=20261226.c"></script>
+<script src="vrt-smart-import-v1.js?v=20261226.f"></script>
 <script src="../ac-ga-exp/shared/vrt-multi-filter.js?v=20261218.fold1"></script><script>window.VRTMulti&&VRTMulti.auto()</script><style>.filters .vrt-mf{min-width:100px;flex:1 1 120px}.filters .vrt-mf>summary{min-height:36px}</style><script src="https://saintdou-weng.github.io/ac-admin/shared/vrt-section-fold-v1.js?v=20261212.1" defer></script>
 </body></html>

@@ -121,11 +121,12 @@ async function commit(){if(!PENDING)return;let np=0,nc=0;const days=[];
   for(const x of PENDING){if(x.err)continue;const set=new Set(x.days);if(x.kind==='pack'){PACK=PACK.filter(r=>!set.has(r.date)).concat(x.rows);Object.assign(META.pack.targets||(META.pack.targets={}),x.targets||{});np+=x.rows.length}else{CUT=CUT.filter(r=>!set.has(r.date)).concat(x.rows);nc+=x.rows.length}days.push(...x.days)}
   await replaceAll('packing',PACK);await replaceAll('cutdetail',CUT);await metaSet('pack',META.pack);await metaSet('cut',META.cut);PENDING=null;
   const last=days.sort().pop();if(last){ANCHOR=last;$('#anchor').value=last}
-  msg(`✓ 已存入：裝箱 ${np} 筆、裁剪用布 ${nc} 筆（${[...new Set(days)].length} 天）。<b>正在上傳雲端…</b>`);render();push(true)}
+  msg(`✓ 已存入：裝箱 ${np} 筆、裁剪用布 ${nc} 筆（${[...new Set(days)].length} 天）。<b>正在上傳雲端…</b>`);render();lastPush=push(true)}
+let lastPush=null;
 /* 智慧匯入代按「確認存入」：同一天件數少一半以上、讀不出或 0 筆才留給人看 */
 async function autoCommit(){const P=PENDING;if(!P||!P.length)return '沒有讀到報表';const e=P.find(x=>x.err);if(P.every(x=>x.err))return e.name+'：'+e.err;
   for(const x of P){if(x.err)continue;if(!x.rows.length)return x.name+'：沒有讀到資料列';const src=x.kind==='pack'?PACK:CUT;for(const d of x.days){const o=src.filter(r=>r.date===d).length,n=x.rows.filter(r=>r.date===d).length;if(o&&n<o*0.5)return d+' 新檔只有 '+n+' 筆，現有 '+o+' 筆，少一半以上'}}
-  await commit();return PENDING?'沒有存成功':e?e.name+'：'+e.err:true}
+  await commit();try{await lastPush}catch(_){}return PENDING?'沒有存成功':e?e.name+'：'+e.err:true}
 /* ── cloud ── */
 async function push(auto){try{const a=await VRTSmartSync.push({tool:ST.pack,records:PACK,meta:META.pack,onStatus:()=>{}});const b=await VRTSmartSync.push({tool:ST.cut,records:CUT,meta:META.cut,onStatus:()=>{}});
     const blocked=[a,b].some(r=>r&&r.ok===false);msg(blocked?'⚠️ 雲端有本機沒有的資料，先按 ☁↓ Pull 再上傳（不會覆蓋雲端）':'☁ 已上傳雲端（只傳有變的月份）',blocked?'w':'')}catch(e){msg('☁ 上傳失敗：'+E(e.message||e)+'（資料已存在這台電腦，稍後再按 ☁↑）','w')}}
@@ -201,5 +202,5 @@ window.VRTCutPack={version:VER,importFiles,commit,autoCommit,get:()=>({PACK,CUT,
 })();
 </script>
 <script src="vrt-inbox-v1.js?v=20261225.c"></script><script>try{VRTInbox.init({module:"cutpack",label:"✂️📦 裁剪用布＋裝箱",feed:f=>VRTCutPack.importFiles([f]),feedAll:fs=>VRTCutPack.importFiles(fs)})}catch(e){console.warn("VRTInbox init",e)}</script>
-<script src="vrt-smart-import-v1.js?v=20261226.c"></script>
+<script src="vrt-smart-import-v1.js?v=20261226.f"></script>
 </body></html>

@@ -550,7 +550,10 @@
       if(!why)late=!await synced(f.contentWindow,m)}
     finally{f.remove()}let note='';if(!why)for(const k of hs){const l=await idb.get('ledger',k);if(l&&l.note)note=l.note}if(late)note=(note?note+'；':'')+L('雲端還在上傳，下次開那一頁會接著送','cloud upload still running; it continues when that page opens');return {m,n:ids.length,why,note}}
   /* 存進本機後，等那一頁把資料送上雲端再關（最多 2 分鐘；沒送完的標記會留著，下次打開該頁自動補送） */
-  async function synced(w,m){const t0=Date.now();await new Promise(r=>setTimeout(r,2500));for(;;){let busy=false;try{const A=w.VRTProdAutoSync,st=A&&A.state(m);busy=!!(st&&(st.busy||st.timer||A.pending(m)))}catch(_){}if(!busy&&Date.now()-t0>9000)return true;if(Date.now()-t0>120000)return false;await new Promise(r=>setTimeout(r,1000))}}
+async function synced(w,m){const t0=Date.now(),A=()=>w.VRTProdAutoSync;let ks=[];await new Promise(r=>setTimeout(r,1500));try{ks=A().keys?A().keys():[m]}catch(_){}
+    /* 主動排一次同步（代按確認沒有「按鈕點擊」，不能靠點擊偵測），再等到待傳標記清掉 */
+    for(const k of ks)try{A().schedule(k,'import',{},600)}catch(_){}
+    await new Promise(r=>setTimeout(r,2500));for(;;){let busy=false;for(const k of ks)try{const st=A().state(k);if(st&&(st.busy||st.timer||A().pending(k)))busy=true}catch(_){}if(!busy&&Date.now()-t0>6000)return true;if(Date.now()-t0>120000)return false;await new Promise(r=>setTimeout(r,1000))}}
   /* ── after import: summary / approval ── */
   function paintResult(){const R=lastResult;if(!R||!els.res)return;const here=pageModule();const H=R.here?HOOKS[R.here.module]||{}:{};
     els.res.innerHTML='<div class="res"><b>✓ '+esc(L('完成','Done'))+'</b>'+(R.here?'<div class="row">'+esc(mz(R.here.module))+' · '+R.here.n+L(' 檔已交給本頁（請在頁面上確認匯入）',' file(s) handed to this page (confirm on the page)')+
