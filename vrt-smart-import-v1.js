@@ -12,7 +12,7 @@
    Pure helpers (route / sniff / msg / eml / zip) are exported for the tests (Node: require this file, pass XLSX). */
 (function(g){'use strict';
   if(g.VRTSmartImport&&g.VRTSmartImport.version)return;
-  const VERSION='1.4.6';
+  const VERSION='1.5.0';
   /* ── modules: page + file types each page's own importer takes; msgWhole = the page reads .msg/.eml itself (keeps the mail name / date) ── */
   const MODULES={
     fabricarrival:{zh:'🚢 布料到廠行程／周報來源',en:'Fabric delivery detail / report source',page:'vrt_fabric_arrival_source.html',ext:'xlsx xls xlsb xlsm'},
@@ -418,18 +418,18 @@
       Object.assign(r,{paper:{from:r.name,form:out[0].form},name:out[0].name,u8:out[0].u8,size:out[0].u8.length,type:out[0].type,module:out[0].module,reason:L('紙本表單 → ','paper form → ')+mz(out[0].module)});rows.splice(rows.indexOf(r)+1,0,...extra)}}
     finally{busy=false}}
   async function go(gopt){gopt=gopt||{};await paperFirst();const P=plan();if(!P.sel.length||busy)return;busy=true;els.go.disabled=true;const here=pageModule();const batch='b'+Date.now().toString(36);const result={here:null,away:{},at:new Date().toISOString()};
-    try{for(const m of Object.keys(P.by)){const list=P.by[m];if(sourceModules.has(m)){await sourceSave(m,list);(result.sources||(result.sources={}))[m]=list.length;continue;}if(['prodplan','custstats','monthship'].includes(m)){try{if(!g.VRTReportSources)await loadJs('vrt-report-source-archive-v1.js?v=20261223.2');for(const r of list)if(/\.(xlsx|xlsb|xlsm|xls)$/i.test(r.name))await g.VRTReportSources.save(m,toFile(r))}catch(e){console.warn('Report source archive not saved; original import still proceeds',e)}}
+    try{for(const m of Object.keys(P.by)){let hereDone=false;const list=P.by[m];if(sourceModules.has(m)){await sourceSave(m,list);(result.sources||(result.sources={}))[m]=list.length;continue;}if(['prodplan','custstats','monthship'].includes(m)){try{if(!g.VRTReportSources)await loadJs('vrt-report-source-archive-v1.js?v=20261223.2');for(const r of list)if(/\.(xlsx|xlsb|xlsm|xls)$/i.test(r.name))await g.VRTReportSources.save(m,toFile(r))}catch(e){console.warn('Report source archive not saved; original import still proceeds',e)}}
         if(m==='photos'){let items=!!(g.VRTPhotoItems&&g.VRTPhotoItems.full);try{items=items||!!(g.parent&&g.parent!==g&&g.parent.VRTPhotoItems&&g.parent.VRTPhotoItems.full)}catch(_){}
           /* Excel 照片表：表頭有類別、編號，在這一頁就能匯入；只有「檔名＝編號」的照片而這一頁沒有物品清單 → 交給入口頁（有全部的料號、款號、機台清單可以對） */
           /* v4.40：要有完整清單才對得準（零件、款式、機台用名稱對）→ 入口頁或入口頁裡的子頁面就地匯入；QC 頁（瑕疵清單）也可以；其他頁交給入口頁 */
           if(items||g.VRTPhotoItems){if(!gopt.auto)close();await openPhotos(list.map(toFile));result.photos=list.length;for(const r of list)await record(r,m,'handed');continue}}
-        if(m===here&&reg()&&m!=='sample'){if(!gopt.auto)close();await feedHere(list.map(toFile));result.here={module:m,n:list.length};}
+        if(m===here&&reg()&&m!=='sample'){if(!gopt.auto)close();const fin=await feedHere(list.map(toFile));hereDone=fin===true;result.here={module:m,n:list.length,saved:hereDone,why:holdWhy};if(fin===false)for(const r of list)await idb.put('handoff',{id:batch+'_'+r.id,batch,module:m,hold:holdWhy||'要在頁面核對',name:r.name,type:r.type||'',lastModified:r.lastModified||Date.now(),data:r.u8,hash:r.hash,kids:(r.kids||[]).map(k=>k.hash),inboxId:r.inboxId||'',from:pageFile(),createdAt:new Date().toISOString()})}
         else{for(const r of list)await idb.put('handoff',{id:batch+'_'+r.id,batch,module:m,confirmed:m==='sample'&&!gopt.auto,alsoPhotos:!!r.alsoPhotos,name:r.name,type:r.type||'',lastModified:r.lastModified||Date.now(),data:r.u8,hash:r.hash,kids:(r.kids||[]).map(k=>k.hash),inboxId:r.inboxId||'',from:pageFile(),subject:r.subject||(r.from&&r.from.subject)||'',createdAt:new Date().toISOString()});result.away[m]=list.length}
-        for(const r of list)await record(r,m,m===here&&m!=='sample'?'handed':'queued')}
+        for(const r of list)await record(r,m,m===here&&m!=='sample'?(hereDone?'done':'handed'):'queued')}
       for(const r of P.sel)if(r.inboxRootId)expandedInbox.add(String(r.inboxRootId));
       rows=rows.filter(r=>!P.sel.includes(r));lastResult=result;await paintPending();paint();paintInbox(true);
       {const hp=(P.by[here]||[]).filter(r=>r.alsoPhotos);if(hp.length&&result.here)photoBtn(hp.map(toFile))}
-      if(here==='sample'&&result.away.sample&&!gopt.auto){delete result.away.sample;await receive(true,batch);}const aw=Object.keys(result.away);if(result.here)await chipDone(result.here.module,result.here.n);else if(aw.length===1&&!gopt.auto){msg('→ '+mz(aw[0]));setTimeout(()=>{location.href=MODULES[aw[0]].page+VQ+'#smartimport'},700)}
+      if(here==='sample'&&result.away.sample&&!gopt.auto){delete result.away.sample;await receive(true,batch);}const aw=Object.keys(result.away);if(result.here)await chipDone(result.here.module,result.here.n,result.here.saved,result.here.why);if(aw.length)setTimeout(()=>runAway(true),50)
     }catch(e){msg('❌ '+e.message)}finally{busy=false;paint()}
     upload(P.sel)}
   /* v4.37 照片對照表：在這一頁直接開「匯入照片對照表」（需要的元件自動載入） */
@@ -448,15 +448,55 @@
      appends / saves (multi) get them back to back, pages with ONE preview at a time get the next file when the page says so (next())
      or when the user taps 「下一檔」 on the chip. commit() once at the end (sewing / cutting: the page's own parse + preview step). */
   async function feedOne(R,f){if(R.feed)return await R.feed(f);const sel=R.inputs?Object.keys(R.inputs).find(k=>k.split(/[\s,]+/).includes(extOf(f.name))):'';const inp=document.querySelector(sel?R.inputs[sel]:R.input);if(!inp)throw new Error(L('本頁找不到檔案欄位','file input not found'));const dt=new DataTransfer();dt.items.add(f);inp.files=dt.files;inp.dispatchEvent(new Event('change',{bubbles:true}))}
-  async function feedHere(files,opt){const R=reg();if(!R)throw new Error(L('本頁沒有匯入器','this page has no importer'));
-    if(R.feedAll){const result=await R.feedAll(files,opt);if(R.module==='sample')return result;}
-    else for(let i=0;i<files.length;i++){chip('⏳ '+mz(R.module)+' · '+(i+1)+'／'+files.length+'：'+esc(files[i].name));const res=await feedOne(R,files[i]);if(res===false)break;
-      if(i<files.length-1&&!R.multi){if(R.next)await R.next();else await chipWait(i+1,files.length,files[i+1].name)}}
-    if(R.commit){await new Promise(r=>setTimeout(r,150));await R.commit()}
-    /* 2026-12-01：解析完沒有紅色差異／重複 → 自動按「確認存入」，資料真的進去才算完成；有差異就停在頁面請人確認 */
-    if(R.autoConfirm){await new Promise(r=>setTimeout(r,400));let ok=false;try{ok=await R.autoConfirm()}catch(e){ok=false}
-      if(ok===false){chip('⚠ '+esc(L('有紅色差異或重複檔，請在頁面上勾選確認後按「確認存入」','Differences or duplicate files — tick the confirm box and press Confirm on the page')));return false}return true}
-    return null}
+  let holdWhy='',okNote='';
+  /* 網路或頁面一時沒好 → 不算有疑問，10 分鐘後自動再試（最多 5 次）；真的有疑問才標 hold 等人看 */
+  const TRANSIENT=/Cloud not confirmed|read-back unavailable|Failed to fetch|NetworkError|timeout|timed out|逾時|雲端忙碌|page not ready|頁面沒有準備好|超過 5 分鐘/i;
+  function holdMark(x,why){why=String(why||'要在頁面核對');if(TRANSIENT.test(why)&&(x.tries||0)<5)return Object.assign(x,{hold:'',tries:(x.tries||0)+1,retryAt:Date.now()+10*6e4,retryWhy:why});return Object.assign(x,{hold:why,retryAt:0})}
+  async function feedHere(files,opt){const R=reg();holdWhy='';okNote='';if(!R)throw new Error(L('本頁沒有匯入器','this page has no importer'));
+    /* 代按存入時，頁面若跳出詢問就當作「有疑問」：不替人回答，記下問題 */
+    const D=g.VRTDialog,oc=D&&D.confirm,op=D&&D.prompt,asked=[];const rule=autoRule(R);if(D&&rule){D.confirm=async m=>{asked.push(String(m));return false};D.prompt=async m=>{asked.push(String(m));return null}}
+    let olog=null;if(R.module==='orders'&&typeof g.log==='function'){olog=g.log;ORD_ERR.length=0;g.log=function(m,t){if(t==='err')ORD_ERR.push(String(m).slice(0,140));return olog.apply(this,arguments)}}
+    g.VRT_SI_AUTO=!!rule;let failed=false;
+    try{
+    if(R.feedAll){const result=await R.feedAll(files,opt);if(R.module==='sample')return result;if(result===false)failed=true}
+    else for(let i=0;i<files.length;i++){chip('⏳ '+mz(R.module)+' · '+(i+1)+'／'+files.length+'：'+esc(files[i].name));const res=await feedOne(R,files[i]);if(res===false){failed=true;break}
+      if(i<files.length-1&&!R.multi){if(rule){const v=await rule([files[i]]);if(v!==true){holdWhy=typeof v==='string'?v:'';failed=true;break}}else if(R.next)await R.next();else await chipWait(i+1,files.length,files[i+1].name)}}
+    if(R.commit&&!failed){await new Promise(r=>setTimeout(r,150));await R.commit()}
+    if(asked.length){holdWhy=asked[0].slice(0,160);return false}
+    if(failed){holdWhy=holdWhy||L('頁面沒有接受這份檔','the page did not accept this file');chip('⚠ '+esc(holdWhy));return false}
+    if(rule){await new Promise(r=>setTimeout(r,400));let ok=false;try{ok=await rule(files.slice(-1))}catch(e){ok='讀取失敗：'+(e&&e.message||e)}
+      if(asked.length)ok=asked[0].slice(0,160);
+      if(ok!==true){holdWhy=typeof ok==='string'?ok:L('有差異或重複檔，要在頁面上核對','differences or duplicate files');chip('⚠ '+esc(L('還沒存入：','Not saved: ')+holdWhy));return false}return true}
+    return null
+    }finally{g.VRT_SI_AUTO=false;if(D){if(oc)D.confirm=oc;if(op)D.prompt=op}if(olog)g.log=olog}}
+  /* ── v1.5.0（Paul 2026-12-26「不能有匯入但沒按確認，檔案卡在智慧匯入等人按」）──
+     每一頁匯入後的「確認存入」由這裡代按：解析乾淨就存，回傳 true；有真正的疑問（數字對不上、少一半以上、認不出）就回傳原因文字，
+     檔案留在清單並寫明原因，不會默默消失。只代按「新增／更新／保留舊版」的存法，不代按刪除或取代全部（胚布庫存快照除外，會先留舊版）。 */
+  const until=(f,ms)=>new Promise(res=>{const t0=Date.now();const k=()=>{let v=false;try{v=f()}catch(_){}if(v||Date.now()-t0>(ms||60000))return res(v);setTimeout(k,250)};k()});
+  const $id=x=>document.getElementById(x);
+  const PG=n=>{try{return new Function('return '+n)()}catch(_){return []}};/* 讀頁面自己的變數（本檔也有同名的 pending） */
+  const AUTO_RULES={
+    prodplan:async()=>{await until(()=>PLAN_PENDING512,30000);const P=PLAN_PENDING512;if(!P||!P.recs.length)return '沒有讀到排單資料';const imp={};P.recs.forEach(r=>imp[r.month]=(imp[r.month]||0)+r.sewingQty);
+      const skipQty=(P.skip||[]).reduce((a,x)=>a+(+x.qty||0),0),diffAll=Object.keys(P.srcTotals||{}).reduce((a,m)=>a+(P.srcTotals[m]||0)-(imp[m]||0),0);
+      /* 差的件數剛好是原表自己缺日期／缺款號而略過的列 → 照存並告訴他略過幾列；對不起來才停 */
+      const bad=Object.keys(P.srcTotals||{}).filter(m=>Math.abs((P.srcTotals[m]||0)-(imp[m]||0))>0.5);if(bad.length&&(diffAll<0||diffAll>skipQty+0.5))return '排單 '+bad.map(m=>m+' 原表 '+Math.round(P.srcTotals[m])+'、讀到 '+Math.round(imp[m]||0)).join('；')+' 件，數字不同';
+      if(DATA.records.length&&P.recs.length<DATA.records.length*0.5)return '新檔只有 '+P.recs.length+' 筆，比現有 '+DATA.records.length+' 筆少一半以上';await confirmPlanImport512();if(PLAN_PENDING512)return '沒有存成功';okNote=(P.skip||[]).length?'原表有 '+P.skip.length+' 列資料不全沒有排入（'+Math.round(skipQty).toLocaleString('en-US')+' 件）':'';return true},
+    fg:async()=>{if(!pendingRecs.length&&!pendingOrderRef.length)return '沒有讀到成品資料';const st=pendingInStats||{};if(st.priceErr||st.dateErr)return '單價錯誤 '+(st.priceErr||0)+' 筆、日期錯誤 '+(st.dateErr||0)+' 筆';
+      if(pendingSumTotal){const q=pendingRecs.filter(r=>!isInbound(r)).reduce((a,r)=>a+num(r.pcs),0);if(Math.round(q)!==Math.round(pendingSumTotal.tot))return '明細 '+Math.round(q)+' 件和 Summary '+Math.round(pendingSumTotal.tot)+' 件不同'}await confirmImport();return pendingRecs.length?'沒有存成功':true},
+    qc:async()=>g.QC&&g.QC.autoCommit?await g.QC.autoCommit():'QC 頁面版本太舊，請重新整理',
+    cutpack:async()=>g.VRTCutPack&&g.VRTCutPack.autoCommit?await g.VRTCutPack.autoCommit():'裝箱頁面版本太舊，請重新整理',
+    spareparts:async()=>g.VRTParts39&&g.VRTParts39.autoCommit?await g.VRTParts39.autoCommit():'零件頁面版本太舊，請重新整理',
+    smv:async()=>{await until(()=>PG('pending').length||/找不到|未偵測|無法解讀|❌/.test($id('preview-body').textContent+' '+($id('err')||{textContent:''}).textContent),60000);if(!PG('pending').length)return ($id('preview-body').textContent.trim().slice(0,160))||'沒有讀到 SMV 資料';if(/❌/.test($id('preview-body').textContent))return '有檔案讀不出 SMV 分頁';await confirmImport();return PG('pending').length?'沒有存成功':true},
+    bom:async()=>{const I=g.VRTBOMImport39;if(!I)return 'BOM 頁面還沒準備好';const q=I.getQueue();if(!q.length)return 'PDF 或檔案需要在頁面核對';try{await I.commit()}catch(e){return e.message}return true},
+    fabricstock:async()=>{const t=$id('msg')?$id('msg').textContent:'';const P=typeof fabricImportPreview43!=='undefined'?fabricImportPreview43:null;if(P){if(P.bad.length)return '布料有 '+P.bad.length+' 筆警告：'+P.bad[0];if(P.diffs.length)return '同一筆但內容不同 '+P.diffs.length+' 筆';await confirmFabricMovementImport43();return fabricImportPreview43?'沒有存成功':true}
+      return /未儲存|ERROR|unsupported|未找到|失敗/i.test(t)?t.slice(0,140):true},
+    fabricdelivery:async(files)=>{if(files.length!==1||!/\.xlsx?$/i.test(files[0].name)||!/greige/i.test(files[0].name))return '這份胚布／交期檔要在頁面選資料類型再存';if(!await until(()=>$id('impRaw').value.includes(files[0].name),30000))return '讀檔沒有完成';$id('impType').value='greige';reparseRaw();
+      if($id('impPrevWrap').style.display==='none'||/⚠/.test($id('impErrs').textContent)||!$id('impPrevTbl').querySelector('tbody tr'))return '胚布庫存有讀不出的列';const n=$id('impPrevTbl').querySelectorAll('tbody tr').length;if((S.greige||[]).length&&n<S.greige.length*0.5)return '新檔只有 '+n+' 列，比現有少一半以上';confirmMerge();return true},
+    orders:async()=>{const m=$id('ord-detail-modal');if(typeof PENDING_PO43!=='undefined'&&PENDING_PO43||(m&&m.style.display&&m.style.display!=='none'))return '客戶 PO 要核對數量後再存';const e=ORD_ERR.splice(0);return e.length?e[0]:true},
+    shipping:async()=>true,custstats:async()=>true,monthship:async()=>true
+  };
+  const ORD_ERR=[];
+  const autoRule=R=>R&&(R.autoConfirm||AUTO_RULES[R.module]);
   /* wait until a page element is gone (the page's own preview closed) — used by page registrations */
   function waitGone(sel,maxMs){const t0=Date.now();return new Promise(res=>{const tick=()=>{const el=typeof sel==='function'?sel():document.querySelector(sel);if(!el||Date.now()-t0>(maxMs||45*60000))return res(true);setTimeout(tick,300)};setTimeout(tick,300)})}
   /* ── the chip: non-modal status bar while the page's own preview is on screen ── */
@@ -465,8 +505,8 @@
     els.chip.innerHTML='<span class="t">⇧ '+html+'</span>'+(buttons||'')+'<button type="button" class="x" data-act="x" title="'+esc(L('關閉','close'))+'">×</button>';els.chip.classList.add('on')}
   function chipHide(){if(els.chip)els.chip.classList.remove('on')}
   function chipWait(i,n,next){return new Promise(res=>{els.chipNext=()=>res(true);els.chipStop=()=>res(false);chip(esc(L('第 ','file '))+i+'／'+n+esc(L(' 檔已交給本頁 — 在頁面上確認後，按「下一檔」',' handed to the page — confirm on the page, then tap Next')),'<button type="button" class="b p" data-act="next">'+esc(L('下一檔 →','Next →'))+' '+esc(next.slice(0,40))+'</button>')})}
-  async function chipDone(m,n){const all=await pending();const by={};all.forEach(h=>(by[h.module]=by[h.module]||[]).push(h));const H=HOOKS[m]||{};
-    chip('✓ '+esc(mz(m))+' · '+n+esc(L(' 檔已交給本頁 — 請在頁面上確認匯入',' file(s) handed over — confirm on the page')),(g.VRTTelegram&&g.VRTTelegram.open?'<button type="button" class="b g" data-act="tg">✈️ '+esc(L('發摘要','Send summary'))+'</button>':'')+(H.approve?'<button type="button" class="b p" data-act="ap" data-m="'+m+'">✅ '+esc(H.approveLabel||L('核可','Approve'))+'</button>':'')+
+  async function chipDone(m,n,saved,why){const all=await pending();const by={};all.forEach(h=>(by[h.module]=by[h.module]||[]).push(h));const H=HOOKS[m]||{};
+    chip((saved?'✅ '+esc(mz(m))+' · '+n+esc(L(' 檔已存入',' file(s) saved'))+(okNote?esc('（'+okNote+'）'):''):'⚠ '+esc(mz(m))+' · '+n+esc(L(' 檔還沒存入：',' file(s) not saved yet: ')+(why||L('請在頁面上核對後按確認','check on the page, then confirm')))),(g.VRTTelegram&&g.VRTTelegram.open?'<button type="button" class="b g" data-act="tg">✈️ '+esc(L('發摘要','Send summary'))+'</button>':'')+(H.approve?'<button type="button" class="b p" data-act="ap" data-m="'+m+'">✅ '+esc(H.approveLabel||L('核可','Approve'))+'</button>':'')+
       Object.keys(by).filter(k=>k!==m).map(k=>'<button type="button" class="b" data-act="nav" data-href="'+esc(MODULES[k].page+VQ+'#smartimport')+'">→ '+esc(mz(k))+' '+by[k].length+'</button>').join(''))}
   /* ── handoff: files waiting for another page ── */
   const sourceModules=new Set(['yearlyorder','fabricarrival','reportref']);
@@ -475,16 +515,42 @@
   function paintPending(){return paintPending0().catch(e=>{try{console.warn('[smart import]',e&&e.message||e)}catch(_){}})}
   async function paintPending0(){const all=await pending();const by={};all.forEach(h=>(by[h.module]=by[h.module]||[]).push(h));const here=pageModule();const mods=Object.keys(by);
     if(els.n){els.n.textContent=all.length;els.n.title=L('本機已分派、待各模組處理的檔案；不與雲端收件數相加','Files routed on this device; do not add to the cloud inbox count');els.n.classList.toggle('on',all.length>0)}if(!els.pend)return;
-    els.pend.innerHTML=mods.length?'<div class="sec" style="border-color:#fdba74;background:#fff7ed"><h4 style="color:#9a3412">⏳ '+esc(L('本機已分派（到各模組預覽或確認存入；不是雲端待收件數）','Routed on this device (review or confirm on the module page; separate from cloud inbox)'))+'</h4>'+mods.map(m=>'<div class="row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:3px 0"><b>'+esc(mz(m))+'</b> · '+by[m].length+L(' 檔',' file(s)')+' <span class="sub">'+esc(by[m].map(h=>h.name).join('、').slice(0,140))+'</span>'+(m===here?'<button class="b p" type="button" data-act="recv">⇧ '+esc(L('在本頁匯入','Import here'))+'</button>':'<button class="b p" type="button" data-act="nav" data-href="'+esc(MODULES[m].page+VQ+'#smartimport')+'">→ '+esc(L('前往匯入','Go and import'))+'</button>')+'<button class="b" type="button" data-act="drophand" data-m="'+m+'">'+esc(L('不要了','Discard'))+'</button></div>').join('')+'</div>':''}
+    els.pend.innerHTML=mods.length?'<div class="sec" style="border-color:#fdba74;background:#fff7ed"><h4 style="color:#9a3412">⏳ '+esc(L('這台裝置上還沒存入的檔（會自動匯入；有 ⚠ 的要看一下）','Not saved yet on this device (auto import; ⚠ needs a look)'))+'</h4>'+mods.map(m=>'<div class="row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:3px 0"><b>'+esc(mz(m))+'</b> · '+by[m].length+L(' 檔',' file(s)')+' <span class="sub">'+esc(by[m].map(h=>h.name).join('、').slice(0,140))+'</span>'+(by[m].some(h=>h.hold)?'<span class="sub" style="color:#b45309;font-weight:700">⚠ '+esc(by[m].find(h=>h.hold).hold)+'</span>':'<span class="sub">'+esc(by[m].some(h=>h.retryAt>Date.now())?RETRY_TXT():by[m].every(h=>!AUTO_RULES[h.module]&&!RUN_PAGES.has(h.module))?L('要在那一頁看過再存','review on that page'):L('等自動匯入','auto import soon'))+'</span>')+(m===here?'<button class="b p" type="button" data-act="recv">⇧ '+esc(L('在本頁匯入','Import here'))+'</button>':'<button class="b p" type="button" data-act="nav" data-href="'+esc(MODULES[m].page+VQ+'#smartimport')+'">→ '+esc(L('前往匯入','Go and import'))+'</button>')+'<button class="b" type="button" data-act="drophand" data-m="'+m+'">'+esc(L('不要了','Discard'))+'</button></div>').join('')+'</div>':''}
   async function dropHandoff(m){const all=await pending();for(const h of all.filter(x=>x.module===m)){await idb.del('handoff',h.id);try{const l=await idb.get('ledger',h.hash);if(l&&l.status==='queued')await idb.put('ledger',Object.assign(l,{status:'dropped'}))}catch(_){}}await paintPending()}
   async function pageReady(){const t0=Date.now();while(!reg()&&Date.now()-t0<8000)await new Promise(r=>setTimeout(r,200));try{if(g.VRT_LOCAL_READY)await Promise.race([g.VRT_LOCAL_READY,new Promise(r=>setTimeout(r,15000))])}catch(_){}await new Promise(r=>setTimeout(r,500));return !!reg()}
-  async function receive(manual,batch){const here=pageModule();if(!here)return;let mine=(await pending()).filter(h=>h.module===here&&(!batch||h.batch===batch)).sort((a,b)=>String(a.id).localeCompare(String(b.id)));if(here==='sample'&&!batch){const first=mine.find(h=>h.confirmed===true);if(first)mine=mine.filter(h=>h.batch===first.batch);}if(!mine.length)return;
-    if(sourceModules.has(here)){try{await sourceSave(here,mine);for(const h of mine)await idb.del('handoff',h.id);await paintPending();chip('✓ '+esc(mz(here))+' · '+mine.length+' '+esc(L('原件已保存並回讀，重新整理可查看','originals saved and read back; refresh to view')));return}catch(e){chip('❌ '+esc(e.message));return}}
+  async function receive(manual,batch,auto){const here=pageModule();if(!here)return;let mine=(await pending()).filter(h=>h.module===here&&(!batch||h.batch===batch)&&(!auto||!h.hold)).sort((a,b)=>String(a.id).localeCompare(String(b.id)));if(here==='sample'&&!batch){const first=mine.find(h=>h.confirmed===true);if(first)mine=mine.filter(h=>h.batch===first.batch);}if(!mine.length)return;
+    const hold=async why=>{for(const h of mine){const x=await idb.get('handoff',h.id);if(x)await idb.put('handoff',holdMark(x,why))}};
+    if(sourceModules.has(here)){try{await sourceSave(here,mine);for(const h of mine)await idb.del('handoff',h.id);await paintPending();chip('✓ '+esc(mz(here))+' · '+mine.length+' '+esc(L('原件已保存並回讀，重新整理可查看','originals saved and read back; refresh to view')));return}catch(e){await hold(e.message);chip('❌ '+esc(e.message));return}}
     close();chip('⏳ '+esc(mz(here))+'：'+esc(L('從智慧匯入帶來 ','from smart import: '))+mine.length+esc(L(' 檔，交給本頁…',' file(s), handing over…')));
-    if(!await pageReady()){chip('❌ '+esc(L('本頁匯入器沒有準備好，請重新整理再按「⇧ 智慧匯入」','the page importer is not ready — reload and open ⇧ Smart import')));return}
+    if(!await pageReady()){if(auto)await hold(L('頁面沒有準備好，下次打開會再試','page not ready'));chip('❌ '+esc(L('本頁匯入器沒有準備好，請重新整理再按「⇧ 智慧匯入」','the page importer is not ready — reload and open ⇧ Smart import')));return}
     try{const fin=await feedHere(mine.map(h=>new File([h.data],h.name,{type:h.type||'',lastModified:h.lastModified||Date.now()})),{confirmed:here==='sample'&&mine.every(h=>h.confirmed===true)});
-      if(here==='sample'){await paintPending();chip(''+(fin===true?'✓ ':'⚠ ')+esc(fin===true?L('樣品已存入並經雲端回讀確認','Sample saved and verified in cloud'):L('樣品有待核對項目，請看頁面提示','Review the sample import message')));return}for(const h of mine){await idb.del('handoff',h.id);await idb.put('ledger',{hash:h.hash,module:here,at:new Date().toISOString(),status:fin===true?'done':'handed',name:h.name,page:pageFile(),inboxId:h.inboxId||''});if(fin===true)await inboxConfirm(h.inboxId,here);for(const k of (h.kids||[]))await idb.put('ledger',{hash:k,module:here,at:new Date().toISOString(),status:'handed',name:h.name,page:pageFile(),parent:h.name})}
-      lastResult={here:{module:here,n:mine.length},away:{},at:new Date().toISOString(),received:true};await paintPending();{const hp=mine.filter(h=>h.alsoPhotos);if(hp.length)photoBtn(hp.map(h=>new File([h.data],h.name,{type:h.type||''})))}await chipDone(here,mine.length)}catch(e){chip('❌ '+esc(e.message))}}
+      if(here==='sample'){if(fin!==true)await hold((g.VRTSampleHold&&g.VRTSampleHold())||L('樣品有待核對項目','sample needs review'));await paintPending();chip(''+(fin===true?'✓ ':'⚠ ')+esc(fin===true?L('樣品已存入並經雲端回讀確認','Sample saved and verified in cloud'):L('樣品有待核對項目，請看頁面提示','Review the sample import message')));return}if(fin===false)await hold(holdWhy);for(const h of mine){if(fin!==false)await idb.del('handoff',h.id);await idb.put('ledger',{hash:h.hash,module:here,at:new Date().toISOString(),status:fin===true?'done':'handed',name:h.name,page:pageFile(),inboxId:h.inboxId||''});if(fin===true)await inboxConfirm(h.inboxId,here);for(const k of (h.kids||[]))await idb.put('ledger',{hash:k,module:here,at:new Date().toISOString(),status:fin===true?'done':'handed',note:okNote,name:h.name,page:pageFile(),parent:h.name})}
+      lastResult={here:{module:here,n:mine.length},away:{},at:new Date().toISOString(),received:true};await paintPending();{const hp=mine.filter(h=>h.alsoPhotos);if(hp.length)photoBtn(hp.map(h=>new File([h.data],h.name,{type:h.type||''})))}await chipDone(here,mine.length,fin===true,holdWhy)}catch(e){await hold(e.message);chip('❌ '+esc(e.message))}}
+  /* v1.5.0：分到別頁的檔不用再「前往匯入」。最外層視窗依序在看不到的框架裡打開各頁，用該頁自己的匯入器解析、存入、同步雲端，
+     一次一頁（同時只有一個分頁在做）。存不進去的留在清單、寫明原因。超過 3 天沒處理的舊檔不自動匯入，避免舊報表蓋掉新的。 */
+  const RUN_MAX_AGE=3*864e5,isTop=(()=>{try{let w=g;while(w.parent!==w){w=w.parent;if(w.VRTSmartImport)return false}return true}catch(_){return true}})(),inRunner=/[?&]siauto=1/.test(location.search||'');let running=false;
+  function runnable(h,here){return h&&!h.hold&&!(h.retryAt>Date.now())&&h.module!==here&&h.module!=='photos'&&h.module!=='paper'&&!!MODULES[h.module]&&(AUTO_RULES[h.module]||RUN_PAGES.has(h.module))}
+  const RETRY_TXT=()=>L('網路或雲端一時沒回應，10 分鐘後自動再試，不用按','network/cloud not ready — retries automatically in 10 minutes');
+  const RUN_PAGES=new Set(['sewing','cutting','cuttingplan','podelivery','ie','sample']);
+  async function runAway(shown){if(!isTop||inRunner||running)return;running=true;
+    const work=async()=>{const here=pageModule();for(const h of await pending())if(!h.hold&&Date.now()-Date.parse(h.createdAt||0)>RUN_MAX_AGE){const x=await idb.get('handoff',h.id);if(x)await idb.put('handoff',Object.assign(x,{hold:'放了超過 3 天，可能已有更新的檔；要用這份請按「前往匯入」'}))}
+      const res=[];for(;;){const q=(await pending()).filter(h=>runnable(h,here));if(!q.length)break;const m=q[0].module,ids=q.filter(h=>h.module===m).map(h=>h.id);
+        chip('⏳ '+esc(L('自動匯入中：','Importing: ')+mz(m))+' · '+ids.length+esc(L(' 檔（請先不要關這一頁）',' file(s) — keep this page open')));if(shown&&els.res)els.res.innerHTML='<div class="res">⏳ '+esc(L('自動匯入中：','Importing: ')+mz(m))+' · '+ids.length+'</div>';
+        res.push(await runOne(m,ids));await paintPending()}
+      return res};
+    try{const res=g.navigator&&navigator.locks?await navigator.locks.request('vrt-si-runner',{ifAvailable:true},l=>l?work():null):await work();
+      if(res&&res.length){lastResult=null;const ok=res.filter(r=>!r.why),bad=res.filter(r=>r.why);chip((bad.length?'⚠ ':'✅ ')+ok.map(r=>esc(mz(r.m))+' '+r.n+esc(L(' 檔已存入',' saved'))+(r.note?esc('（'+r.note+'）'):'')).concat(bad.map(r=>esc(mz(r.m))+esc(L('：還沒存入，',': not saved, ')+r.why))).join('　'),bad.map(r=>'<button type="button" class="b p" data-act="nav" data-href="'+esc(MODULES[r.m].page+VQ+'#smartimport')+'">→ '+esc(mz(r.m))+'</button>').join(''));
+        if(els.res)els.res.innerHTML='<div class="res"><b>'+(bad.length?'⚠ '+esc(L('有檔案需要看一下','Some files need a look')):'✅ '+esc(L('全部存入完成','All saved')))+'</b>'+res.map(r=>'<div class="row">'+(r.why?'⚠ ':'✅ ')+esc(mz(r.m))+' · '+r.n+L(' 檔',' file(s)')+(r.why?' — '+esc(r.why)+' <button class="b p" type="button" data-act="nav" data-href="'+esc(MODULES[r.m].page+VQ+'#smartimport')+'">→ '+esc(L('去處理','Open'))+'</button>':esc(L(' 已存入並同步',' saved and synced'))+(r.note?'（'+esc(r.note)+'）':''))+'</div>').join('')+'</div>';if(shown)msg('')}
+    }catch(e){try{console.warn('[smart import] auto run',e)}catch(_){}}finally{running=false;paintPending()}}
+  async function runOne(m,ids){const hs=[];for(const id of ids){const h=await idb.get('handoff',id);if(h&&h.hash)hs.push(h.hash)}const f=document.createElement('iframe');f.title='smart import '+m;f.setAttribute('aria-hidden','true');f.tabIndex=-1;f.style.cssText='position:fixed;left:-3000px;top:0;width:1280px;height:900px;border:0;opacity:0;pointer-events:none';
+    f.src=MODULES[m].page+(VQ?VQ+'&':'?')+'siauto=1#smartimport';document.body.appendChild(f);const t0=Date.now();let why='',late=false;
+    try{for(;;){await new Promise(r=>setTimeout(r,1000));const left=[];for(const id of ids){const h=await idb.get('handoff',id);if(h)left.push(h)}
+        const held=left.filter(h=>h.hold||h.retryAt>t0);if(held.length===left.length){why=held.length?(held[0].hold?String(held[0].hold):RETRY_TXT()):'';break}
+        if(Date.now()-t0>5*60000){why=L('超過 5 分鐘沒有完成','no result after 5 minutes');for(const h of left)await idb.put('handoff',holdMark(h,why));break}}
+      if(!why)late=!await synced(f.contentWindow,m)}
+    finally{f.remove()}let note='';if(!why)for(const k of hs){const l=await idb.get('ledger',k);if(l&&l.note)note=l.note}if(late)note=(note?note+'；':'')+L('雲端還在上傳，下次開那一頁會接著送','cloud upload still running; it continues when that page opens');return {m,n:ids.length,why,note}}
+  /* 存進本機後，等那一頁把資料送上雲端再關（最多 2 分鐘；沒送完的標記會留著，下次打開該頁自動補送） */
+  async function synced(w,m){const t0=Date.now();await new Promise(r=>setTimeout(r,2500));for(;;){let busy=false;try{const A=w.VRTProdAutoSync,st=A&&A.state(m);busy=!!(st&&(st.busy||st.timer||A.pending(m)))}catch(_){}if(!busy&&Date.now()-t0>9000)return true;if(Date.now()-t0>120000)return false;await new Promise(r=>setTimeout(r,1000))}}
   /* ── after import: summary / approval ── */
   function paintResult(){const R=lastResult;if(!R||!els.res)return;const here=pageModule();const H=R.here?HOOKS[R.here.module]||{}:{};
     els.res.innerHTML='<div class="res"><b>✓ '+esc(L('完成','Done'))+'</b>'+(R.here?'<div class="row">'+esc(mz(R.here.module))+' · '+R.here.n+L(' 檔已交給本頁（請在頁面上確認匯入）',' file(s) handed to this page (confirm on the page)')+
@@ -496,9 +562,9 @@
   function init(c){REG=Object.assign({},c||{});if(!REG.module)throw new Error('VRTSmartImport.init: module required');return api}
   function hook(m,h){HOOKS[m]=Object.assign(HOOKS[m]||{},h||{});return api}
   /* 頁面按「確認存入」後叫這個，把交給本頁的檔標成真的匯入完成 */
-  async function markDone(m){try{const all=await idb.all('ledger');for(const l of all||[]){if(l&&l.status==='handed'&&(!m||l.module===m)){await idb.put('ledger',Object.assign(l,{status:'done',doneAt:new Date().toISOString()}));if(l.inboxId&&!l.parent)await inboxConfirm(l.inboxId,l.module)}}}catch(_){}}
+  async function markDone(m){try{for(const h of await idb.all('handoff')||[])if(h&&h.hold&&(!m||h.module===m)){const l=await idb.get('ledger',h.hash);if(l&&l.status==='handed')await idb.del('handoff',h.id)}const all=await idb.all('ledger');for(const l of all||[]){if(l&&l.status==='handed'&&(!m||l.module===m)){await idb.put('ledger',Object.assign(l,{status:'done',doneAt:new Date().toISOString()}));if(l.inboxId&&!l.parent)await inboxConfirm(l.inboxId,l.module)}}}catch(_){}}
   async function markSampleVerified(hashes){const set=new Set(hashes||[]),mine=(await pending()).filter(h=>h.module==='sample'&&set.has(h.hash));for(const h of mine){await idb.put('ledger',{hash:h.hash,module:'sample',status:'done',name:h.name,at:new Date().toISOString(),page:pageFile()});await idb.del('handoff',h.id);if(h.inboxId&&gasUrl()){try{await gas({action:'inboxDone',id:h.inboxId,status:'done',by:who(),note:'Sample cloud read-back verified'})}catch(_){}}}for(const hash of set){const old=await idb.get('ledger',hash);if(!old||old.module==='sample')await idb.put('ledger',{...old,hash,module:'sample',status:'done',at:new Date().toISOString(),page:pageFile()});}await paintPending();}
-  const api=Object.assign({version:VERSION,markSampleVerified,markDone,init,hook,open,close,add,receive,waitGone,chipHide,get rows(){return rows},get reg(){return reg()},pageModule,pending,scanFolders,folders,ledger:()=>idb.all('ledger'),forget:h=>idb.del('ledger',h),learned,learn},pure);
+  const api=Object.assign({version:VERSION,AUTO_RULES,runAway,markSampleVerified,markDone,init,hook,open,close,add,receive,waitGone,chipHide,get rows(){return rows},get reg(){return reg()},pageModule,pending,scanFolders,folders,ledger:()=>idb.all('ledger'),forget:h=>idb.del('ledger',h),learned,learn},pure);
   g.VRTSmartImport=api;
 
   /* v1.1 (PROD v4.20.1) 📁 掃描資料夾: the browser remembers folders the user picked (File System Access API, Chrome / Edge desktop).
@@ -546,8 +612,9 @@
       const txt=L('掃描完成：新檔 ','scan done: new ')+fresh.length+L('｜已匯入過 ',' | imported before ')+(seen+skippedKnown)+(picked.length>60?L('｜還有 ',' | more: ')+(picked.length-60):'')+(blocked?L('｜',' | ')+blocked+L(' 個資料夾要先按「📁 掃描資料夾」允許讀取',' folder(s) need permission (press 📁 Scan folder)'):'');
       if(o.manual||fresh.length)msg(txt);paint();return{found:fresh.length,seen:seen+skippedKnown,blocked}
     }catch(e){msg('❌ '+e.message);return{found:0,error:e.message}}finally{scanning=false}}
-  function start(){ui();paintPending();try{const I=g.VRTI18n;if(I&&I.lang&&I.lang!=='zh'&&I.lang!=='en'&&I.load)I.load(I.lang).then(d=>{if(d)relabel()});g.addEventListener('vrt:lang',e=>{const l=e&&e.detail&&e.detail.lang;const I2=g.VRTI18n;if(l&&l!=='zh'&&l!=='en'&&I2&&I2.load)I2.load(l).then(()=>relabel());else relabel()})}catch(_){}const here=pageModule();if(here){pending().then(all=>{const mine=all.filter(h=>h.module===here);if(!mine.length)return;const fresh=mine.some(h=>Date.now()-Date.parse(h.createdAt||0)<30*60000);if(/smartimport/.test(location.hash)||fresh)receive(false).catch(e=>{try{console.warn('[smart import]',e&&e.message||e)}catch(_){}});else{open()}}).catch(()=>{})}
+  function start(){ui();paintPending();try{const I=g.VRTI18n;if(I&&I.lang&&I.lang!=='zh'&&I.lang!=='en'&&I.load)I.load(I.lang).then(d=>{if(d)relabel()});g.addEventListener('vrt:lang',e=>{const l=e&&e.detail&&e.detail.lang;const I2=g.VRTI18n;if(l&&l!=='zh'&&l!=='en'&&I2&&I2.load)I2.load(l).then(()=>relabel());else relabel()})}catch(_){}const here=pageModule();if(here){pending().then(all=>{const mine=all.filter(h=>h.module===here);if(!mine.length)return;const fresh=mine.some(h=>!h.hold&&Date.now()-Date.parse(h.createdAt||0)<30*60000);if(inRunner||/smartimport/.test(location.hash)||fresh)receive(false,'',inRunner).catch(e=>{try{console.warn('[smart import]',e&&e.message||e)}catch(_){}});else{open()}}).catch(()=>{})}
     if(/#smartimport-open/.test(location.hash))open();
-    if(FS_OK&&scanAuto())setTimeout(()=>{scanFolders({auto:true}).catch(()=>{})},here?6000:2500)}
+    if(isTop&&!inRunner){setTimeout(()=>runAway(false),here?5000:3000);setInterval(()=>{pending().then(a=>{if(a.some(h=>runnable(h,pageModule())))runAway(false)}).catch(()=>{})},5*60000)}
+    if(!inRunner&&FS_OK&&scanAuto())setTimeout(()=>{scanFolders({auto:true}).catch(()=>{})},here?6000:2500)}
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(start,50));else setTimeout(start,50);
 })(typeof window!=='undefined'?window:globalThis);

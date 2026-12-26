@@ -45,7 +45,9 @@ function merge(existing,incoming,makeId){const out=existing.slice(),map=new Map(
 function span(unit,anchor){if(unit==='all')return ['',''];const d=new Date(anchor+'T00:00:00Z');if(isNaN(d))return ['',''];const start=new Date(d),end=new Date(d);if(unit==='week'){start.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);end.setTime(start.getTime()+6*86400000);}if(unit==='month'){start.setUTCDate(1);end.setUTCMonth(d.getUTCMonth()+1,0);}if(unit==='year'){start.setUTCMonth(0,1);end.setUTCMonth(11,31);}return [start.toISOString().slice(0,10),end.toISOString().slice(0,10)];}
 function latestReportRows(rows,file){if(!/sample[ _-]*loading[ _-]*plan/i.test(file)||!rows.some(x=>x.workflow==='sample'&&x.date))return {rows,held:0,month:''};
  const month=rows.filter(x=>x.workflow==='sample').map(x=>x.date||'').sort().pop().slice(0,7);
- const chosen=rows.filter(x=>x.workflow!=='sample'||String(x.date||'').startsWith(month+'-'));
+ /* 2026-12-26：原本只收最新一個月，前幾個月補上的完成日期會漏掉 → 收最近 6 個月（以來源鍵合併，不會重複） */
+ const d0=new Date(month+'-15T00:00:00Z');d0.setUTCMonth(d0.getUTCMonth()-5);const from=d0.toISOString().slice(0,7);
+ const chosen=rows.filter(x=>x.workflow!=='sample'||String(x.date||'').slice(0,7)>=from);
  return {rows:chosen,held:rows.length-chosen.length,month};}
 function specRecord(sp,name,bytes,hash){
  if(!sp||!sp.style||!/^([a-f0-9]{64})$/.test(hash)||!bytes||bytes.length>768*1024||bytes.length<5||String.fromCharCode(...bytes.subarray(0,5))!=='%PDF-')throw Error('Cannot verify construction PDF / 款式規格未核實');
@@ -61,7 +63,9 @@ function sampleHold(p,current){
     if(!r.importKey||!r.style||incoming.has(r.importKey)||oldKeys.get(r.importKey)>1)return 'conflict';
     incoming.add(r.importKey);
     if(r.workflow==='spec'){if(!r.specHash||!r.specPdf)return 'unread';continue;}
-    if(!['sample','support','supportOrder'].includes(r.workflow)||!date(r.date)||(r.workflow==='sample'&&(!r.cust||!Number.isInteger(r.qty)))||(r.workflow==='support'&&(!r.po||!Number.isInteger(r.completedQty)))||(r.workflow==='supportOrder'&&(!r.po||!Number.isInteger(r.orderedQty))))return 'fields';
+    /* 已在雲端的同一列是更新，不必再驗必填；「Sewing」這種還在做的列有文字狀態就算完整 */
+    if(oldKeys.has(r.importKey)&&['sample','support','supportOrder'].includes(r.workflow)&&date(r.date))continue;
+    if(!['sample','support','supportOrder'].includes(r.workflow)||!date(r.date)||(r.workflow==='sample'&&(!r.cust||!Number.isInteger(r.qty)))||(r.workflow==='support'&&(!r.po||!Number.isInteger(r.completedQty)&&!r.remarks))||(r.workflow==='supportOrder'&&(!r.po||!Number.isInteger(r.orderedQty))))return 'fields';
     const legacy=oldStyles.get(family(r)+'|'+norm(r.style))||[];
     if(!oldKeys.has(r.importKey)&&legacy.some(o=>(!o.date||!r.date||o.date===r.date||o.receivedDate===r.receivedDate&&!!r.receivedDate)&&(!o.po||!r.po||norm(o.po)===norm(r.po))&&(!o.cust||!r.cust||norm(o.cust)===norm(r.cust))))return 'legacy';
   }
@@ -128,6 +132,7 @@ function importHistory(){try{const m=new Map();for(const r of all()){if(r.delete
  const L=[...m.values()].sort((a,b)=>String(b.d2).localeCompare(String(a.d2)));if(!L.length)return '';
  return '<div class="box"><b>📋 '+t('歷次匯入（依來源檔）','Imports by source file')+'</b><div class="tw"><table class="st"><thead><tr><th>'+t('來源檔','Source file')+'</th><th>'+t('日期範圍','Dates')+'</th><th>🧪 '+t('打樣 筆／件','Samples rec/pcs')+'</th><th>🏭 '+t('幫車縫 筆／件','Support rec/pcs')+'</th><th>'+t('訂單明細','Order details')+'</th></tr></thead><tbody>'+L.slice(0,60).map(o=>'<tr><td>'+E(o.f)+'</td><td>'+E(o.d1===o.d2?o.d1:o.d1+' ～ '+o.d2)+'</td><td>'+o.sn+' / <b>'+o.sq+'</b></td><td>'+o.pn+' / <b>'+o.pq+'</b></td><td>'+o.on+'</td></tr>').join('')+'</tbody></table></div></div>';}catch(_){return ''}}
 async function routeDropped(files){if(!files.length)return;if(g.VRTSmartImport){VRTSmartImport.open();await VRTSmartImport.add(files);}else await feedSample(files);}
+g.VRTSampleHold=()=>preview?(preview.hold||preview.errors&&preview.errors[0]||''):'';
 async function feedSample(files,opt){if(locked)throw Error('Sample importer busy');if(!files.length)return;locked=true;try{preview=await parseFiles(files);}finally{locked=false;}VIEW='smart';if(opt?.confirmed&&preview.records.length&&!preview.errors.length)return await savePreview(true);render();return false;}
 if(g.VRTSmartImport)g.VRTSmartImport.init({module:'sample',feedAll:feedSample,multi:true});
 render=function(){if(VIEW==='day'||VIEW==='style'){document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===VIEW));browse();}else if(VIEW==='smart'){importPanel();}else originalRender();};

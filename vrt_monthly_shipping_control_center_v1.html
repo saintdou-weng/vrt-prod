@@ -115,7 +115,7 @@ async function importFile(f){try{
   const wb=XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:false,raw:true}),rs=parseWorkbook(wb,f.name),merged=dedupeRows([...DATA.records,...rs]);
   if(JSON.stringify(merged)===JSON.stringify(DATA.records)){toast('資料未變，略過儲存與上傳');return true}
   // v4.16 (B8): preview the difference first; nothing is saved or pushed until 「確認匯入」
-  const diff=monthShipDiff(DATA.records,rs);const ok=await monthShipPreview(diff,f.name);if(!ok){toast('已取消，未儲存');return false}
+  const diff=monthShipDiff(DATA.records,rs);const ok=window.VRT_SI_AUTO?true:await monthShipPreview(diff,f.name);/* 智慧匯入：這裡只新增／更新，不刪，直接存 */if(!ok){toast('已取消，未儲存');return false}
   if(DATA.records.length)VERS.unshift({savedAt:DATA.savedAt,source:DATA.source,records:DATA.records});
   DATA={records:merged,source:f.name,savedAt:new Date().toISOString(),qa:IMPORT_QA};await save();MONTH=months().slice(-1)[0];renderAll();goTab('dashboard');cloudState('☁ Local updated');toast('✓ 本次 '+rs.length+' 筆（新增 '+diff.added.length+' · 更新 '+diff.changed.length+'）· 本機共 '+merged.length+' 筆，其他排程保留');if(VRTPlatform.getGasUrl())await cloudPush(true);return true;
 }catch(e){toast('Import failed: '+e.message);return false}}
@@ -182,5 +182,5 @@ try{VRTTelegram.init({kind:"monthship",tool:"monthship",getData:()=>DATA.records
 </script>
 <script src="vrt-inbox-v1.js?v=20261225.c"></script><script>/* v4.16 (修改指令 C) ☁ 待匯入 */try{VRTInbox.init({module:"monthship",label:"🚢 月出貨",feed:f=>importFile(f),autoDone:true})}catch(e){console.warn("VRTInbox init",e)}</script>
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
-<script src="vrt-smart-import-v1.js?v=20261226.a"></script>
+<script src="vrt-smart-import-v1.js?v=20261226.c"></script>
 <script src="../ac-ga-exp/shared/vrt-multi-filter.js?v=20261218.fold1"></script><script>window.VRTMulti&&VRTMulti.auto()</script></body></html>

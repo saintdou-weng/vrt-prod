@@ -7,6 +7,8 @@
   for(const name of wb.SheetNames||[]){headings.push(norm(name));const rows=X.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:false,defval:'',range:0});for(const row of rows.slice(0,16))headings.push(row.slice(0,32).map(norm).join(' '));}
   const text=headings.join('\n');
   if(/pre[\s-]*final/i.test(text))return {module:null,kind:'unknown',reason:'NEW_FORMAT_REQUIRES_APPROVAL'};
+  // 12/26 樣品組兩份報表（Sample loading Plan、Production Input to sample line）：表頭很明確，放最前面判斷
+  if(/production\s*input\s*to\s*sample\s*line/i.test(text)||/sample\s*category[\s\S]{0,200}finished\s*date/i.test(text))return {module:'sample',kind:'snapshot'};
   const candidates=[
    ['qc','daily',/final\s*qc\s*inspection\s*report\s*by\s*line|weekly.*inspection report|top\s*3.*defect/i],
    ['cuttingplan','snapshot',/cutting\s*plan/i],

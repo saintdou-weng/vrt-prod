@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import {createHash,randomUUID} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
-import {mergeFile,smart,businessDate,contentPolicy} from './prod-parser-adapter.mjs';
+import {mergeFile,mergePlan,smart,businessDate,contentPolicy} from './prod-parser-adapter.mjs';
+import {maintainCollector} from './collector-maintenance.mjs';
 import {parseBounded} from './prod-bounded-parser.mjs';
 export class Review extends Error{}
 export function collectionDay(date,calendar=fs.readFileSync(new URL('./Cambodia-public-holidays.txt',import.meta.url),'utf8')){
@@ -25,6 +26,52 @@ export function makeClient(url,key,fetcher=fetch){
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const clean=x=>JSON.parse(JSON.stringify(x));
 const latest=rows=>rows.map(businessDate).filter(Boolean).sort().pop()||'';
+/* ── 裁剪計畫、樣品（Paul 2026-12-26 同意開放）──
+   只新增／更新，不刪；寫入前後都讀雲端核對；比這份更新的同一份報表已經進去時，舊檔不會蓋掉新資料。 */
+export const PLAN_MODULES=new Set(['cuttingplan','sample']);
+const MONTH_RE=/JANUARY|FEBRUARY|MARCH|APRIL|MAY|JUNE|JULY|AUGUST|SEPTEMBER|OCTOBER|NOVEMBER|DECEMBER/;
+export function reportFamily(name){
+ const n=String(name||'').toUpperCase().replace(/\.[A-Z0-9]{1,5}$/,'').replace(/[_\-]+/g,' ');
+ if(/CUTTING\s*PLAN/.test(n))return 'cuttingplan:'+((n.match(MONTH_RE)||[''])[0]);
+ if(/SAMPLE\s*LOADING\s*PLAN/.test(n))return 'sample:loading';
+ if(/PRODUCTION\s*INPUT\s*TO\s*SAMPLE/.test(n))return 'sample:input';
+ return '';
+}
+export const planEntry=e=>!!reportFamily(e.fileName);
+async function readAll(call,tool,m,only){
+ const out={};for(const k of Object.keys(m.hashes||{})){if(only&&!only.has(k))continue;const b=await call('smartBucket',{tool,bucket:k,hash:m.hashes[k]});if(!Array.isArray(b.records)||b.records.length!==Number(m.counts[k]))throw new Review('CLOUD_BUCKET_COUNT_MISMATCH');out[k]=b.records.map(r=>k.startsWith('p:')&&!r._smartBucket?{...r,_smartBucket:k.slice(2)}:r);}
+ return out;
+}
+async function importPlan(call,entry,all,{module,kind,incoming,holds,notes,contentHash,name,today,dryRun}){
+ const shift=n=>{const d=new Date(today+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+ const min=shift(-130),max=shift(75);
+ for(const r of incoming){const d=String(r.date||'');if(module==='cuttingplan'&&(!/^\d{4}-\d{2}-\d{2}$/.test(d)||d<min||d>max))throw new Review('DATE_OUTSIDE_PLAN_WINDOW');if(module==='sample'&&d>max)throw new Review('DATE_OUTSIDE_PLAN_WINDOW');}
+ const family=reportFamily(name),stamp=contentPolicy.receivedTimestamp(entry.receivedAt)||0;
+ const cumulative=family&&family!=='sample:input'&&family!=='cuttingplan:';
+ const newer=cumulative?all.find(e=>e.id!==entry.id&&e.status==='done'&&reportFamily(e.fileName)===family&&(contentPolicy.receivedTimestamp(e.receivedAt)||0)>stamp):null;
+ const manifest=await call('smartManifest',{tool:module});if(!manifest.exists)throw new Review('CLOUD_BASELINE_MISSING');
+ const months=module==='cuttingplan'?new Set(Object.keys(await smart.buildBuckets(incoming))):null;
+ const old=await readAll(call,module,manifest,months),cloud=Object.values(old).flat();
+ const base={fileName:name,module,kind,dateSource:'content',parsed:incoming.length,contentHash,version:contentHash,notes:notes.slice(0,8)};
+ if(newer)return {...base,added:0,overwritten:0,skipped:incoming.length,uploaded:0,recordCount:Number(manifest.recordCount),latestDate:latest(incoming),revision:manifest.revision,superseded:true,supersededBy:newer.id,verifiedCloud:true,verification:'cloud-readback-v2',held:[],partial:false};
+ const {records,added,overwritten,held}=mergePlan(module,cloud,incoming);
+ const heldAll=holds.map(h=>({reason:h})).concat(held);
+ if(records.length<cloud.length)throw new Review('SHRINK_BLOCKED');
+ const built=await smart.buildBuckets(records),changed=[];
+ for(const k of Object.keys(old))if((built[k]?.count||0)<old[k].length)throw new Review('SHRINK_BLOCKED');
+ for(const k of Object.keys(built))if(!old[k]||(await smart.buildBuckets(old[k]))[k]?.hash!==built[k].hash)changed.push(k);
+ const counts={...manifest.counts},hashes={...manifest.hashes},contentHashes={},uploadId=randomUUID();
+ for(const k of changed){counts[k]=built[k].count;hashes[k]=built[k].hash;contentHashes[k]=await smart.hashText(JSON.stringify(built[k].records));}
+ const recordCount=Object.values(counts).reduce((a,b)=>a+Number(b),0);if(recordCount<Number(manifest.recordCount||0))throw new Review('SHRINK_BLOCKED');
+ const result={...base,added,overwritten,skipped:Math.max(0,incoming.length-added-overwritten-held.length),uploaded:changed.reduce((n,k)=>n+built[k].count,0),recordCount,latestDate:latest(incoming),held:heldAll.slice(0,20),partial:heldAll.length>0};
+ if(dryRun)return {...result,dryRun:true,changedBuckets:changed.length};
+ for(const k of changed)await call('smartBucket',{tool:module,uploadId,bucket:k,hash:built[k].hash,contentHash:contentHashes[k],count:built[k].count,records:built[k].records},true);
+ if(changed.length)await call('smartCommit',{tool:module,uploadId,baseRevision:manifest.revision||'',hashes,counts,contentHashes,deleted:[],changedBuckets:changed,recordCount,allowShrink:false,meta:manifest.meta||{},summary:manifest.summary||{}},true);
+ const after=await call('smartManifest',{tool:module});if(Number(after.recordCount)!==recordCount)throw new Review('POST_COMMIT_COUNT_MISMATCH');
+ const back=await readAll(call,module,after,new Set(changed.length?changed:Object.keys(old)));
+ for(const k of Object.keys(back))if((await smart.buildBuckets(back[k]))[k]?.hash!==(built[k]||{}).hash)throw new Review('POST_COMMIT_READBACK_CONTENT_MISMATCH');
+ return {...result,revision:after.revision,verifiedCloud:true,verification:'cloud-readback-v2'};
+}
 export async function importEntry(call,entry,all,{today,dryRun=false,writableModules=null}={}){
  const routes=await call('inboxRoutes');const name=String(entry.fileName||'');
  if(!Array.isArray(routes.routes))throw Error('INBOX_ROUTES_SCHEMA_MISMATCH');
@@ -39,9 +86,10 @@ export async function importEntry(call,entry,all,{today,dryRun=false,writableMod
  // A monthly lay-detail workbook is only a preview until it can use native cutdetail identities.
  // Never publish its Qty to the cutting production-piece module.
  if(!dryRun&&sourceAccounting?.format==='vrt-cutting-date-tabs-v1')throw new Review('CUTDETAIL_NATIVE_ROUTE_PENDING');
- if(!routes.routes.some(r=>r.module===module))throw new Review('CONTENT_ROUTE_NOT_REGISTERED');
+ if(!PLAN_MODULES.has(module)&&!routes.routes.some(r=>r.module===module))throw new Review('CONTENT_ROUTE_NOT_REGISTERED');
  // Paul 2026-12-21: only the daily modules (sewing, cutting, QC) are opened for production writes; others stay review-only.
  if(!dryRun&&writableModules&&!writableModules.has(module))throw new Review('MODULE_NOT_ENABLED_YET');
+ if(PLAN_MODULES.has(module))return importPlan(call,entry,all,{module,kind,incoming,holds:parsed.holds||[],notes:parsed.notes||[],contentHash,name,today,dryRun});
  guardRows(incoming,today);
  const manifest=await call('smartManifest',{tool:module});if(!manifest.exists&&manifest.legacy)throw new Review('LEGACY_BASELINE_NEEDS_RECONCILIATION');
  const initial=await smart.buildBuckets(incoming),keys=Object.keys(initial),oldBuckets={},cloud=[];
@@ -82,12 +130,16 @@ export async function runQueue(call,{today,dryRun=false,writableModules=null,del
  // Never silently miss entries if the backend truncates the queue.
  if(Number(response.total)>all.length)throw Error('QUEUE_TRUNCATED');
  const results=[];
+ // 12/26：以前「格式還沒開放」而停在待確認的裁剪計畫／樣品檔，開放後自動補匯一次（處理後備註會變，不會重複）
+ const reopen=e=>e.status==='review'&&e.driveId&&planEntry(e)&&(!writableModules||writableModules.has(reportFamily(e.fileName).split(':')[0]))&&/SNAPSHOT_HISTORY_ADAPTER_PENDING|MODULE_NOT_ENABLED_YET|NEW_FORMAT_REQUIRES_APPROVAL|CONTENT_ROUTE_NOT_REGISTERED/.test(e.note||'');
  const wanted=new Set(replayIds);if([...wanted].some(id=>!all.some(e=>e.id===id)))throw Error('REPLAY_ID_NOT_FOUND');
- const pending=all.slice().reverse().filter(e=>e.status==='pending'||(wanted.has(e.id)&&e.status==='done'&&e.importResult?.verification!=='cloud-readback-v2'&&!e.importResult?.verifiedCloud)).sort((a,b)=>(contentPolicy.receivedTimestamp(a.receivedAt)||0)-(contentPolicy.receivedTimestamp(b.receivedAt)||0));
+ const pending=all.slice().reverse().filter(e=>e.status==='pending'||reopen(e)||(wanted.has(e.id)&&e.status==='done'&&e.importResult?.verification!=='cloud-readback-v2'&&!e.importResult?.verifiedCloud)).sort((a,b)=>(contentPolicy.receivedTimestamp(a.receivedAt)||0)-(contentPolicy.receivedTimestamp(b.receivedAt)||0));
  for(const entry of pending){
   if(wanted.has(entry.id)&&!dryRun&&entry.status==='done')await call('inboxDone',{id:entry.id,status:'pending',by:'headless-v1',note:'REPLAY_REQUIRES_CLOUD_VERIFICATION'},true);
   let result;for(let attempt=1;attempt<=3;attempt++){
-   try{result=await importEntry(call,entry,all,{today,dryRun,writableModules});if(!dryRun){await call('inboxDone',{id:entry.id,status:'done',module:result.module,by:'headless-v1',note:JSON.stringify(result),importResult:result},true);entry.status='done';entry.contentHash=result.contentHash;entry.importResult=result;}record({status:dryRun?'preview':'done',attempt,...result});break}
+   try{result=await importEntry(call,entry,all,{today,dryRun,writableModules});
+    if(result.partial&&PLAN_MODULES.has(result.module)){if(!dryRun)await call('inboxDone',{id:entry.id,status:'review',module:result.module,by:'headless-v1',note:('已匯入 '+(result.parsed-result.held.length)+' 筆；待核對：'+result.held.map(h=>[h.style,h.date,h.reason].filter(Boolean).join(' ')).join('、')).slice(0,290),importResult:result},true);record({status:dryRun?'preview':'partial',attempt,...result});break}
+    if(!dryRun){await call('inboxDone',{id:entry.id,status:'done',module:result.module,by:'headless-v1',note:JSON.stringify(result),importResult:result},true);entry.status='done';entry.contentHash=result.contentHash;entry.importResult=result;}record({status:dryRun?'preview':'done',attempt,...result});break}
    catch(e){if(e instanceof Review){const receipt={fileName:entry.fileName,contentHash:entry.contentHash||null,classification:null,added:0,overwritten:0,skipped:0,version:entry.contentHash||null,status:'review',reason:e.message};if(!dryRun)await call('inboxDone',{id:entry.id,status:'review',by:'headless-v1',note:(e.message.startsWith('NEW_FORMAT')?'新格式・待人工:':'待人工:')+e.message,importResult:receipt},true);record(receipt);result={status:'review'};break}
     record({status:'retry',attempt,retryable:!!e.retryable});if(!e.retryable)throw e;if(attempt<3){await delay(600000);continue}
     if(!dryRun){await call('inboxDone',{id:entry.id,status:'error',by:'headless-v1',note:'HEADLESS_FAILED_'+attempt},true);await notify({attempts:attempt,reason:e.message});}record({status:'failed',attempts:attempt});result={status:'failed'};break;
@@ -100,8 +152,9 @@ export function summarizeReceipts(logs,{dryRun=false}={}){
  for(const row of logs){
   if(row.status==='review'){summary.reviewFiles++;continue}
   if(row.status==='failed'){summary.failedFiles++;continue}
-  if(row.status!=='done'&&row.status!=='preview')continue;
-  if(row.status==='done')summary.completedFiles++;else summary.previewFiles++;
+  if(row.status!=='done'&&row.status!=='preview'&&row.status!=='partial')continue;
+  if(row.status==='partial')summary.reviewFiles++;
+  if(row.status==='done')summary.completedFiles++;else if(row.status==='preview')summary.previewFiles++;
   const m=summary.modules[row.module]??={added:0,overwritten:0,skipped:0,bucketRowsRewritten:0,latestSourceDate:null};
   m.added+=Number(row.added)||0;m.overwritten+=Number(row.overwritten)||0;m.skipped+=Number(row.skipped)||0;m.bucketRowsRewritten+=Number(row.uploaded)||0;
   if(row.latestDate&&(!m.latestSourceDate||row.latestDate>m.latestSourceDate))m.latestSourceDate=row.latestDate;
@@ -113,8 +166,9 @@ async function main(){
  const dryRun=process.argv.includes('--dry-run'),url=process.env.VRT_GAS_URL,key=process.env.VRT_INBOX_WRITER_KEY;if(!url)throw Error('VRT_GAS_URL_MISSING');if(!dryRun&&!key)throw Error('WRITE_KEY_MISSING');
  const policy=JSON.parse(fs.readFileSync(new URL('./inbox-content-policy.json',import.meta.url),'utf8'));
  // accepted = all routed modules; daily-modules-only = policy.daily.modules only (others become review MODULE_NOT_ENABLED_YET)
- const writableModules=policy.status==='accepted'?null:policy.status==='daily-modules-only'&&Array.isArray(policy.daily?.modules)&&policy.daily.modules.length?new Set(policy.daily.modules):undefined;
+ const writableModules=policy.status==='accepted'?null:policy.status==='daily-modules-only'&&Array.isArray(policy.daily?.modules)&&policy.daily.modules.length?new Set(policy.daily.modules.concat(policy.approvedPlans?.modules||[])):undefined;
  if(!dryRun&&writableModules===undefined)throw Error('CONTENT_POLICY_ADAPTERS_INCOMPLETE');
+ if(!dryRun)await maintainCollector();
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok'}).format(new Date());
  if(!collectionDay(today)){console.log('SKIP_NON_WORKING_DAY');return;}
  const call=makeClient(url,key),logs=[];const record=e=>{logs.push({at:new Date().toISOString(),...e});console.log(JSON.stringify({status:e.status,module:e.module,attempt:e.attempt,reason:e.reason}));};

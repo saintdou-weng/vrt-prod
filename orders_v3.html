@@ -1992,6 +1992,7 @@ async function commitPoParsed43(p){
 
 async function previewPoImport43(payload){
   const {parsed,fileName}=payload,t=poPreviewTotals43(parsed),od=DateEngine.normalize(parsed.header.order_date)||parsed.header.order_date||'-';
+  if(window.VRT_SI_AUTO){log('客戶 PO '+(parsed.header.po_number||fileName)+' 要核對款號、數量、交期後再存','err');return 0;}/* 智慧匯入：客戶 PO 一定要人核對，不代存 */
   return await new Promise(resolve=>{PENDING_PO43={...payload,resolve};openOrderModal('📄 客戶 PO 匯入預覽',`<div class="info-box" style="margin-bottom:10px"><b>來源：</b>${escHtml(fileName)}<br><b>此步尚未寫入資料庫。</b> 請核對後才確認。</div><div class="krow"><div class="kc"><div class="kl">PO</div><div class="kv" style="font-size:18px">${escHtml(parsed.header.po_number||'-')}</div></div><div class="kc"><div class="kl">客戶</div><div class="kv" style="font-size:14px">${escHtml(parsed.header.customer||'-')}</div></div><div class="kc"><div class="kl">下單日</div><div class="kv" style="font-size:15px">${escHtml(od)}</div></div><div class="kc"><div class="kl">交期</div><div class="kv" style="font-size:15px">${escHtml(t.shipDate)}</div></div><div class="kc ac"><div class="kl">行數 / 數量</div><div class="kv" style="font-size:16px">${parsed.lines.length} / ${t.qty.toLocaleString()}</div></div><div class="kc gr"><div class="kl">金額</div><div class="kv" style="font-size:16px">$${t.amount.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</div></div></div><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn bg2" data-action="cancelPoImport" onclick="cancelPendingPo43()">取消</button><button class="btn pri" data-action="confirmPoImport" onclick="commitPendingPo43()">確認匯入</button></div>`)});
 }
 function escHtml(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
@@ -3265,7 +3266,7 @@ try{VRTTelegram.init({kind:"orders",tool:"orders",getData:()=>({lines:APP.orders
 </script>
 <script src="vrt-inbox-v1.js?v=20261225.c"></script><script>/* v4.16 (修改指令 C) ☁ 待匯入 */try{VRTInbox.init({module:"orders",label:"📦 訂單週報",feed:f=>importQueue([f]),feedAll:fs=>importQueue(fs),autoDone:true})}catch(e){console.warn("VRTInbox init",e)}</script>
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
-<script src="vrt-smart-import-v1.js?v=20261226.a"></script>
+<script src="vrt-smart-import-v1.js?v=20261226.c"></script>
 <script src="../ac-ga-exp/shared/vrt-multi-filter.js?v=20261218.fold1"></script><script>VRTMulti.auto();</script>
 </body>
 </html>

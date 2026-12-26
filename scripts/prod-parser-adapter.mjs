@@ -74,6 +74,7 @@ export async function parseClassifiedFile(bytes,receivedAt,sourceName=''){
  const wb=vm.runInContext("XLSX.read(contentBytes,{type:'array',raw:true,cellDates:false})",c);
  const classification=contentPolicy.classifyWorkbook(wb,c.XLSX);
  if(!classification.module)throw Error(classification.reason);
+ if(classification.module==='cuttingplan'||classification.module==='sample')return {...classification,...parsePlanFile(classification.module,bytes,sourceName),dateSource:'content'};
  if(classification.kind==='snapshot')throw Error('SNAPSHOT_HISTORY_ADAPTER_PENDING');
  // A neutral name prevents all existing filename-date fallbacks and filename routing.
  // One exception (Paul 2026-12-24): the cutting day-shift reader also gets the attachment name, because its
@@ -108,4 +109,60 @@ export function mergeFile(module,cloud,incoming){
   return JSON.parse(JSON.stringify(contentPolicy.mergeDaily(module,cloud,incoming).records));
  }
  return smart.mergeRecords(cloud,incoming);
+}
+
+/* 12/26 Paul「開放裁剪計畫、樣品檔自動匯入」：跟網頁同一套解析與合併，只新增／更新，不刪雲端任何一筆。 */
+function planContext(module){
+ const id='plan:'+module;if(contexts.has(id))return contexts.get(id);
+ const c=vm.createContext({console:{log(){},warn(){},error(){}},Date,Uint8Array,ArrayBuffer,TextDecoder,TextEncoder,crypto:webcrypto});
+ c.window=c;c.globalThis=c;c.self=c;
+ vm.runInContext(read('vendor/xlsx.full.min.js'),c);
+ vm.runInContext(read(module==='sample'?'vrt-sample-workflow-v2.js':'shared/cuttingplan-parsers.js'),c);
+ contexts.set(id,c);return c;
+}
+const plain=x=>JSON.parse(JSON.stringify(x));
+export function parsePlanFile(module,bytes,name){
+ const c=planContext(module);c.input=Uint8Array.from(bytes);c.filename=String(name||'');
+ if(module==='cuttingplan'){
+  const r=vm.runInContext("parseCuttingWorkbook(XLSX.read(input,{type:'array',cellDates:false,raw:true}),filename)",c);
+  if(!r||!r.recs.length)throw Error('PARSE_ZERO_ROWS');
+  c.recs=r.recs;return {rows:plain(vm.runInContext('dedupAndNorm(recs)',c)),holds:plain(r.held||[]),notes:plain(r.notes||[])};
+ }
+ // 整份檔（不只最新月份）都跟雲端比對，舊單補上的完成日也會更新
+ const rows=plain(vm.runInContext("VRTSampleWorkflow.workbook(XLSX.read(input,{type:'array'}),filename,XLSX)",c));
+ return {rows,holds:[],notes:[]};
+}
+export function mergePlan(module,cloud,incoming){
+ const c=planContext(module);c.cloud=plain(cloud);c.incoming=plain(incoming);
+ if(module==='cuttingplan'){
+  // 雲端原有的列保留原本的編號，不因為重算而換掉
+  c.cloudKeys=vm.runInContext('cloud.map(recKey)',c);const before=new Map(cloud.map((r,i)=>[c.cloudKeys[i],r]));
+  const records=plain(vm.runInContext('updateCutPlanRows(cloud,incoming).map(r=>({k:recKey(r),r}))',c)).map(({k,r})=>{const o=before.get(k);return o?{...r,id:o.id,date:o.date}:r;});
+  const byId=new Map(cloud.map(r=>[r.id,r]));
+  let added=0,overwritten=0;for(const r of records){const o=byId.get(r.id);if(!o)added++;else if(smart.stable(o)!==smart.stable(r))overwritten++;}
+  return {records,added,overwritten,held:[]};
+ }
+ const byKey=new Map();for(const r of cloud)if(r.importKey)byKey.set(r.importKey,(byKey.get(r.importKey)||0)+1);
+ const styleOf=r=>smart.stable([String(r.workflow||''),String(r.style||'').trim().toUpperCase(),String(r.date||''),String(r.po||'').trim().toUpperCase()]);
+ const manual=new Set(cloud.filter(r=>!r.importKey&&!r.deleted&&r.style).map(styleOf));
+ const good=[],held=[],seen=new Set(),D=vm.runInContext('VRTSampleWorkflow.date',c);
+ for(const r of incoming){
+  if(!r.importKey||seen.has(r.importKey)||byKey.get(r.importKey)>1){held.push({style:r.style,reason:'同一筆重複，無法判斷'});continue;}
+  seen.add(r.importKey);
+  if(!byKey.has(r.importKey)){
+   const bad=!r.style?'沒有款號':!D(r.date)?'沒有日期':r.workflow==='sample'&&!r.cust?'沒有客戶':r.workflow==='sample'&&!Number.isInteger(r.qty)?'沒有件數':r.workflow!=='sample'&&!r.po?'沒有 PO':r.workflow==='support'&&!Number.isInteger(r.completedQty)&&!r.remarks?'沒有件數':r.workflow==='supportOrder'&&!Number.isInteger(r.orderedQty)?'沒有訂單數':manual.has(styleOf(r))?'可能和手動輸入的重複':'';
+   if(bad){held.push({style:r.style||'',date:r.date||'',reason:bad});continue;}
+  }
+  good.push(r);
+ }
+ c.good=plain(good);
+ const m=vm.runInContext("VRTSampleWorkflow.merge(cloud,good,r=>'SP2-'+(r.date||'UNDATED').replace(/-/g,'')+'-'+crypto.randomUUID())",c);
+ const before=new Map(cloud.map(r=>[r.id,r]));let added=0,overwritten=0;
+ const records=plain(m.out).map(r=>{
+  const o=before.get(r.id);if(!o){added++;return {...r,_smartBucket:'sample_'+(String(r.date||'').slice(0,4)||'x')};}
+  // 只有「種類」這個自動判斷欄位不同就不改舊資料
+  if(smart.stable({...o,kind:''})===smart.stable({...r,kind:''}))return o;
+  overwritten++;return {...r,_smartBucket:o._smartBucket};
+ });
+ return {records,added,overwritten,held};
 }

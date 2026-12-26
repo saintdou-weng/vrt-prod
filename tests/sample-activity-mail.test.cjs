@@ -4,7 +4,7 @@ assert.equal(si.isDevelopmentMail({subject:'RE: New Opportunity - Shell Jacket',
 assert.equal(si.sampleSpecMeta(['AB123-LOGO Construction Details Size Range Date Folder Modified : 18 December 2026'],'AB123.pdf').style,'AB123-LOGO');
 assert.equal(si.sampleSpecMeta(['AB123-LOGO Construction Details Size Range'],'AB124.pdf'),null);
 assert.equal(si.sampleSpecMeta(['AB123 General PDF Size Range'],'AB123.pdf'),null);
-const wb=X.utils.book_new(),ws=X.utils.aoa_to_sheet([['DATE','CUSTOMER','STYLE','KEY','FABRIC','COLOR','SIZE','SAMPLE CATEGORY','QTY','','','','','FINISHED DATE'],['2026-10-01','Example','AB123','','','NAVY','S','PP Sample',1],['2026-12-01','Example','AB124','','','NAVY','S','FIT',2]]);
+const wb=X.utils.book_new(),ws=X.utils.aoa_to_sheet([['DATE','CUSTOMER','STYLE','KEY','FABRIC','COLOR','SIZE','SAMPLE CATEGORY','QTY','','','','','FINISHED DATE'],['2026-05-01','Example','AB123','','','NAVY','S','PP Sample',1],['2026-12-01','Example','AB124','','','NAVY','S','FIT',2]]);
 ws['!ref']='A1:XEX5117';X.utils.book_append_sheet(wb,ws,'Samples');X.utils.book_append_sheet(wb,ws,'Hidden'); wb.Workbook={Sheets:[{name:'Samples',Hidden:0},{name:'Hidden',Hidden:1}]};
 const p=W.workbook(wb,'Sample loading Plan.xlsx',X), month=W.latestReportRows(p,'Sample loading Plan.xlsx');
 assert.equal(p.length,2);assert.equal(month.month,'2026-12');assert.equal(month.rows.length,1);assert.equal(month.held,1);
