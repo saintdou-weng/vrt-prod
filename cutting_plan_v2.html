@@ -2225,8 +2225,10 @@ window.addEventListener('load',function(){setTimeout(function(){try{if(window.VR
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
 <script>/* 2026-12-26 Paul：「待匯入」裡的裁剪計畫檔（12-CUTTING PLAN DECEMBER.xlsx 等）每次打開都在，要系統自己處理。
    背景：雲端自動匯入只收日報；計畫表是「整月快照」，它不收，標成「待人工 review」丟到本頁清單（智慧匯入只列 pending，所以那邊看不到）。
-   這裡在本頁開啟時，用本頁原本的解析器把這些檔由舊到新依序「合併」匯入（新版蓋舊版、手動實裁保留），匯入成功才標「已匯入」；
-   解析有問題的檔不動，留給人工。不刪任何檔，同一台電腦 10 分鐘內只跑一次。 */
+   這裡在本頁開啟時，用本頁原本的解析器把這些檔由舊到新依序匯入，匯入成功才標「已匯入」。
+   用「略過」策略：只補系統裡還沒有的日期；已經有的日期不動（這些檔是舊版快照，系統裡可能已是更新的版本，不能拿舊的蓋新的）。
+   日期對不上或沒標日期的分頁（例：14 分頁寫成 12-10、CONTRAST-PKT／BIAS 輔助表）本來就不存，寫在「已處理清單」的備註裡。
+   整個檔都認不出的不動，留給人工。不刪任何檔，同一台電腦 10 分鐘內只跑一次。要更新已有日期的內容，照舊手動匯入選「合併」。 */
 (function(){
   const LK='vrt_cutplan_inbox_auto_at';
   const gas=()=>{try{return (window.VRTPlatform&&VRTPlatform.getGasUrl&&VRTPlatform.getGasUrl())||localStorage.getItem('vrt_portal_gas_url')||''}catch(_){return ''}};
@@ -2234,11 +2236,13 @@ window.addEventListener('load',function(){setTimeout(function(){try{if(window.VR
   async function importOne(r){
     const file=await VRTInbox.fetchFile(r);
     pendingFiles=[file]; await doImport();
-    if(!pendingRecs.length||pendingCutHolds){ pendingFiles=[];pendingRecs=[];renderFileList();document.getElementById('previewArea').style.display='none'; return false; }
-    const radios=[...document.querySelectorAll('input[name="dupMode"]')],prev=radios.find(x=>x.checked),m=radios.find(x=>x.value==='merge');
+    const skipped=[...document.querySelectorAll('#previewContent .al-e')].map(e=>e.textContent).join(' ').replace(/^.*?：/,'').replace(/12-CUTTING PLAN [^→]*→\s*/g,'').slice(0,300);
+    if(!pendingRecs.length){ pendingFiles=[];pendingRecs=[];renderFileList();document.getElementById('previewArea').style.display='none'; return false; }
+    const radios=[...document.querySelectorAll('input[name="dupMode"]')],prev=radios.find(x=>x.checked),m=radios.find(x=>x.value==='skip');
+    const have=new Set(DB.map(x=>normalizeDate(x.date))),newDays=[...new Set(pendingRecs.map(x=>normalizeDate(x.date)))].filter(d=>!have.has(d)).sort();
     if(m) m.checked=true;
     try{ const res=await confirmImport(); if(res===false) return false; } finally{ if(prev) prev.checked=true; }
-    return true;
+    return {skipped,newDays};
   }
   async function run(){
     try{ if(!window.VRTInbox||!gas()) return;
@@ -2249,10 +2253,10 @@ window.addEventListener('load',function(){setTimeout(function(){try{if(window.VR
         .sort((a,b)=>String(a.receivedAt||'').localeCompare(String(b.receivedAt||'')));
       if(!list.length) return;
       let ok=0;
-      for(const r of list){ try{ if(await importOne(r)){ await done(r.id,'裁剪計畫頁自動合併匯入 auto-merged'); ok++; } }catch(e){ console.warn('[Cut inbox auto]',r.fileName,e); } }
+      for(const r of list){ try{ const res=await importOne(r); if(res){ await done(r.id,'裁剪計畫頁自動處理 auto：'+(res.newDays.length?'補新日期 '+res.newDays.join(','):'日期都已在系統裡')+(res.skipped?'；未存分頁 skipped: '+res.skipped:'')); ok++; } }catch(e){ console.warn('[Cut inbox auto]',r.fileName,e); } }
       if(ok){ try{ window.VRTProdAutoSync&&VRTProdAutoSync.schedule('cuttingplan','import',{},1100); }catch(_){}
         try{ hubSyncPlans(); }catch(_){}
-        const im=document.getElementById('importMsg'); if(im){ im.textContent='✓ 待匯入的裁剪計畫 '+ok+' 個檔已自動合併匯入（最新：'+getMaxDate(DB)+'）'; im.style.color='#059669'; }
+        const im=document.getElementById('importMsg'); if(im){ im.textContent='✓ 待匯入的裁剪計畫 '+ok+' 個檔已自動處理（計畫最新日期：'+getMaxDate(DB)+'）'; im.style.color='#059669'; }
         const c=document.querySelector('.sec.on'); if(c) refreshSec(c.id.replace('sec-',''));
       }
       await VRTInbox.refresh();
