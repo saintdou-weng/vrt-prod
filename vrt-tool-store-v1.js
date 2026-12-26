@@ -218,7 +218,7 @@ async function ensure(tools,opt){opt=opt||{};const maxAge=(opt.maxAgeMin==null?3
   for(const t of [].concat(tools||[])){if(!TOOLS[t])continue;
     let empty=false;try{const p=await TOOLS[t].read();empty=!p||!portalPrimary(p,t).length}catch(_){empty=true}
     if(!opt.force&&!empty&&Date.now()-lastPulled(t)<maxAge){out[t]='fresh';continue}
-    try{const r=await(inflight[t]||(inflight[t]=pullTool(t,opt).finally(()=>{delete inflight[t]})));out[t]=r&&r.ok?(r.downloaded||0):'fail';if(r&&r.ok&&((r.downloaded||0)>0||empty))changed=true}catch(e){out[t]='fail';console.warn('[VRTToolStore] '+t+' 拉取失敗',e)}}
+    try{const r=await(inflight[t]||(inflight[t]=pullTool(t,opt).finally(()=>{delete inflight[t]})));out[t]=r&&r.ok?(r.downloaded||0):'fail';if(r&&r.ok&&((r.downloaded||0)>0||empty)){changed=true;if(typeof opt.onTool==='function')try{opt.onTool(t,r)}catch(_){}}}catch(e){out[t]='fail';console.warn('[VRTToolStore] '+t+' 拉取失敗',e)}}
   return {changed,result:out}}
 async function read(tool){const cfg=TOOLS[tool];if(!cfg)return [];try{return portalPrimary(await cfg.read(),tool)}catch(_){return []}}
 /* 共用去重規則（2026-12-26）：
