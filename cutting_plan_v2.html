@@ -2225,8 +2225,11 @@ window.addEventListener('load',function(){setTimeout(function(){try{if(window.VR
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
 <script>/* 2026-12-26 Paul：「待匯入」裡的裁剪計畫檔（12-CUTTING PLAN DECEMBER.xlsx 等）每次打開都在，要系統自己處理。
    背景：雲端自動匯入只收日報；計畫表是「整月快照」，它不收，標成「待人工 review」丟到本頁清單（智慧匯入只列 pending，所以那邊看不到）。
-   這裡在本頁開啟時，用本頁原本的解析器把這些檔由舊到新依序匯入，匯入成功才標「已匯入」。
-   用「略過」策略：只補系統裡還沒有的日期；已經有的日期不動（這些檔是舊版快照，系統裡可能已是更新的版本，不能拿舊的蓋新的）。
+   Paul 12/26：要全自動、不能錯、不能影響數字。規則：
+   1) 同一個檔名（同一個月的計畫表）只用最新收到的那一版；較舊的版本被取代，不匯入，直接標「已處理」並寫明被哪一版取代。
+   2) 最新版：如果它的最後日期 ≥ 系統裡該月的最後日期（它比系統新）→ 用「合併」更新它有的日期；
+      系統裡已有更晚的日期（系統比它新）→ 只補系統沒有的日期，已有的不動，不拿舊的蓋新的。
+   同一筆（日期＋PO＋款＋色＋尺寸＋布）只會有一列，不會重複加。
    日期對不上或沒標日期的分頁（例：14 分頁寫成 12-10、CONTRAST-PKT／BIAS 輔助表）本來就不存，寫在「已處理清單」的備註裡。
    整個檔都認不出的不動，留給人工。不刪任何檔，同一台電腦 10 分鐘內只跑一次。要更新已有日期的內容，照舊手動匯入選「合併」。 */
 (function(){
@@ -2238,11 +2241,14 @@ window.addEventListener('load',function(){setTimeout(function(){try{if(window.VR
     pendingFiles=[file]; await doImport();
     const skipped=[...document.querySelectorAll('#previewContent .al-e')].map(e=>e.textContent).join(' ').replace(/^.*?：/,'').replace(/12-CUTTING PLAN [^→]*→\s*/g,'').slice(0,300);
     if(!pendingRecs.length){ pendingFiles=[];pendingRecs=[];renderFileList();document.getElementById('previewArea').style.display='none'; return false; }
-    const radios=[...document.querySelectorAll('input[name="dupMode"]')],prev=radios.find(x=>x.checked),m=radios.find(x=>x.value==='skip');
-    const have=new Set(DB.map(x=>normalizeDate(x.date))),newDays=[...new Set(pendingRecs.map(x=>normalizeDate(x.date)))].filter(d=>!have.has(d)).sort();
+    const fileDays=[...new Set(pendingRecs.map(x=>normalizeDate(x.date)))].sort(),fileMax=fileDays[fileDays.length-1]||'',months=new Set(fileDays.map(d=>d.slice(0,7)));
+    const dbMax=DB.map(x=>normalizeDate(x.date)).filter(d=>months.has(d.slice(0,7))).sort().pop()||'';
+    const mode=fileMax>=dbMax?'merge':'skip';
+    const radios=[...document.querySelectorAll('input[name="dupMode"]')],prev=radios.find(x=>x.checked),m=radios.find(x=>x.value===mode);
+    const have=new Set(DB.map(x=>normalizeDate(x.date))),newDays=fileDays.filter(d=>!have.has(d));
     if(m) m.checked=true;
     try{ const res=await confirmImport(); if(res===false) return false; } finally{ if(prev) prev.checked=true; }
-    return {skipped,newDays};
+    return {skipped,newDays,mode,fileMax,dbMax};
   }
   async function run(){
     try{ if(!window.VRTInbox||!gas()) return;
@@ -2253,7 +2259,17 @@ window.addEventListener('load',function(){setTimeout(function(){try{if(window.VR
         .sort((a,b)=>String(a.receivedAt||'').localeCompare(String(b.receivedAt||'')));
       if(!list.length) return;
       let ok=0;
-      for(const r of list){ try{ const res=await importOne(r); if(res){ await done(r.id,'裁剪計畫頁自動處理 auto：'+(res.newDays.length?'補新日期 '+res.newDays.join(','):'日期都已在系統裡')+(res.skipped?'；未存分頁 skipped: '+res.skipped:'')); ok++; } }catch(e){ console.warn('[Cut inbox auto]',r.fileName,e); } }
+      /* 同檔名分組：只匯最新一版，其他標「已處理（被取代）」 */
+      const groups=new Map(); list.forEach(r=>{ const k=String(r.fileName||'').trim().toUpperCase(); if(!groups.has(k)) groups.set(k,[]); groups.get(k).push(r); });
+      for(const rs of groups.values()){
+        const newest=rs[rs.length-1];
+        let res=null;
+        try{ res=await importOne(newest); }catch(e){ console.warn('[Cut inbox auto]',newest.fileName,e); }
+        if(!res) continue; /* 最新版認不出來：整組都不動，留給人工 */
+        const at=String(newest.receivedAt||'').replace('T',' ').slice(0,16);
+        try{ await done(newest.id,'裁剪計畫頁自動處理 auto：'+(res.mode==='merge'?'最新版，已合併更新到 '+res.fileMax:'系統已有更新的資料（到 '+res.dbMax+'），只補沒有的日期'+(res.newDays.length?' '+res.newDays.join(','):'（無）'))+(res.skipped?'；未存分頁 skipped: '+res.skipped:'')); ok++; }catch(e){ console.warn(e); }
+        for(const r of rs.slice(0,-1)){ try{ await done(r.id,'舊版，已被 '+at+' 收到的版本取代，未匯入 superseded'); ok++; }catch(e){ console.warn(e); } }
+      }
       if(ok){ try{ window.VRTProdAutoSync&&VRTProdAutoSync.schedule('cuttingplan','import',{},1100); }catch(_){}
         try{ hubSyncPlans(); }catch(_){}
         const im=document.getElementById('importMsg'); if(im){ im.textContent='✓ 待匯入的裁剪計畫 '+ok+' 個檔已自動處理（計畫最新日期：'+getMaxDate(DB)+'）'; im.style.color='#059669'; }
