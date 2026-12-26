@@ -181,7 +181,7 @@ body{font-family:"Microsoft JhengHei","Noto Sans TC",sans-serif;background:#0f16
 <script src="vrt-domain-sync-v39.js?v=20261216"></script>
 <script src="vrt-smart-sync-v3.js?v=20261226.a"></script>
 <script src="vrt-auto-sync-v3.js?v=4.19.0"></script>
-<script>window.VRT_TOOLSTORE_GLOBALS=true;</script><script src="vrt-tool-store-v1.js?v=20261226.b"></script>
+<script>window.VRT_TOOLSTORE_GLOBALS=true;</script><script src="vrt-tool-store-v1.js?v=20261226.c"></script>
 <!-- VRT SMART SYNC 3.2 persistent incremental baseline -->
 <link rel="icon" type="image/svg+xml" href="psj-w-brand.svg?v=20261220.1">
 <style>/* 12/20：頁尾 Report Reference 讓開右下角的「到頂／到底」浮動鈕 */body #vrtRRRow{padding-inline-end:72px}</style>
@@ -669,7 +669,7 @@ function init() {
 }
 /* 2026-12-26 Paul（其他生產頁連不上）：首頁原本只讀這台電腦存的資料，新電腦／手機打開時訂單、排單、QC、出貨、成品都顯示「無資料」。
    現在打開首頁就在背景用智慧拉取補齊（只下載、不上傳；30 分鐘內拉過的跳過），拉完自動重畫總覽。布料、BOM、零件、SMV 資料大，仍由各頁或「☁↓ 智慧拉取全部」處理。 */
-const PORTAL_AUTO_TOOLS=['sewing','cutting','cuttingplan','qc','prodplan','orders','shipping','fg','packing','cutdetail','monthship','podelivery','custstats'];
+const PORTAL_AUTO_TOOLS=['sewing','cutting','cuttingplan','qc','prodplan','orders','shipping','fg','packing','cutdetail','monthship','podelivery','custstats','smv','spareparts','bom','fabric','fabricdelivery'];
 let _ovT=null;function refreshOverviewSoon(){clearTimeout(_ovT);_ovT=setTimeout(()=>{try{window.VRTPortalOverview&&VRTPortalOverview.refresh()}catch(_){}},400)}
 async function portalAutoFill(){if(!window.VRTToolStore||!gasUrl)return;try{const r=await VRTToolStore.ensure(PORTAL_AUTO_TOOLS,{maxAgeMin:30,onTool:()=>refreshOverviewSoon()});const got=Object.entries(r.result).filter(([,v])=>typeof v==='number');if(got.length)log('☁↓ 首頁自動補資料：'+got.map(([t,n])=>t+' '+n).join('、'),'ok');if(r.changed)fetchStatus();refreshOverviewSoon()}catch(e){log('☁↓ 首頁自動補資料失敗：'+e.message,'err')}}
 
@@ -877,7 +877,7 @@ window.addEventListener('load',function(){setTimeout(function(){try{if(window.VR
 </script>
 <script src="vrt-tg-summary-v1.js?v=20261216"></script>
 <script src="vrt-telegram-v1.js?v=20261216"></script>
-<script src="vrt-portal-overview-v1.js?v=20261226.a"></script>
+<script src="vrt-portal-overview-v1.js?v=20261226.b"></script>
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
 <script src="vrt-smart-import-v1.js?v=20261226.a"></script>
 <script>try{document.getElementById('thmBtn').textContent=(document.documentElement.classList.contains('vrt-inv')||(localStorage.getItem('vrt_theme')==='light'))?'🌙 深色':'☀️ 淡色'}catch(e){}</script>

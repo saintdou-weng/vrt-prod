@@ -208,8 +208,10 @@ function lastPulled(tool){try{return Number(localStorage.getItem(LS_PULLED+tool)
 function markPulled(tool){try{localStorage.setItem(LS_PULLED+tool,String(Date.now()))}catch(_){}}
 function gasUrl(){try{return (g.VRTPlatform&&g.VRTPlatform.getGasUrl&&g.VRTPlatform.getGasUrl())||(g.VRT_DEPLOY_CONFIG&&g.VRT_DEPLOY_CONFIG.gasUrl)||localStorage.getItem('vrt_portal_gas_url')||''}catch(_){return ''}}
 /* 單一模組：智慧拉取到它自己的資料庫（只下載；本機比雲端多的不動、不上傳） */
+/* 雲端名稱跟本機不同的模組（本機還沒資料時也要拉對名字） */
+const CLOUD_NAME={fabric:'fabricstock'};
 async function pullTool(tool,opt){opt=opt||{};const cfg=TOOLS[tool],url=gasUrl();if(!cfg||!g.VRTSmartSync||!url)return {ok:false,skipped:true};
-  const localPayload=cfg.read?await cfg.read():null,cloudTool=(localPayload&&localPayload.tool)||tool,localRecs=portalPrimary(localPayload,tool);
+  const localPayload=cfg.read?await cfg.read():null,cloudTool=(localPayload&&localPayload.tool)||CLOUD_NAME[tool]||tool,localRecs=portalPrimary(localPayload,tool);
   const res=await g.VRTSmartSync.pull({url,tool:cloudTool,localRecords:localRecs,onStatus:opt.onStatus||(()=>{}),apply:async(recs,meta)=>{const data=portalRebuild(tool,recs,meta,localPayload);await cfg.write(data)}});
   if(res&&res.ok)markPulled(tool);return res}
 /* 多個模組：這台沒有或太久沒拉才拉；回傳有沒有下載到新東西，頁面可以據此重畫 */

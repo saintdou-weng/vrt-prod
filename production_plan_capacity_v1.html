@@ -96,7 +96,7 @@ select,input{border:1px solid #d0d5e8;border-radius:7px;padding:7px 10px;backgro
 </script>
 <script src="vrt-prod-storage-vnext.js?v=20261216"></script>
 <script src="vrt-smart-sync-v3.js?v=20261226.a"></script>
-<script src="vrt-tool-store-v1.js?v=20261226.b"></script>
+<script src="vrt-tool-store-v1.js?v=20261226.c"></script>
 <script src="vrt-auto-sync-v3.js?v=4.19.0"></script>
 <script src="vrt-theme-v1.js?v=20261216.5"></script>
 <link rel="icon" type="image/svg+xml" href="psj-w-brand.svg?v=20261220.1">
@@ -120,7 +120,7 @@ let DATA={records:[],source:'',savedAt:''},VERS=[],TAB='dashboard',LANG='zh',TRE
 const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])), num=v=>{const n=Number(String(v??'').replace(/,/g,''));return Number.isFinite(n)?n:0}, N=n=>num(n).toLocaleString('en-US',{maximumFractionDigits:1});
 function toast(s){let t=$('toast');t.textContent=s;t.style.display='block';clearTimeout(t._t);t._t=setTimeout(()=>t.style.display='none',2200)}function cloudState(text,ok=true){let e=$('cloudStatus');if(e){e.textContent=text;e.style.color=ok?'#86efac':'#fca5a5'}}
 function ymd(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
-function excelDate(v){if(v==null||v==='')return'';if(v instanceof Date)return ymd(v);if(typeof v==='number'&&v>20000&&v<80000){const d=new Date((v-25569)*86400000);return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`}const s=String(v).trim(),m=s.match(/(20\d{2})[-\/.](\d{1,2})[-\/.](\d{1,2})/);if(m)return `${m[1]}-${String(+m[2]).padStart(2,'0')}-${String(+m[3]).padStart(2,'0')}`;const a=s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2}|20\d{2})$/);if(a){let y=+a[3];if(y<100)y+=2000;return `${y}-${String(+a[1]).padStart(2,'0')}-${String(+a[2]).padStart(2,'0')}`}return''}
+function excelDate(v){if(v==null||v==='')return'';if(v instanceof Date)return ymd(v);if(typeof v==='number'&&v>20000&&v<80000){const d=new Date((v-25569)*86400000);return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`}const s=String(v).trim(),m=s.match(/(20\d{2})[-\/.](\d{1,2})[-\/.](\d{1,2})/);if(m)return `${m[1]}-${String(+m[2]).padStart(2,'0')}-${String(+m[3]).padStart(2,'0')}`;const a=s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2}|20\d{2})$/);if(a){let y=+a[3];if(y<100)y+=2000;/* 2026-12-26：18/12/2026 這種「日/月/年」原本被當成 18 月；第一段大於 12 就當日/月 */let mo=+a[1],dd=+a[2];if(mo>12&&dd<=12){const t=mo;mo=dd;dd=t}if(mo<1||mo>12||dd<1||dd>31)return'';return `${y}-${String(mo).padStart(2,'0')}-${String(dd).padStart(2,'0')}`}return''}
 function monthFromSheet(name){const s=String(name).toUpperCase().replace(/_/g,' '),mm={JAN:1,FEB:2,MAR:3,APR:4,MAY:5,JUN:6,JUL:7,AUG:8,SEP:9,OCT:10,NOV:11,DEC:12};let m=0;Object.keys(mm).some(k=>{if(s.includes(k)){m=mm[k];return true}return false});let y=(s.match(/20\d{2}/)||[])[0];if(!y){let q=s.match(/[-\s](\d{2})(?:\D|$)/);if(q)y='20'+q[1]}return y&&m?`${y}-${String(m).padStart(2,'0')}`:''}
 function normLine(v){if(v==null||v==='')return'';let s=String(v).trim();let m=s.match(/\d+/);return m?'Line '+(+m[0]):s}
 async function save(){await VRTProdStorage.replaceAll(IDB,REC,DATA.records,{keyPath:'id'});await VRTProdStorage.put(IDB,META,{source:DATA.source,savedAt:DATA.savedAt,versions:VERS.slice(0,12)},'state',{});try{localStorage.removeItem(LS);localStorage.removeItem(VLS)}catch(_){}}
