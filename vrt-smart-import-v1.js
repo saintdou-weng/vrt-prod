@@ -68,6 +68,8 @@
     {re:/production\s*plan/i,module:'prodplan'},
     {re:/month(?:l)?y?\s*fg\s*stock|fg\s*stock|fg\s*inventory/i,module:'fg'},
     {re:/cutting\s*(?:output|report|daily|eff)|daily\s*cutting/i,module:'cutting'},
+    /* 12/26：IE 重測標示版的 Garment／Apron 檔（SMV 總表）→ SMV 管理 */
+    {re:/(?:garment|apron).*\bie\s*highlight/i,module:'smv'},
     {re:/daily\s*(?:production\s*)?(?:sewing\s*)?output|garment|apron|sewing\s*output/i,module:'sewing'},
     {re:/obd|smv\s*update|ie\s*weekly|approved|time\s*study|line\s*balanc/i,module:'ie'},
     {re:/\bsmv\b|\bsam\b|工時/i,module:'smv'},

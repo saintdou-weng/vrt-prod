@@ -561,11 +561,14 @@ function extractReportDate(wb, filename){
 // ══════════════════════════════════════════════════════
 function parseSMVSheet(wb,filename){
   if(/(?:pending.*obd|ie.*weekly|weekly.*smv|obd[- _])/i.test(filename)||wb.SheetNames.some(n=>/IE Master|SMV Detail|Weekly.*Update|SMV Index/i.test(n)))throw new Error('這是 IE／OBD 待核或版本資料，請至「IE／SMV 更新與工序」匯入；本頁只接收正式 SMV 報表。');
-  const sn=wb.SheetNames.find(n=>n.trim().toUpperCase()==='SMV')||wb.SheetNames.find(n=>{const a=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true});return a.some(r=>r.includes('Report Date')&&r.includes('Section')&&r.includes('Current SMV'))});
+  /* 12/26 Paul：2026-12 起的日報把 SMV 整理到「SMV.」分頁（Base 基準／Applied 套用 兩欄），隱藏的「SMV」是舊表 → 先讀新分頁 */
+  const newSn=wb.SheetNames.find(n=>n.trim()==='SMV.'&&XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true}).slice(0,12).some(r=>r.some(c=>/BASE\s*SMV/i.test(String(c||'')))&&r.some(c=>/APPLIED\s*SMV/i.test(String(c||'')))));
+  const sn=newSn||wb.SheetNames.find(n=>n.trim().toUpperCase()==='SMV')||wb.SheetNames.find(n=>{const a=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true});return a.some(r=>r.includes('Report Date')&&r.includes('Section')&&r.includes('Current SMV'))});
   if(!sn)return null;
   const raw=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:null,raw:true});
   let hRow=-1;
-  for(let i=0;i<Math.min(8,raw.length);i++){
+  for(let i=0;i<Math.min(newSn?14:8,raw.length);i++){
+    if(newSn&&!((raw[i]||[]).some(c=>/BASE\s*SMV/i.test(String(c||'')))))continue;
     if((raw[i]||[]).map(c=>String(c||'')).join('|').toUpperCase().match(/STYLE.*SMV|SMV.*STYLE/)){hRow=i;break;}
   }
   if(hRow<0)return null;
@@ -587,6 +590,7 @@ function parseSMVSheet(wb,filename){
     iOrigSMV=H.findIndex(h=>(h.includes('LAST')||h.includes('ORIGINAL'))&&h.includes('SMV'));
     iCurSMV=H.findIndex(h=>h.includes('CURRENT')&&h.includes('SMV'));
     iNewSMV=H.findIndex(h=>h.trim()==='NEW SMV');
+    if(newSn){iStyle=H.findIndex(h=>/^STYLE/.test(h));iOrigSMV=H.findIndex(h=>/BASE\s*SMV/.test(h));iCurSMV=H.findIndex(h=>/APPLIED\s*SMV/.test(h));}
     iPcs=H.findIndex(h=>h.includes('PCS'));iRem=H.findIndex(h=>h.includes('REMARK'));
   }
   let reportDate=extractReportDate(wb,filename);if(ci('REPORT DATE')>=0)reportDate=VRTData39.ymd(raw[hRow+1]?.[ci('REPORT DATE')]);if(ci('SECTION')>=0)section=String(raw[hRow+1]?.[ci('SECTION')]||section);if(!reportDate)throw new Error('找不到正式報表日期，請在標題或檔名填 YYYY-MM-DD，不使用今天代填。');
@@ -594,7 +598,7 @@ function parseSMVSheet(wb,filename){
   for(let i=hRow+1;i<raw.length;i++){
     const r=raw[i];if(!r)continue;
     const style=r[iStyle]!=null?String(r[iStyle]).trim():'';
-    if(!style||style.toUpperCase().startsWith('STYLE')||style==='-')continue;
+    if(!style||style.toUpperCase().startsWith('STYLE')||/^款式/.test(style)||style==='-')continue;
     const origSMV=iOrigSMV>=0?parseFloat(r[iOrigSMV]):NaN;
     const curSMV=iCurSMV>=0?parseFloat(r[iCurSMV]):NaN;
     if(isNaN(origSMV)&&isNaN(curSMV))continue;
@@ -1657,7 +1661,7 @@ async function vrtRestore413(file){try{const d=await VRTIO.readJSON(file);const 
 <script src="vrt-tg-summary-v1.js?v=20261216"></script><script src="vrt-telegram-v1.js?v=20261216"></script>
 <script>try{VRTTelegram.init({kind:"ie",tool:"smv",getData:()=>{const ups=[],st={};(allSnaps||[]).forEach(sn=>(sn.items||[]).forEach(i=>{if(!i||!i.style)return;const d=String(sn.reportDate||'').slice(0,10);ups.push({style:i.style,customer:i.cust||'',testDate:d,effectiveDate:d,approval:'approved',previousSmv:i.origSMV,currentSmv:i.curSMV});st[String(i.style).toUpperCase()]={style:i.style,approval:'approved'}}));return {updates:ups,styles:Object.values(st)}}})}catch(e){console.warn("VRTTelegram init",e)}</script>
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
-<script src="vrt-smart-import-v1.js?v=20261224.a"></script>
+<script src="vrt-smart-import-v1.js?v=20261226.a"></script>
 <script>/* v4.19 智慧匯入：本頁收哪些檔、交給哪個匯入器 */try{VRTSmartImport.init({module:'smv',inputs:{'msg eml':'#inp-msg','xlsx xls csv':'#inp-xlsx'}})}catch(e){console.warn('VRTSmartImport init',e)}</script>
 <script>/* v4.70 Paul 12/09：SMV／BOM 頁直接到款式卡片（每款工序幾道、BOM 幾項、實拍／線稿照片，日週月年＋篩選） */
 (function(){try{const a=document.createElement('a');a.href='vrt_hub_v1.html#style';a.target='_top';a.textContent='📐 款式卡片（工序／BOM／照片）';a.style.cssText='position:fixed;right:12px;bottom:64px;z-index:9990;background:#1565C0;color:#fff;border-radius:999px;padding:8px 12px;font:600 12px system-ui;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.25)';document.body.appendChild(a)}catch(_){}})();</script>

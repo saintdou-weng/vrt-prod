@@ -29,7 +29,7 @@ async function collect(REF,onStep){
  const allIdx=await new Promise(res=>{try{const r=indexedDB.open('VRT_ItemPhotos');r.onsuccess=()=>{try{const db=r.result,t=db.transaction('idx').objectStore('idx').getAll();t.onsuccess=()=>{res(t.result||[]);db.close()};t.onerror=()=>res([])}catch(_){res([])}};r.onerror=()=>res([])}catch(_){res([])}});
  const TO=150000,out=await Promise.all(DOMS.map(async d=>{
   let cards=[],err='';
-  try{cards=REF[d.kind]?await Promise.race([REF[d.kind](),new Promise((_,no)=>setTimeout(()=>no(new Error('讀取逾時')),TO))]):[]}catch(e){err=String(e.message||e);console.warn('[photocov]',d.kind,e)}
+  try{cards=REF[d.kind]?await Promise.race([REF[d.kind](),new Promise((_,no)=>setTimeout(()=>no(new Error('讀取逾時')),TO))]):[];if(d.kind==='style')cards=cards.filter(c=>!c.masterOnly);/* 12/26：只在正式 SMV 總表、近期沒做的舊款，不算進「缺照片」 */}catch(e){err=String(e.message||e);console.warn('[photocov]',d.kind,e)}
   const seen=new Set(),items=[];
   for(const c of cards){
    const dom=(c.photo&&c.photo.domain)||d.dom,key=(c.photo&&c.photo.key)||c.key;if(!key)continue;
@@ -150,7 +150,7 @@ async function mountPanel(el,REF,kinds,opt){css2();opt=opt||{};el.innerHTML='<di
  }catch(e){el.innerHTML='<div class="pp">⚠️ '+E(e.message||e)+'</div>'}}
 /* SMV／OBD：近期款（近 60 天有車縫或還在排單）有沒有 OBD 工序、IE 核可 SMV；缺的直接列出 */
 async function mountSmv(el,REF){css2();el.innerHTML='<div class="pp"><p>📐 讀取款式、IE、OBD…</p></div>';
- try{const all=await REF.style();const t=new Date();const ymd2=d=>{const z=new Date(d.getTime()-d.getTimezoneOffset()*6e4);return z.toISOString().slice(0,10)};const today=ymd2(t),d60=ymd2(new Date(t.getTime()-60*864e5));
+ try{const all=(await REF.style()).filter(c=>!c.masterOnly);const t=new Date();const ymd2=d=>{const z=new Date(d.getTime()-d.getTimezoneOffset()*6e4);return z.toISOString().slice(0,10)};const today=ymd2(t),d60=ymd2(new Date(t.getTime()-60*864e5));
   const keys=all.map(x=>x.key).sort((a,b)=>b.length-a.length);const byK=new Map(all.map(x=>[x.key,x]));
   const base=gk=>keys.find(k=>k!==gk&&k.length>=3&&gk.startsWith(k)&&/^[A-Z ]{1,6}$/.test(gk.slice(k.length)));
   const st=x=>{let ops=(x.opsVers||[]).length?x.opsVers[0][1].length:0,ap=(x.ie||[]).some(r=>/approved|已簽核/i.test(r.approval||'')),ie=(x.ie||[]).length,via='';

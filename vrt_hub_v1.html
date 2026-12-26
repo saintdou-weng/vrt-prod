@@ -11,7 +11,7 @@
 <script src="vrt-theme-v1.js?v=20261216.5"></script>
 <script src="vrt-item-photos-v1.js?v=20261226.a"></script>
 <script src="vrt-style-photo-audit-v1.js?v=20261206.styleaudit2"></script>
-<script src="vrt-photo-coverage-v1.js?v=20261210.pc3"></script>
+<script src="vrt-photo-coverage-v1.js?v=20261226.pc4"></script>
 <script src="vrt-ie-source-audit-v1.js?v=20261206.ieaudit2"></script>
 <script src="vrt-accessory-photo-audit-v1.js?v=20261209.accaudit3"></script>
 <script src="vrt-accessory-basic-cards-v1.js?v=20261206.accbasic1"></script>
@@ -1126,7 +1126,7 @@ REF.fabtype=()=>fabricTypeGroups().then(l=>{l.forEach(g=>{if(!g.photo)g.photo={d
    資料：IE（OBD＋SMV 更新）、BOM（含成本試算結果）、車縫日報（近 6 個月）、排單。全部唯讀。 */
 const styleK=s=>nk(s).replace(/\.0+$/,'');
 /* S03: render a locally persisted style-card snapshot first; refresh using existing manifest/bucket deltas. */
-const styleCacheKey=()=> 'style-master-v1#'+String(GAS()||'');
+const styleCacheKey=()=> 'style-master-v2#'+String(GAS()||'');
 const styleHydrate=g=>{g.heroFn=(ps,kp)=>styleHero(g,ps,kp);g.detail=()=>styleDetail(g);return g};
 let styleSnapshotAt=0,styleSnapshotState='';
 function styleMaster(){return once('stylemaster',async()=>{
@@ -1140,7 +1140,9 @@ function styleMaster(){return once('stylemaster',async()=>{
   return styleMasterFresh();
 })}
 function styleMasterFresh(){return once('stylemaster-live',async()=>{
-  const [ie,bom,sew,plan,ops,cutT]=await Promise.all([loadTool('smv',k=>/^p:ie_(styles|updates)_/.test(k)).catch(e=>({rows:[],error:String(e.message||e)})),loadTool('bom').catch(e=>({rows:[],error:String(e.message||e)})),loadTool('sewing',keepMonths(6)).catch(e=>({rows:[],error:String(e.message||e)})),loadTool('prodplan').catch(e=>({rows:[],error:String(e.message||e)})),loadTool('smv',k=>/^p:ie_operations_/.test(k)).catch(e=>({rows:[],error:String(e.message||e)})),loadTool('cutting',keepMonths(12)).catch(e=>({rows:[],error:String(e.message||e)}))]);
+  const [ie,bom,sew,plan,ops,cutT,fml]=await Promise.all([loadTool('smv',k=>/^p:ie_(styles|updates)_/.test(k)).catch(e=>({rows:[],error:String(e.message||e)})),loadTool('bom').catch(e=>({rows:[],error:String(e.message||e)})),loadTool('sewing',keepMonths(6)).catch(e=>({rows:[],error:String(e.message||e)})),loadTool('prodplan').catch(e=>({rows:[],error:String(e.message||e)})),loadTool('smv',k=>/^p:ie_operations_/.test(k)).catch(e=>({rows:[],error:String(e.message||e)})),loadTool('cutting',keepMonths(12)).catch(e=>({rows:[],error:String(e.message||e)})),
+    /* v4.74（Paul 12/26「確保之前的款式都已進」）正式 SMV 總表（SMV 管理頁匯入的 Garment／Apron 日報）近 12 個月的版本 */
+    loadTool('smv',keepMonths(12)).catch(e=>({rows:[],error:String(e.message||e)}))]);
   const M=new Map();const get=k=>{let o=M.get(k);if(!o){o={key:k,ie:[],bom:null,sew:[],plan:[],custs:new Map(),names:new Map(),dates:[]};M.set(k,o)}return o};
   const vote=(m,v)=>{v=String(v||'').trim();if(v)m.set(v,(m.get(v)||0)+1)};
   ie.rows.filter(r=>r&&r.style&&!r.deleted).forEach(r=>{const o=get(styleK(r.style));o.ie.push(r);o.title=o.title||String(r.style).trim();vote(o.custs,r.customer);vote(o.names,r.garmentName||r.category);if(r.testDate)o.dates.push(String(r.testDate).slice(0,10))});
@@ -1151,6 +1153,9 @@ function styleMasterFresh(){return once('stylemaster-live',async()=>{
   /* v4.64（Paul 11/29：裁剪計劃的嘜架點款號找不到）裁剪／嘜架紀錄也併進款式卡，只有裁剪紀錄的款也會有卡片 */
   (cutT.rows||[]).filter(r=>r&&(r.styleNo||r.style)&&r.date&&!r.deleted&&!r._deleted).forEach(r=>{const st=String(r.styleNo||r.style).trim();const o=get(styleK(st));(o.cut=o.cut||[]).push(r);o.title=o.title||st;vote(o.custs,r.customer||r.buyer);o.dates.push(String(r.date).slice(0,10))});
   plan.rows.filter(r=>r&&r.style).forEach(r=>{const o=get(styleK(r.style));o.plan.push(r);o.title=o.title||String(r.style).trim();vote(o.custs,r.customer);vote(o.names,r.product);if(r.startDate)o.dates.push(r.startDate);if(r.endDate)o.dates.push(r.endDate)});
+  (fml.rows||[]).filter(r=>r&&Array.isArray(r.items)&&r.reportDate&&/garment|apron/i.test(r.section||'')).sort((a,b)=>String(a.reportDate).localeCompare(String(b.reportDate))).forEach(r=>r.items.forEach(x=>{
+    if(!x||!x.style||!(+x.curSMV>0||+x.origSMV>0))return;const k=styleK(x.style);if(k.length<2||/^款式/.test(k))return;const o=get(k);o.formal={applied:+x.curSMV||null,base:+x.origSMV||null,date:String(r.reportDate).slice(0,10),section:r.section,cust:String(x.cust||'').trim(),type:String(x.type||'').trim(),remark:String(x.remark||'').slice(0,160)};o.title=o.title||String(x.style).trim()}));
+  for(const o of M.values())if(o.formal){const live=o.ie.length||o.bom||o.sew.length||o.plan.length||(o.cut||[]).length;o.masterOnly=!live;if(!o.custs.size&&o.formal.cust&&o.formal.cust!=='-')vote(o.custs,o.formal.cust);if(!o.names.size&&o.formal.type)vote(o.names,o.formal.type)}
   // Use the verified IE customer for the photo/card only; no order, BOM or SMV records are changed.
   let identities=window.VRTPhotos?.styleIdentities?.()||[];
   try{
@@ -1162,22 +1167,22 @@ function styleMasterFresh(){return once('stylemaster-live',async()=>{
   const cards=[...M.values()].filter(o=>o.key&&o.key.length>=2).map(o=>{
     const ieS=o.ie.slice().sort((a,b)=>String(b.testDate||b.reportEnd||'').localeCompare(String(a.testDate||a.reportEnd||'')));const ieOk=ieS.find(r=>/approved|已簽核/i.test(r.approval||''))||ieS[0];
     const cs=o.bom&&o.bom.costingSummary||{};const sewSmv=o.sew.filter(r=>+r.smv>0);
-    const smv=ieOk&&+ieOk.currentSmv>0?+ieOk.currentSmv:(o.bom&&o.bom.costing&&o.bom.costing.profile&&+o.bom.costing.profile.costingSMV)||(sewSmv.length?sum(sewSmv,r=>r.smv)/sewSmv.length:null);
-    const smvFrom=ieOk&&+ieOk.currentSmv>0?'IE '+(ieOk.testDate||'').slice(0,10):smv?(sewSmv.length?'車縫日報 Sewing':'BOM 報價 Costing'):'';
+    const smv=ieOk&&+ieOk.currentSmv>0?+ieOk.currentSmv:(o.formal&&(o.formal.applied||o.formal.base))||(o.bom&&o.bom.costing&&o.bom.costing.profile&&+o.bom.costing.profile.costingSMV)||(sewSmv.length?sum(sewSmv,r=>r.smv)/sewSmv.length:null);
+    const smvFrom=ieOk&&+ieOk.currentSmv>0?'IE '+(ieOk.testDate||'').slice(0,10):o.formal&&smv?'正式 SMV 總表 '+o.formal.date:smv?(sewSmv.length?'車縫日報 Sewing':'BOM 報價 Costing'):'';
     const ds=[...new Set(o.dates.filter(d=>/^20\d\d-\d\d-\d\d$/.test(d)))].sort();const last=ds[ds.length-1]||'';
     const pcs=sum(o.sew,r=>r.pieces),pcs6=sum(o.sew.filter(r=>r.date>=d6),r=>r.pieces),e=effW(o.sew);const lastSew=lastDays(o.sew,1,r=>r.date)[0]||'';
     const planNow=o.plan.slice().sort((a,b)=>String(b.startDate||b.month||'').localeCompare(String(a.startDate||a.month||'')))[0]||null;
     const cust=o.verified?.customer||top(o.custs),name=top(o.names)||o.verified?.name||'';const items=o.bom?(o.bom.items||[]).filter(x=>x&&(x.itemName||x.item||x.description)):[];
     const unit=+cs.unitCost||+cs.cost||null,price=+cs.salePrice||+cs.price||null,gm=cs.gm!=null&&isFinite(+cs.gm)?+cs.gm*100:null;
     const opsBy=groupBy(o.ops||[],r=>r.detailId||r.sourceFile||'—');const opsVers=[...opsBy].sort((a,b)=>String(b[0]).localeCompare(String(a[0])));
-    const g={key:o.key,kind:'款式',title:o.title||o.key,cust,ck:custKey(cust).split(' ')[0]||'',name,smv,smvFrom,ds,last,pcs,pcs6,e,lastSew,unit,price,gm,ie:ieS,opsVers,bom:o.bom,sew:o.sew,plan:o.plan,cut:o.cut||[],planNow,items,
+    const g={key:o.key,kind:'款式',title:o.title||o.key,cust,ck:custKey(cust).split(' ')[0]||'',name,smv,smvFrom,ds,last,pcs,pcs6,e,lastSew,unit,price,gm,ie:ieS,opsVers,bom:o.bom,sew:o.sew,plan:o.plan,cut:o.cut||[],planNow,items,formal:o.formal||null,masterOnly:!!o.masterOnly,
       search:[o.title,cust,name,...o.plan.map(r=>r.po),...o.sew.map(r=>r.po)].join(' '),
       sub:E([cust,name].filter(Boolean).join(' · ')),photo:{domain:'style',key:o.key,name:[o.title,cust,name].filter(Boolean).join(' · '),tip:'第一張放款式圖（sketch，IE 的 OBD 原檔有圖會自動放進來），再放實物照（樣衣、成品）。'},
       badge:(ieOk&&/approved/i.test(ieOk.approval||'')?'<span class="tag ok">SMV 已簽核</span>':ieOk?'<span class="tag warn">SMV 待簽核</span>':'')+(planNow&&(planNow.endDate||planNow.startDate||'')>=ymdToday()?`<span class="tag">📅 排單 ${E(String(planNow.startDate||'').slice(5))} ${E(planNow.line||'')}</span>`:''),
       kpis:[[F(smv,2),'SMV'],[unit?'$'+F(unit,2):'—','成本/件 Cost'],[price?'$'+F(price,2):'—','售價 Price'],[F(pcs6),'近 6 個月車縫 Sewn'],[P(e),'效率 Eff.',effCls(e)]]};
     g.heroFn=(ps,kp)=>styleHero(g,ps,kp);
     g.detail=()=>styleDetail(g);return g}).sort((a,b)=>String(b.last).localeCompare(String(a.last))||a.title.localeCompare(b.title,'en',{numeric:true}));
-  const incomplete=[ie,bom,sew,plan,ops,cutT].some(x=>x.error);
+  const incomplete=[ie,bom,sew,plan,ops,cutT,fml].some(x=>x.error);
   if(!incomplete&&cards.length){styleSnapshotAt=Date.now();styleSnapshotState='live';const rows=cards.map(({heroFn,detail,...g})=>g);HC.set(styleCacheKey(),{at:styleSnapshotAt,rows}).catch(()=>{});}
   else if(styleSnapshotState!=='cached')styleSnapshotState=incomplete?'partial':'empty';
   if(!cards.length&&incomplete)throw Error('款式來源部分無法讀取 / Some style sources unavailable');
@@ -1206,7 +1211,7 @@ function styleHero(g,ps,kp){const s=stylePhotos(g.key);HEROS[g.key]=[g,ps,kp];
   return `<div class="sh-hero sty-hero" data-sk="${E(g.key)}"><div class="sty-phs">${phs}</div><div class="tx"><b>${E(g.title)}</b><div class="sub">${g.sub||''}</div><div class="chips">${g.badge||''}${ps&&ps.total?`<span class="tag">📷 ${ps.total}</span>`:''}${needReal(g.key)?'<span class="tag warn">缺實物照</span>':''}</div>${kp||''}</div></div>`}
 function styleDetail(g){const ie=g.ie,it=g.items,cs=g.bom&&g.bom.costingSummary||{},cat=x=>x.category||'其他';
   const d30=lastDays(g.sew,30,r=>r.date);
-  return `<h4>基本資料</h4>${kv([['款號 Style',g.title],['客戶 Customer',g.cust],['品名／類別 Item',g.name],['SMV',g.smv?F(g.smv,3)+'（'+g.smvFrom+'）':''],['工序數 Operations',ie[0]&&ie[0].operationCount],['BOM 用料 Materials',it.length?it.length+' 項':''],['成本/件 Unit cost',g.unit?'$'+F(g.unit,3):''],['售價 Price',g.price?'$'+F(g.price,3):''],['毛利率 Margin',g.gm!=null?F(g.gm,1)+'%':''],['最後車縫 Last sewn',g.lastSew],['排單 Plan',g.planNow?[g.planNow.startDate,g.planNow.endDate].filter(Boolean).join('～')+' '+(g.planNow.line||''):'']])}
+  return `<h4>基本資料</h4>${kv([['款號 Style',g.title],['客戶 Customer',g.cust],['品名／類別 Item',g.name],['SMV',g.smv?F(g.smv,3)+'（'+g.smvFrom+'）':''],['正式 SMV 總表',g.formal?`基準 ${F(g.formal.base,3)} → 套用 ${F(g.formal.applied,3)}（${g.formal.date}）${/not rechecked|尚未重測/i.test(g.formal.remark)?' · 尚未重測':''}`:''],['工序數 Operations',ie[0]&&ie[0].operationCount],['BOM 用料 Materials',it.length?it.length+' 項':''],['成本/件 Unit cost',g.unit?'$'+F(g.unit,3):''],['售價 Price',g.price?'$'+F(g.price,3):''],['毛利率 Margin',g.gm!=null?F(g.gm,1)+'%':''],['最後車縫 Last sewn',g.lastSew],['排單 Plan',g.planNow?[g.planNow.startDate,g.planNow.endDate].filter(Boolean).join('～')+' '+(g.planNow.line||''):'']])}
    <h4>IE／SMV</h4>${ie.length?table([['日期',r=>E(String(r.testDate||r.reportEnd||'').slice(0,10))],['客戶',r=>E(r.customer)],['SMV',r=>`<b>${F(+r.currentSmv,3)}</b>`,1],['之前',r=>F(+r.previousSmv,3),1],['工序',r=>E(r.operationCount||''),1],['簽核',r=>/approved/i.test(r.approval||'')?'<span class="tag ok">已簽核</span>':`<span class="tag warn">${E(r.approval||'待確認')}</span>`],['測時',r=>E(r.testedBy||'')]],ie,40)+'<p class="note">工序明細、OBD 原檔、排線請到上面「IE／SMV」分頁。</p>':'<p class="note">IE 還沒有這一款的 OBD／SMV。</p>'}
    <h4>工序 Operations</h4>${(()=>{const vs=g.opsVers||[];if(!vs.length)return '<p class="note">還沒有這一款的 OBD 工序（IE 匯入 OBD 原檔後就會有）。</p>';
      const [vid,rows]=vs[0];const rs=rows.slice().sort((a,b)=>(+a.no||0)-(+b.no||0));const tot=sum(rs,r=>r.smv);const mach=[...groupBy(rs,r=>r.machineZh||r.machine||'—')].map(([m,b])=>({label:m+' · '+b.length+' 道',v:Math.round(sum(b,r=>r.smv)*1000)/1000})).sort((x,y)=>y.v-x.v);
