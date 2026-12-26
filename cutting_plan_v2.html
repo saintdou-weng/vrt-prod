@@ -1018,6 +1018,15 @@ function cutPoKey(v){ return String(v==null?'':v).toUpperCase().replace(/\s+/g,'
 function cutPlanStart(){ let m=''; DB.forEach(r=>{ const d=normalizeDate(r.date); if(d&&(!m||d<m)) m=d; }); return m; }
 function cutActDates(pred){ const st=cutPlanStart(); if(!st) return []; return [...CUT_ACT.byDate.keys()].filter(d=>d>=st&&pred(d)); }
 function cutActMeta(){ return CUT_ACT.latest?` · 實裁至 ${CUT_ACT.latest}`:''; }
+/* 實裁款號常帶顏色/-MC 尾碼（O1113KMRN-MC），對到計畫款號（O1113K）：取最長的計畫款號前綴 */
+let _cutSkMap=null,_cutSkSig='';
+function cutPlanSk(ask){
+  const sig=DB.length+'|'+(DB[0]&&DB[0].id)+'|'+(DB[DB.length-1]&&DB[DB.length-1].id);
+  if(!_cutSkMap||_cutSkSig!==sig){ _cutSkSig=sig; _cutSkMap=new Map();
+    _cutSkMap.keys_=[...new Set(DB.map(r=>pvaNormStyle(r.style)).filter(k=>k.length>=3))].sort((a,b)=>b.length-a.length); }
+  if(_cutSkMap.has(ask)) return _cutSkMap.get(ask);
+  const k=_cutSkMap.keys_.find(p=>ask.startsWith(p))||ask; _cutSkMap.set(ask,k); return k;
+}
 /* scope：{by:'all'|'style'|'po', extraDates:[...]}；extraDates＝期間內只有實裁、沒有計畫的日期 */
 function actualOf(recs, scope){
   scope=scope||{}; const by=scope.by||'all';
@@ -1030,7 +1039,7 @@ function actualOf(recs, scope){
   byD.forEach((rs,d)=>{
     const acts=CUT_ACT.byDate.get(d);
     if(acts&&acts.length){
-      acts.forEach(a=>{ if(by==='all'||(by==='style'&&ks.has(a.sk))||(by==='po'&&(a.po?ps.has(a.po):ks.has(a.sk)))) tot+=a.pcs; });
+      acts.forEach(a=>{ if(by==='all'||(by==='style'&&ks.has(cutPlanSk(a.sk)))||(by==='po'&&(a.po?ps.has(a.po):ks.has(cutPlanSk(a.sk))))) tot+=a.pcs; });
     } else tot+=rs.reduce((s,r)=>s+num(r.actualQty),0);
   });
   return tot;
