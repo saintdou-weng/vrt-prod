@@ -1,9 +1,6 @@
 name: PROD inbox headless import
 on:
-  schedule:
-    # Cambodia time (UTC+7), Mon–Sat: 10:30 and 14:30.
-    # The runner also skips Cambodia public holidays. The freshness workflow is separate and unchanged.
-    - cron: '30 3,7 * * 1-6'
+  # 2026-12-26 Paul：停掉備援排程。匯入由公司電腦週一到週五負責，漏的下次開機自動補；需要時仍可手動執行。
   workflow_dispatch:
 permissions:
   contents: read

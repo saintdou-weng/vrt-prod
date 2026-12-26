@@ -5,7 +5,7 @@ import fs from 'node:fs';import os from 'node:os';import path from 'node:path';
 import {createRequire} from 'node:module';import {createHash} from 'node:crypto';
 import {runQueue,reportFamily,importEntry} from './prod-inbox-import.mjs';
 import {smart,parsePlanFile,contentPolicy} from './prod-parser-adapter.mjs';
-import {patchFilePattern,retryUploads,backupAlert,maintainCollector} from './collector-maintenance.mjs';
+import {patchFilePattern,retryUploads,maintainCollector} from './collector-maintenance.mjs';
 const X=createRequire(import.meta.url)('../vendor/xlsx.full.min.js');
 const write=sheets=>{const wb=X.utils.book_new();for(const [n,a]of sheets)X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(a),n);return Buffer.from(X.write(wb,{type:'buffer',bookType:'xlsx'}))};
 const H=['ERP FAB','FABRIC TYPE','PO','SELF KEY','STYLE','COLOR','COLOR CODE','SIZE','ORDER QTY'];
@@ -89,9 +89,3 @@ test('collector rules: additive, idempotent, backed up; failed uploads are re-se
  assert.equal(patchFilePattern('{"filePattern":"weird"}').changed,false);
 });
 
-test('backup import failure is reported once, and again only after it recovered',async()=>{
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bk-'));fs.mkdirSync(dir+'/data');fs.writeFileSync(dir+'/vrtpc-config.json','{"notify":{"chatId":"1"}}');
- let conclusion='failure',sent=0;const fetcher=async(u,o)=>u.includes('api.github.com')?{ok:true,json:async()=>({workflow_runs:[{conclusion,created_at:'2026-01-02T00:00:00Z'}]})}:(sent++,{ok:true,json:async()=>({ok:true,data:{ok:true}})});
- const run=()=>backupAlert(dir,{url:'https://x',key:'k',fetcher});
- assert.equal(await run(),'SENT');assert.equal(await run(),'ALREADY_REPORTED');conclusion='success';assert.equal(await run(),'OK');conclusion='failure';assert.equal(await run(),'SENT');assert.equal(sent,2);
-});

@@ -45,22 +45,6 @@ export async function retryUploads(dir,{url,key,fetcher=fetch,log=()=>{}}={}){
  if(todo.length)fs.writeFileSync(retryFile,JSON.stringify(state,null,1));
  return {tried:todo.length,uploaded};
 }
-/* 3) GitHub 備援匯入壞掉要讓 Paul 知道：讀公開的執行紀錄，由好變壞時私訊他一次（跟收信通知同一條路，只發給他本人），修好後再壞才會再發。 */
-export async function backupAlert(dir,{url,key,fetcher=fetch}={}){
- const data=path.join(dir,'data'),stateFile=path.join(data,'backup-alert.json'),read=f=>fs.existsSync(f)?JSON.parse(fs.readFileSync(f,'utf8').replace(/^\uFEFF/,'')):null;
- if(!url||!key||!fs.existsSync(data))return 'SKIPPED';
- const r=await fetcher('https://api.github.com/repos/saintdou-weng/vrt-prod/actions/workflows/prod-inbox-import.yml/runs?status=completed&per_page=5',{headers:{Accept:'application/vnd.github+json'},signal:AbortSignal.timeout(30000)});
- if(!r.ok)return 'UNREADABLE';
- const runs=(await r.json()).workflow_runs||[];if(!runs.length)return 'NO_RUNS';
- const bad=runs[0].conclusion!=='success',state=read(stateFile)||{};
- if(!bad){if(state.bad)fs.writeFileSync(stateFile,JSON.stringify({bad:false}));return 'OK';}
- if(state.bad)return 'ALREADY_REPORTED';
- const chatId=String(read(path.join(dir,'vrtpc-config.json'))?.notify?.chatId||read(path.join(data,'tg-me.json'))?.id||'');
- const text='🔴 GitHub 備援匯入最近一次沒跑成（'+String(runs[0].created_at||'').slice(0,10)+'）\n公司電腦的匯入照常，資料不受影響；只有公司電腦沒開的那天才會等到下次開機再補。';
- const p=await fetcher(url,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},signal:AbortSignal.timeout(120000),body:JSON.stringify({action:'inboxPcReport',inboxUploadKey:key,chatId,text})}),j=await p.json(),d=j.data||j;
- if(j.ok===false||d.ok===false)return 'NOT_SENT';
- fs.writeFileSync(stateFile,JSON.stringify({bad:true,at:new Date().toISOString()}));return 'SENT';
-}
 export async function maintainCollector({dir=path.resolve(fileURLToPath(new URL('../..',import.meta.url))),env=process.env,log=console.log}={}){
  const config=path.join(dir,'vrtpc-config.json');
  if(!fs.existsSync(config)||!fs.existsSync(path.join(dir,'vrtpc-prod-mail.ps1')))return {skipped:true};
@@ -70,6 +54,5 @@ export async function maintainCollector({dir=path.resolve(fileURLToPath(new URL(
   if(r.changed){fs.writeFileSync(config+'.bak-20261226',text);fs.writeFileSync(config+'.tmp',r.text);fs.renameSync(config+'.tmp',config);if(patchFilePattern(fs.readFileSync(config,'utf8')).reason!=='UP_TO_DATE'){fs.writeFileSync(config,text);out.rules='REVERTED';}}
  }catch{out.rules='FAILED'}
  try{out.retry=await retryUploads(dir,{url:env.VRT_GAS_URL,key:env.VRT_INBOX_UPLOAD_KEY})}catch{out.retry='FAILED'}
- try{out.backup=await backupAlert(dir,{url:env.VRT_GAS_URL,key:env.VRT_INBOX_UPLOAD_KEY})}catch{out.backup='FAILED'}
  log(JSON.stringify({collector:out}));return out;
 }
