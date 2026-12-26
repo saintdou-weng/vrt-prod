@@ -1074,7 +1074,7 @@ async function fabPoFiles511(files){FABPO_PENDING511=[];const errs=[],include202
 function fabGasUrl512(){return String((SET&&SET.gas)||(window.VRTPlatform&&VRTPlatform.getGasUrl&&VRTPlatform.getGasUrl())||'').trim()}
 async function fabPoCloudPush512(silent=true){try{const url=fabGasUrl512();if(!url||!window.VRTSmartSync)return null;return await VRTSmartSync.push({url,tool:'podelivery_fabricpo',records:FABPO511,meta:{summary:{count:FABPO511.length}},resumeBuckets:true,onStatus:m=>{if(!silent)toast('☁ Fabric PO '+m)}})}catch(e){if(!silent)toast('Fabric PO 雲端同步失敗：'+e.message);return null}}
 async function fabPoCloudPull512(){try{const url=fabGasUrl512();if(!url||!window.VRTSmartSync)return;await VRTSmartSync.pull({url,tool:'podelivery_fabricpo',localRecords:FABPO511,apply:async recs=>{if(Array.isArray(recs)&&recs.length){FABPO511=recs;await fabPoSave511()}},onStatus:()=>{}})}catch(_){}}
-async function fabPoConfirm511(){if(!FABPO_PENDING511.length)return;const m=new Map(FABPO511.map(r=>[r.id,r]));FABPO_PENDING511.forEach(r=>m.set(r.id,fabMergeRow512(m.get(r.id),r)));FABPO511=[...m.values()];await fabPoSave511();const n=FABPO_PENDING511.length;FABPO_PENDING511=[];toast(`✓ 布料 PO 已寫入 ${n} 列；正在同步雲端`,'ok');await fabPoCloudPush512(true);render()}
+async function fabPoConfirm511(){if(!FABPO_PENDING511.length)return;const m=new Map(FABPO511.map(r=>[r.id,r]));FABPO_PENDING511.forEach(r=>m.set(r.id,fabMergeRow512(m.get(r.id),r)));FABPO511=[...m.values()];await fabPoSave511();const n=FABPO_PENDING511.length;FABPO_PENDING511=[];toast(`✓ 布料 PO 已寫入 ${n} 列；正在同步雲端`,'ok');const sync511=await fabPoCloudPush512(true);render();return sync511}
 viewImport=function(){return _viewImport511()+`<div class="panel" style="margin-top:18px"><h3>🧵 布料 PO 匯入 · Fabric Purchasing List</h3><div style="font-size:12px;color:var(--muted);margin-bottom:8px">數量順序：QTY/YDS → Fabric Order Required → Suggest to Buy (+3%) → Total Fabric Shortage。各 PO 分頁會補 ETA／Expected／Actual Arrival；Customer PO 同時對照 PO Control 與 Orders FactoryDB。</div><label style="display:inline-flex;gap:7px;align-items:center;margin:6px 0 10px"><input id="fabInclude2025" type="checkbox">包含年度頁 2025（預設不匯入）</label><br><input type="file" accept=".xlsx,.xls" multiple onchange="fabPoFiles511(this.files);this.value=''"><div id="fabPoPreview511" style="margin-top:10px"></div></div>`};
 window.fabPoFiles511=fabPoFiles511;window.fabPoConfirm511=fabPoConfirm511;window.fabPoCloudPush512=fabPoCloudPush512;
 /* v4.14: the fabric-PO pull rides on the module's own auto-sync pull (below) instead of a second unlocked pull 1.2 s after load */
@@ -1086,7 +1086,7 @@ window.fabPoCloudPull512=fabPoCloudPull512;
 <script src="../ac-ga-exp/shared/vrt-multi-filter.js?v=20261218.fold1"></script><script>window.VRTMulti&&VRTMulti.auto()</script>
 <!-- 2026-12-25 Paul：主輔料 PO 參考匯入（按月查、連照片、比收料；數字以 ERP 為準） -->
 <script src="vrt-item-photos-v1.js?v=20261226.a"></script>
-<script src="vrt-po-ref-v1.js?v=20261225.b"></script>
+<script src="vrt-po-ref-v1.js?v=20261227.a"></script>
 <script>try{const _vfPoRef=viewFabric;viewFabric=function(){return `<div id="porefHost">${VRTPoRef.html()}</div>`+_vfPoRef()};VRTPoRef.install({});}catch(e){console.warn("[VRTPoRef]",e)}</script>
 </body>
 </html>

@@ -122,7 +122,29 @@
     if (source === 'po' && lines.some(l => !l.qty || !l.price)) warn.push('有品項缺數量或單價');
     return { poNo, date, month: date.slice(0, 7), delivery, supplier, attn, refs, noteRaw, kind, source, lines, total, qtyTotal, warn, fileName: String(fileName || '') };
   }
-  const api = { parse, day, price };
+  /* 收料對採購單（2026-12-27）：同 PO 號＋同料號＋同單位才算「已收」。沒寫 PO 的收料不猜是哪一張，只列「未分配」；
+     同一張單有兩行同料號時，要靠顏色／尺寸分得出唯一一行才算。每筆收料最多只算到一行。 */
+  function poKey(v) { return String(v == null ? '' : v).replace(/[^0-9-]/g, '').replace(/^-+|-+$/g, ''); }
+  const UNITS = [['PCS', /^(PCS?|PIECES?|EA)$/], ['YDS', /^(YDS?|YARDS?)$/], ['CONE', /^CONES?$/], ['KG', /^KGS?$/], ['SET', /^SETS?$/], ['ROLL', /^ROLLS?$/], ['GROSS', /^(GROSS|GRS)$/], ['PAIR', /^(PAIRS?|PRS?)$/], ['M', /^(M|MTRS?|METERS?)$/], ['DZ', /^(DOZENS?|DZ)$/], ['LB', /^LBS?$/], ['BOX', /^(BOX|BOXES)$/], ['CTN', /^CTNS?$/], ['SHEET', /^SHEETS?$/]];
+  function unitKey(v) { const t = String(v || '').toUpperCase().replace(/[^A-Z]/g, ''), u = UNITS.find(x => x[1].test(t)); return u ? u[0] : t; }
+  function hasWord(desc, w) { w = String(w || '').toUpperCase().trim(); if (!w) return true; const i = (' ' + String(desc || '').toUpperCase().replace(/[^A-Z0-9."\/#]+/g, ' ') + ' ').indexOf(' ' + w.replace(/[^A-Z0-9."\/#]+/g, ' ').trim() + ' '); return i >= 0; }
+  function owner(rec, x) { // 這筆收料屬於這張單的哪一行；-1＝不能確定
+    const c = (rec.lines || []).map((l, i) => ({ l, i })).filter(o => String(o.l.code).toUpperCase() === x.c);
+    if (!c.length || !x.po || x.po !== poKey(rec.poNo)) return -1;
+    const same = c.filter(o => unitKey(o.l.unit) && unitKey(o.l.unit) === unitKey(x.u));
+    if (c.length === 1) return same.length ? c[0].i : -1;
+    if (!x.color && !x.size) return -1;
+    const hit = same.filter(o => hasWord(o.l.desc, x.color) && hasWord(o.l.desc, x.size));
+    return hit.length === 1 ? hit[0].i : -1;
+  }
+  function matchReceipts(rec, idx, trim) {
+    const line = rec.lines[idx], code = String(line.code).toUpperCase(), rows = (trim || []).filter(x => x.c === code);
+    const hit = rows.filter(x => owner(rec, x) === idx);
+    const open = rows.filter(x => (!x.po && x.d >= rec.date) || (x.po && x.po === poKey(rec.poNo) && owner(rec, x) < 0));
+    const sum = a => round(a.reduce((s, x) => s + x.q, 0), 2), last = a => a.reduce((m, x) => x.d > m ? x.d : m, '');
+    return { q: sum(hit), last: last(hit), open: open.length, openQ: new Set(open.map(x => unitKey(x.u))).size === 1 ? sum(open) : null, openUnit: open.length ? open[0].u : '' };
+  }
+  const api = { parse, day, price, matchReceipts };
   if (typeof module === 'object' && module.exports) { module.exports = api; return; }
   root.VRTPoRefParse = api;
 
@@ -135,7 +157,16 @@
   async function post(b) { const r = await fetch(gas(), { method: 'POST', body: JSON.stringify(b) }); const j = await r.json(); return j && j.data ? j.data : j; }
   function load() { try { REC = JSON.parse(localStorage.getItem(LSK) || '[]') || []; } catch (_) { REC = []; } }
   function save() { try { localStorage.setItem(LSK, JSON.stringify(REC)); } catch (_) { } }
-  async function cloudPush() { try { if (gas() && g.VRTSmartSync) await g.VRTSmartSync.push({ url: gas(), tool: TOOL, records: REC, meta: { summary: { count: REC.length } }, resumeBuckets: true, onStatus: () => { } }); } catch (e) { console.warn('[poref push]', e); } }
+  /* 回傳 true 才代表雲端真的存好 */
+  async function cloudPush() {
+    try {
+      if (!gas() || !g.VRTSmartSync) return false;
+      const go = () => g.VRTSmartSync.push({ url: gas(), tool: TOOL, records: REC, meta: { summary: { count: REC.length } }, resumeBuckets: true, onStatus: () => { } });
+      let r = await go();
+      if (r && r.needsPull) { await cloudPull(); r = await go(); }
+      return !!(r && r.ok === true);
+    } catch (e) { console.warn('[poref push]', e); return false; }
+  }
   async function cloudPull() {
     try {
       if (!gas() || !g.VRTSmartSync) return;
@@ -152,16 +183,15 @@
       const hs = (m && m.hashes) || {};
       for (const k of Object.keys(hs).filter(k => /^m:\d{4}-\d{2}$/.test(k) && k.slice(2) >= months[0])) {
         const b = await fetch(gas() + '?action=smartBucket&tool=fabricstock_trim&bucket=' + encodeURIComponent(k) + '&hash=' + hs[k]).then(r => r.json()).then(j => j.data || j);
-        (b.records || []).forEach(x => { if (!x.voided && x.movement === 'receipt') TRIM.push({ d: x.date, c: String(x.itemCode || '').toUpperCase(), q: +x.quantity || 0, u: x.unit, po: String(x.po || '').replace(/[^0-9-]/g, '') }); });
+        (b.records || []).forEach(x => { if (!x.voided && x.movement === 'receipt') TRIM.push({ d: x.date, c: String(x.itemCode || '').toUpperCase(), q: +x.quantity || 0, u: x.unit, po: poKey(x.po), color: x.color || '', size: x.size || '' }); });
       }
       TRIM.last = TRIM.reduce((a, x) => x.d > a ? x.d : a, '');
     } catch (e) { console.warn('[poref trim]', e); }
     return TRIM;
   }
-  function received(rec, line) {
+  function received(rec, idx) {
     if (!TRIM || !TRIM.length || (TRIM.last && TRIM.last < rec.date)) return null; // 收料資料還沒到這張單的日期，不顯示 0
-    const hit = TRIM.filter(x => x.c === line.code && (x.po === rec.poNo || (!x.po && x.d >= rec.date)));
-    return { q: hit.reduce((s, x) => s + x.q, 0), last: hit.reduce((a, x) => x.d > a ? x.d : a, '') };
+    return matchReceipts(rec, idx, TRIM);
   }
   function upsert(r) {
     const id = 'PO-' + r.poNo, o = REC.find(x => x.id === id);
@@ -174,7 +204,7 @@
   function b64File(d) { const bin = atob(d.base64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new File([u], d.fileName, { type: d.mime || '' }); }
   /* 收件匣（module poref）自動匯入：PDF → OCR → 拆欄位；布料採購表 xlsx → 頁面原本的「布料 PO 匯入」 */
   async function importInbox(manual) {
-    if (BUSY || !gas()) return; BUSY = true; let n = 0, bad = 0;
+    if (BUSY || !gas()) return; BUSY = true; let n = 0, bad = 0, wait = 0; const pdfs = [];
     try {
       const L = await post({ action: 'inboxList', module: 'poref', status: 'all', limit: 200 });
       const rows = ((L && (L.rows || L.items)) || []).filter(x => x.module === 'poref' && (x.status === 'review' || x.status === 'pending'));
@@ -187,17 +217,26 @@
             const r = parse(d.text, x.fileName, { fallbackDate: x.receivedAt });
             if (!r.poNo) throw new Error('沒讀到 PO 號');
             r.inboxId = x.id; r.driveId = x.driveId || ''; r.contentHash = x.contentHash || ''; r.receivedAt = x.receivedAt || ''; r.importedAt = new Date().toISOString();
-            upsert(r);
+            upsert(r); pdfs.push(x); continue; // 等雲端存好才標已處理（下面）
           } else if (/\.xlsx?$/i.test(x.fileName) && typeof g.fabPoFiles511 === 'function' && typeof g.fabPoConfirm511 === 'function') {
             await g.fabPoFiles511([b64File(await fileB64(x))]);
-            await g.fabPoConfirm511();
+            const ok = await g.fabPoConfirm511(); // 沒讀到品項或雲端沒存好，都不標已處理
+            if (!ok || ok.ok !== true) throw new Error('布料採購表沒讀到品項或雲端還沒存好');
           } else continue;
           await post({ action: 'inboxDone', id: x.id, status: 'done', note: '已匯入主輔料 PO 參考表（數字以 ERP 為準）' });
           n++;
         } catch (e) { bad++; console.warn('[poref import]', x.fileName, e); }
       }
-      if (n) { save(); await cloudPush(); TRIM = null; }
-      MSG = n || bad ? ('✓ 匯入 ' + n + ' 個 PO 檔' + (bad ? '｜⚠ ' + bad + ' 個沒讀到，保留在收件匣' : '')) : (manual ? '收件匣沒有新的 PO 檔' : '');
+      if (pdfs.length) {
+        save(); TRIM = null;
+        if (await cloudPush()) {
+          for (const x of pdfs) {
+            try { const d = await post({ action: 'inboxDone', id: x.id, status: 'done', note: '已匯入主輔料 PO 參考表（數字以 ERP 為準）' }); if (d && d.ok === false) throw new Error(d.error || 'inboxDone failed'); n++; }
+            catch (e) { wait++; console.warn('[poref done]', x.fileName, e); }
+          }
+        } else wait = pdfs.length;
+      }
+      MSG = n || bad || wait ? ((n ? '✓' : '⚠') + ' 匯入 ' + n + ' 個 PO 檔' + (wait ? '｜⚠ ' + wait + ' 個雲端還沒存好，留在收件匣，下次開頁再試' : '') + (bad ? '｜⚠ ' + bad + ' 個沒讀到，保留在收件匣' : '')) : (manual ? '收件匣沒有新的 PO 檔' : '');
     } catch (e) { MSG = '⚠ ' + e.message; }
     BUSY = false; paint();
   }
@@ -218,8 +257,8 @@
           if (r.source === 'fabric-list' && r.lines.length) items = `<table><thead><tr><th>ERP 料號</th><th>品名／顏色</th><th>現有庫存</th><th>已訂未到</th><th>生產需求</th><th>建議採購</th><th>客戶單號</th><th>款號</th></tr></thead><tbody>${r.lines.map(l => `<tr><td>${E(l.code)}</td><td>${E(l.desc)}<br><span style="color:var(--muted)">${E(l.color)}</span></td><td style="text-align:right">${F(l.onHand, 0)}</td><td style="text-align:right">${F(l.onOrder, 0)}</td><td style="text-align:right">${F(l.needed, 0)}</td><td style="text-align:right"><b>${F(l.qty, 0)}</b> Yds</td><td>${E(l.customer)}</td><td>${E(l.style)}</td></tr>`).join('')}</tbody></table><div style="font-size:11px;color:var(--muted);margin-top:4px">數量來自單上附的布料採購表（庫存是開單當時的數字）；到廠和 ERP 實數以 ERP 為準。</div>` + (fl.length ? '<div style="margin-top:8px"><b>布料 PO 明細（布料採購表匯入）</b></div>' : '');
           if (fl.length || !(r.source === 'fabric-list' && r.lines.length)) items += fl.length ? `<table><thead><tr><th>ERP 料號／TCF</th><th>客戶 PO</th><th>QTY/YDS</th><th>到廠</th><th>📷</th></tr></thead><tbody>${fl.map(l => `<tr><td>${E(l.erpCode || '')}<br><span style="color:var(--muted)">${E(l.fabricItem || '')}</span></td><td>${E((l.customerPORefs || []).join(', '))}</td><td style="text-align:right">${F(l.qtyYds, 0)}</td><td>${E(l.fabArrival || '')}</td><td>${l.fabricItem ? `<button class="btn btn-sm" data-poref-ph="fabric|${E(l.fabricItem)}|${E(l.erpCode || l.fabricItem)}">📷</button>` : ''}</td></tr><tr class="poref-ph" data-for="fabric|${E(l.fabricItem)}" style="display:none"><td colspan="5"></td></tr>`).join('')}</tbody></table>` : `<div style="color:var(--muted)">布料品項從布料採購表（NEW PO#…xlsx）來；收件匣收到後會自動匯入，這張單的品項還沒進來。</div>`;
         } else {
-          items = `<table><thead><tr><th>ERP 料號</th><th>品名</th><th>訂購量</th><th>單價 US$</th><th>金額 US$</th><th>已收料</th><th>未收</th><th>📷</th></tr></thead><tbody>${r.lines.map(l => { const rc = received(r, l); return `<tr><td>${E(l.code)}</td><td>${E(l.desc)}</td><td style="text-align:right">${F(l.qty, 0)} ${E(l.unit)}</td><td style="text-align:right">${F(l.price, 4)}</td><td style="text-align:right">${F(l.amount)}</td><td style="text-align:right">${rc ? F(rc.q, 0) + (rc.last ? `<br><span style="color:var(--muted)">${rc.last}</span>` : '') : '—'}</td><td style="text-align:right">${rc ? F(Math.max(0, l.qty - rc.q), 0) : '—'}</td><td><button class="btn btn-sm" data-poref-ph="accessory|${E(l.code)}|${E(l.code + ' · ' + l.desc)}">📷</button></td></tr><tr class="poref-ph" data-for="accessory|${E(l.code)}" style="display:none"><td colspan="8"></td></tr>`; }).join('')}</tbody></table>`;
-          if (TRIM) items += `<div style="font-size:11px;color:var(--muted);margin-top:4px">已收料來自布料庫存頁的輔料收料紀錄（最新到 ${TRIM.last || '—'}）；比對 PO 號＋料號。${TRIM.last && TRIM.last < r.date ? '收料紀錄還沒更新到這張單的日期，所以先顯示 —。' : ''}</div>`;
+          items = `<table><thead><tr><th>ERP 料號</th><th>品名</th><th>訂購量</th><th>單價 US$</th><th>金額 US$</th><th>已收料</th><th>未收</th><th>📷</th></tr></thead><tbody>${r.lines.map((l, li) => { const rc = received(r, li), un = rc && rc.open ? `<br><span style="color:#b45309">未分配 ${rc.openQ == null ? rc.open + ' 筆' : F(rc.openQ, 0) + ' ' + E(rc.openUnit)}</span>` : ''; return `<tr><td>${E(l.code)}</td><td>${E(l.desc)}</td><td style="text-align:right">${F(l.qty, 0)} ${E(l.unit)}</td><td style="text-align:right">${F(l.price, 4)}</td><td style="text-align:right">${F(l.amount)}</td><td style="text-align:right">${rc ? F(rc.q, 0) + (rc.last ? `<br><span style="color:var(--muted)">${rc.last}</span>` : '') + un : '—'}</td><td style="text-align:right">${rc ? F(Math.max(0, l.qty - rc.q), 0) : '—'}</td><td><button class="btn btn-sm" data-poref-ph="accessory|${E(l.code)}|${E(l.code + ' · ' + l.desc)}">📷</button></td></tr><tr class="poref-ph" data-for="accessory|${E(l.code)}" style="display:none"><td colspan="8"></td></tr>`; }).join('')}</tbody></table>`;
+          if (TRIM) items += `<div style="font-size:11px;color:var(--muted);margin-top:4px">已收料來自布料庫存頁的輔料收料紀錄（最新到 ${TRIM.last || '—'}）；PO 號、料號、單位都一樣才算已收；沒寫 PO 或分不清哪一行的，只列「未分配」，不算進任何一張單。${TRIM.last && TRIM.last < r.date ? '收料紀錄還沒更新到這張單的日期，所以先顯示 —。' : ''}</div>`;
         }
         sub = `<tr><td colspan="9" style="background:var(--bg2,#f7f7f9)"><div style="font-size:12px;margin-bottom:6px">${r.attn ? 'Attn：' + E(r.attn) + '　' : ''}${r.noteRaw ? 'Note：' + E(r.noteRaw) : ''}${r.warn && r.warn.length ? `　<b style="color:#b45309">⚠ ${E(r.warn.join('、'))}，請開檔核對</b>` : ''}</div>${items}</td></tr>`;
       }
