@@ -9,7 +9,7 @@
 (function(g){
   'use strict';
   if(g.VRTSmartSync && /^4\.5(?:\.|$)/.test(String(g.VRTSmartSync.version||''))) return;
-  const DB_NAME='VRT_SmartSync_v3', STORE='sync_state', VERSION='4.6.0';
+  const DB_NAME='VRT_SmartSync_v3', STORE='sync_state', VERSION='4.7.0';
   const LS_PREFIX='vrt_smart_sync_v32_state_';
   const SHRINK_PREFIX='vrt_smart_sync_v37_shrink_';
   const RESUME_PREFIX='vrt_smart_sync_v42_resume_';
@@ -304,7 +304,7 @@
       const k=changed[i],b=local[k];sent+=b.count;
       if(opts.resumeBuckets&&completed[k]===contentHashes[k]){const pendingCount=changed.slice(i+1).reduce((n,key)=>n+Number(local[key]?.count||0),0);status('push',`沿用已完成 ${i+1}/${changed.length} · ${k}`,'busy');onStatus(`沿用已完成 ${i+1}/${changed.length} · 待上傳 ${pendingCount}`);continue}
       status('push',`上傳變更 ${i+1}/${changed.length} · ${k}`,'busy');onStatus(`上傳變更 ${i+1}/${changed.length} · ${b.count} 筆`);
-      await jsonFetch(url,Object.assign({method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'smartBucket',tool,uploadId,bucket:k,hash:b.hash,contentHash:contentHashes[k],count:b.count,records:b.records}),redirect:'follow'},net));
+      await jsonFetch(url,Object.assign({method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'smartBucket',tool,uploadId,bucket:k,hash:b.hash,contentHash:contentHashes[k],count:b.count,records:b.records}),redirect:'follow'},net,(opts.slowBuckets&&new RegExp(opts.slowBuckets).test(k))?{vrtTimeoutMs:Number(opts.slowBucketTimeoutMs)||330000}:{}));
       if(opts.resumeBuckets){completed[k]=contentHashes[k];resume.completed=completed;resume.changed=changed.slice();resumePut(tool,resume)}
       const pendingCount=changed.slice(i+1).reduce((n,key)=>n+Number(local[key]?.count||0),0);onStatus(`已完成 ${sent}｜待上傳 ${pendingCount}`);
     }
@@ -414,9 +414,12 @@
     const cloudKeys=Object.keys(remoteH).sort().reverse(); // recent periods first
     const needed=cloudKeys.filter(k=>{const lh=localH[k]||'',rh=remoteH[k]||'',bl=lastLocal[k]||'',br=lastRemote[k]||'';if(lh===rh&&local[k])return false;if((bl||br)&&rh===br&&local[k])return Number(remoteC[k]||0)>Number(localC[k]||0);return true});let restored=0;
     const ready=new Map();let cursor=0,done=0;
+    /* v4.7: very large buckets (e.g. IE original Excel files, 9-24 MB each) take 80-110 s on GAS.
+       Fetch them one at a time after the small ones, with a longer wait, so they no longer time out. */
+    const slowRe=opts.slowBuckets?new RegExp(opts.slowBuckets):null,slowMs=Number(opts.slowBucketTimeoutMs)||330000,isSlow=k=>!!(slowRe&&slowRe.test(k));
     async function fetchBucket(k){let cached=null;try{cached=await cacheRead(url,tool,k)}catch(_){}
       if(cached&&cached.hash===remoteH[k])return{rows:cached.records,cached:true};
-      const bj=await jsonFetch(url+(url.includes('?')?'&':'?')+'action=smartBucket&tool='+enc(tool)+'&bucket='+enc(k)+'&hash='+enc(remoteH[k]),Object.assign({redirect:'follow'},net)),rows=(bj.data&&bj.data.records)||bj.records;
+      const bj=await jsonFetch(url+(url.includes('?')?'&':'?')+'action=smartBucket&tool='+enc(tool)+'&bucket='+enc(k)+'&hash='+enc(remoteH[k]),Object.assign({redirect:'follow'},net,isSlow(k)?{vrtTimeoutMs:slowMs}:{})),rows=(bj.data&&bj.data.records)||bj.records;
       if(!Array.isArray(rows))throw new Error('Cloud bucket 格式不完整：'+k);
       const response=bj.data||bj;if(response.hash&&response.hash!==remoteH[k])throw new Error('雲端此區已更新，請重試 Pull：'+k);
       if(response.contentHash){const verified=await hashText(JSON.stringify(rows));if(verified!==response.contentHash&&verified!==response.contentHashFallback)throw new Error('Cloud bucket 內容核對失敗：'+k)}
@@ -424,7 +427,7 @@
       try{await cacheSave(url,tool,k,remoteH[k],rows)}catch(err){if(!opts.allowVolatileBucketCache||err?.name!=='QuotaExceededError')throw err;}return{rows,cached:false};
     }
     // A maximum of three simultaneous read requests; every completed bucket survives interruption.
-    await Promise.all(Array.from({length:Math.min(3,needed.length)},async()=>{while(cursor<needed.length){const k=needed[cursor++];try{ready.set(k,await fetchBucket(k));done++;status('pull',`已接收／快取 ${done}/${needed.length} 區 · 本機 ${localRecords.length.toLocaleString()} 筆`,'busy');onStatus(`增量下載 ${done}/${needed.length} 區`)}catch(e){missingBuckets.push({bucket:k,error:String(e&&e.message||e),cloudCount:Number(remoteC[k]||0),localCount:Number(localC[k]||0)});status('pull',`缺少／無法讀取 ${k}，其餘區塊繼續`,'warn');onStatus(`缺少下載區塊 ${k}｜其餘區塊繼續`)}}}));
+    const fastList=needed.filter(k=>!isSlow(k)),slowList=needed.filter(isSlow);async function runList(list,conc){let at=0;await Promise.all(Array.from({length:Math.min(conc,list.length)},async()=>{while(at<list.length){const k=list[at++];cursor++;try{ready.set(k,await fetchBucket(k));done++;status('pull',`已接收／快取 ${done}/${needed.length} 區 · 本機 ${localRecords.length.toLocaleString()} 筆`,'busy');onStatus(`增量下載 ${done}/${needed.length} 區`)}catch(e){missingBuckets.push({bucket:k,error:String(e&&e.message||e),cloudCount:Number(remoteC[k]||0),localCount:Number(localC[k]||0)});status('pull',`缺少／無法讀取 ${k}，其餘區塊繼續`,'warn');onStatus(`缺少下載區塊 ${k}｜其餘區塊繼續`)}}}))}await runList(fastList,3);await runList(slowList,1);
     for(let i=0;i<cloudKeys.length;i++){
       const k=cloudKeys[i],lh=localH[k]||'',rh=remoteH[k]||'',bl=lastLocal[k]||'',br=lastRemote[k]||'';
       if(lh===rh&&local[k]){outBuckets[k]=local[k].records;same+=local[k].count;continue}
