@@ -189,7 +189,7 @@ body{background:var(--bg);color:var(--tx);font-family:var(--ui);font-size:13px;m
 </script>
 <script src="vrt-smart-sync-v3.js?v=20261226.a"></script>
 <script src="vrt-auto-sync-v3.js?v=4.19.0"></script>
-<script src="vrt-tool-store-v1.js?v=20261226.c"></script>
+<script src="vrt-tool-store-v1.js?v=20261226.d"></script>
 <!-- VRT SMART SYNC 3.2 persistent incremental baseline -->
 <script src="vrt-theme-v1.js?v=20261216.5"></script>
 <link rel="icon" type="image/svg+xml" href="psj-w-brand.svg?v=20261220.1">
@@ -1001,7 +1001,18 @@ async function repairKnownBogusPo43(){
   return n;
 }
 
+/* 2026-12-26：首頁自動補資料（舊版）曾把雲端的表頭／週報／匯入紀錄「信封列」整批存進 po_lines。
+   打開時先把這些列搬回原本的表（同一筆已存在就不重複加），po_lines 只留真正的 PO 明細；不刪任何週報或表頭。 */
+async function repairEnvelopeRows(){const rows=await dbAll('po_lines'),bad=rows.filter(r=>r&&r._vrtEntity);if(!bad.length)return 0;
+  const uidFn={weekly_snapshots:wkUidOf,order_imports:impUidOf,parse_audit:audUidOf};
+  for(const st of Object.keys(ORD_ENT)){const ent=ORD_ENT[st],mine=bad.filter(r=>r._vrtEntity===ent&&r._vrtValue&&!r.deleted);if(!mine.length)continue;
+    const have=await dbAll(st),seen=new Set(have.map(x=>st==='po_headers'?String(x.id):(uidFn[st]?uidFn[st](x):x.uid)));
+    for(const e of mine){const v={...e._vrtValue};const k=st==='po_headers'?String(v.id):(v.uid||(uidFn[st]?uidFn[st](v):''));if(!k||seen.has(k))continue;seen.add(k);if(st!=='po_headers'){v.uid=k;delete v.id;v.id=ordNewId()}await dbPut(st,v)}}
+  for(const r of bad)if(r.id!=null)await dbDel('po_lines',r.id);
+  log('已把混進訂單明細的表頭／週報紀錄放回原位：'+bad.length+' 筆','info');return bad.length}
+
 async function loadAll(){
+  try{await repairEnvelopeRows()}catch(e){console.warn('[orders repair envelopes]',e)}
   APP.orders=await dbAll('po_lines');
   APP.headers=await dbAll('po_headers');
   APP.weekly=await dbAll('weekly_snapshots');
@@ -2819,7 +2830,7 @@ function renderLink(){
   const stbody=document.getElementById('lk-style-tbody');
   const styles=[...new Set(APP.orders.map(o=>o.style_code).filter(Boolean))];
   stbody.innerHTML=styles.slice(0,50).map(st=>{
-    const poRows=APP.orders.filter(o=>o.style_code===st&&(!fC||o.customer===fC));
+    const poRows=APP.orders.filter(o=>o.style_code===st&&(!fC.length||fC.includes(o.customer)));/* 2026-12-26：fC 是多選陣列，原本當字串比 → 訂單量全是 0、客戶空白 */
     const orderQty=poRows.reduce((s,o)=>s+(o.qty||0),0);
     const sewQty=getSewingQtyByStyle(st);
     const cutQty=getCuttingQtyByStyle(st);

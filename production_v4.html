@@ -179,9 +179,10 @@ body{background:var(--bg);color:var(--t1);font-family:var(--ui);min-height:100vh
 <script src="vrt-smart-sync-v3.js?v=20261226.a"></script>
 <script src="vrt-auto-sync-v3.js?v=4.19.0"></script>
 <script src="vrt-prod-storage-vnext.js?v=20261216"></script>
-<script src="vrt-tool-store-v1.js?v=20261226.c"></script>
+<script src="vrt-tool-store-v1.js?v=20261226.d"></script>
 <!-- VRT SMART SYNC 3.2 persistent incremental baseline -->
 <script src="vrt-data-core-v39.js?v=4.19.0"></script>
+<script src="vrt-domain-sync-v39.js?v=20261216"></script>
 <script src="vrt-theme-v1.js?v=20261216.5"></script>
 <script>function pvVals(id){var el=document.getElementById(id);return el?[...el.selectedOptions].map(function(o){return o.value}).filter(Boolean):[]}</script>
 <link rel="icon" type="image/svg+xml" href="psj-w-brand.svg?v=20261220.1">
@@ -1350,7 +1351,7 @@ window.addEventListener('DOMContentLoaded',()=>loadAll());
     const A=window.VRTProdAutoSync;
     for(const x of tools){if(A&&A.lock&&!A.lock(x.key)){console.warn('[Overview auto '+x.key+'] owner module is syncing in another tab; skipped');continue}try{const res=await VRTSmartSync.pull({url:gasUrl,tool:x.key,localRecords:x.local()||[],onStatus:m=>VRTSmartSync.status('pull',x.name+' · '+m,'busy'),apply:async(recs,meta)=>{await x.write(recs,meta)}});if(res&&res.ok){ok=true;changed+=Number(res.downloaded||0)}}catch(e){console.warn('[Overview auto '+x.key+']',e)}finally{if(A&&A.unlock)A.unlock(x.key)}}
     /* 2026-12-26：排單、QC、出貨原本只讀這台電腦 → 新電腦是空的、日報算成 0。這裡一起從雲端補（只下載，30 分鐘內拉過跳過） */
-    try{if(window.VRTToolStore){const r=await VRTToolStore.ensure(['prodplan','qc','shipping'],{maxAgeMin:30});if(r.changed){ok=true;changed++}}}catch(e){console.warn('[Overview auto prodplan/qc/shipping]',e)}
+    try{if(window.VRTToolStore){const r=await VRTToolStore.ensure(['prodplan','qc','shipping','smv'],{maxAgeMin:30});if(r.changed){ok=true;changed++}}}catch(e){console.warn('[Overview auto prodplan/qc/shipping]',e)}
     // Important: identical cloud data must NOT trigger a second full 72k/18k DB reload.
     if(changed>0)await refresh();else document.getElementById('updated').textContent='雲端已檢查：無新資料 · '+new Date().toLocaleTimeString('zh-TW');
     return ok;
