@@ -222,6 +222,11 @@
     const localMeta=JSON.parse(JSON.stringify(opts.meta||{}));
     status('push','比對雲端差異…','busy');onStatus('智慧同步：比對雲端差異…');
     const net=opts.network||{},rm=await manifest(url,tool,net),local=await buildBuckets(records),localH=hashMap(local),localC=countMap(local),localMH=await metaHash(localMeta),remoteMeta=(rm&&rm.meta)||{},remoteMH=await metaHash(remoteMeta),last=await stateGet(tool),lastRemote=(last&&last.remoteHashes)||(last&&last.hashes)||{},lastLocal=(last&&last.localHashes)||(last&&last.hashes)||{},lastRMH=(last&&last.remoteMetaHash)||'',lastLMH=(last&&last.localMetaHash)||'',remoteH=(rm&&rm.hashes)||{},remoteC=(rm&&rm.counts)||{};
+    /* v4.7 archive buckets (e.g. IE original Excel files, 9-24 MB each): too big to download on every device.
+       Push never overwrites a cloud archive bucket with this device's copy (it may hold fewer files) and never waits
+       for it to be pulled; only an archive bucket the cloud does not have yet is uploaded. */
+    const archiveRe=opts.archiveBuckets?new RegExp(opts.archiveBuckets):null;let effCount=records.length;
+    if(archiveRe&&rm.exists)for(const k of Object.keys(remoteH)){if(!archiveRe.test(k))continue;effCount+=Number(remoteC[k]||0)-Number(localC[k]||0);localH[k]=remoteH[k];localC[k]=remoteC[k];local[k]={hash:remoteH[k],count:Number(remoteC[k]||0),records:[]};lastLocal[k]=lastRemote[k]=remoteH[k]}
 
     if(Object.prototype.hasOwnProperty.call(opts,'expectedLegacyRevision')&&String(opts.expectedLegacyRevision||'')!==String(rm.revision||''))throw new Error('舊雲端已更新，請重新 Pull；本機資料保留');
     if(!rm.exists&&rm.legacy){const legacyCount=Number(rm.legacyCount)||0;if(!Object.prototype.hasOwnProperty.call(opts,'expectedLegacyRevision')){status('push','舊雲端尚未核對｜請先 Pull，本機資料保留','warn');return{ok:false,needsPull:true,legacyBaselineRequired:true,uploaded:0}}if(records.length<legacyCount&&Number(opts.legacyBaselineCount||0)<legacyCount){const msg=`停止：雲端 ${legacyCount} > 本機 ${records.length}，先拉取`;status('push',msg,'warn');throw new Error(`雲端舊資料較多（${legacyCount} > ${records.length}），請先拉取一次再推送`)}}
@@ -234,7 +239,7 @@
     // Now every differing cloud bucket is read and compared row by row: rows of a day this device re-imported are superseded (allowed),
     // rows of a day this device does not have at all are missing → still blocked, and Pull brings them back.
     let verifiedShrink=false;
-    if(rm.exists&&!opts.forceBaseline){const rt=totalCount(remoteC);if(rt>records.length&&!opts.allowShrink&&!shrinkAuthorized(tool)){
+    if(rm.exists&&!opts.forceBaseline){const rt=totalCount(remoteC);if(rt>effCount&&!opts.allowShrink&&!shrinkAuthorized(tool)){
       status('push',`雲端 ${rt.toLocaleString()} > 本機 ${records.length.toLocaleString()}｜逐區核對…`,'busy');onStatus('雲端筆數較多：逐區核對是否為重新匯入已取代的舊列…');
       let chk;try{chk=await verifyShrink(url,tool,net,local,localH,remoteH,remoteC)}catch(e){chk={ok:false,missing:0,error:String(e&&e.message||e),missingBuckets:[]}}
       if(!chk.ok){const msg=chk.error?`已阻擋少覆多｜雲端 ${rt.toLocaleString()} > 本機 ${records.length.toLocaleString()}｜核對失敗：${chk.error}`:`已阻擋少覆多｜雲端有 ${chk.missing.toLocaleString()} 筆本機沒有的日期資料（${chk.missingBuckets.slice(0,4).join('、')}）｜先拉取補回`;status('push',msg,'warn');onStatus(msg);return{ok:false,needsPull:true,shrinkBlocked:true,cloudCount:rt,recordCount:records.length,missingRows:chk.missing,uploaded:0}}
@@ -304,7 +309,7 @@
       const k=changed[i],b=local[k];sent+=b.count;
       if(opts.resumeBuckets&&completed[k]===contentHashes[k]){const pendingCount=changed.slice(i+1).reduce((n,key)=>n+Number(local[key]?.count||0),0);status('push',`沿用已完成 ${i+1}/${changed.length} · ${k}`,'busy');onStatus(`沿用已完成 ${i+1}/${changed.length} · 待上傳 ${pendingCount}`);continue}
       status('push',`上傳變更 ${i+1}/${changed.length} · ${k}`,'busy');onStatus(`上傳變更 ${i+1}/${changed.length} · ${b.count} 筆`);
-      await jsonFetch(url,Object.assign({method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'smartBucket',tool,uploadId,bucket:k,hash:b.hash,contentHash:contentHashes[k],count:b.count,records:b.records}),redirect:'follow'},net,(opts.slowBuckets&&new RegExp(opts.slowBuckets).test(k))?{vrtTimeoutMs:Number(opts.slowBucketTimeoutMs)||330000}:{}));
+      await jsonFetch(url,Object.assign({method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'smartBucket',tool,uploadId,bucket:k,hash:b.hash,contentHash:contentHashes[k],count:b.count,records:b.records}),redirect:'follow'},net));
       if(opts.resumeBuckets){completed[k]=contentHashes[k];resume.completed=completed;resume.changed=changed.slice();resumePut(tool,resume)}
       const pendingCount=changed.slice(i+1).reduce((n,key)=>n+Number(local[key]?.count||0),0);onStatus(`已完成 ${sent}｜待上傳 ${pendingCount}`);
     }
@@ -312,7 +317,7 @@
     status('push',`提交雲端索引／Manifest… · ${changed.length} 區`,'busy');onStatus(`提交雲端索引／Manifest… · ${changed.length} 區`);
     let commit;
     try{
-      commit=await jsonFetch(url,Object.assign({method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'smartCommit',tool,uploadId,baseRevision,contentHashes,allowShrink:!!opts.forceBaseline||!!opts.allowShrink||verifiedShrink||shrinkAuthorized(tool),hashes:localH,counts:localC,deleted,changedBuckets:changed,recordCount:records.length,meta:localMeta,summary:(localMeta&&localMeta.summary)||opts.summary||{}}),redirect:'follow'},net));
+      commit=await jsonFetch(url,Object.assign({method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'smartCommit',tool,uploadId,baseRevision,contentHashes,allowShrink:!!opts.forceBaseline||!!opts.allowShrink||verifiedShrink||shrinkAuthorized(tool),hashes:localH,counts:localC,deleted,changedBuckets:changed,recordCount:effCount,meta:localMeta,summary:(localMeta&&localMeta.summary)||opts.summary||{}}),redirect:'follow'},net));
     }catch(e){
       const msg=/PRIOR_WRITE_NEEDS_RECONCILIATION|single writer|protected/i.test(String(e&&e.message||''))?'受保護，需由 Windows 任務上傳；最後 Manifest 未提交':('Manifest 提交失敗：'+String(e&&e.message||e));
       status('push',msg,'err');onStatus(msg);throw e;
@@ -412,14 +417,12 @@
 
     const outBuckets={};let downloaded=0,same=0,pendingUpload=0,conflicts=metaConflict?1:0;const pendingBuckets=[],missingBuckets=[];
     const cloudKeys=Object.keys(remoteH).sort().reverse(); // recent periods first
-    const needed=cloudKeys.filter(k=>{const lh=localH[k]||'',rh=remoteH[k]||'',bl=lastLocal[k]||'',br=lastRemote[k]||'';if(lh===rh&&local[k])return false;if((bl||br)&&rh===br&&local[k])return Number(remoteC[k]||0)>Number(localC[k]||0);return true});let restored=0;
+    const archiveRe=opts.archiveBuckets?new RegExp(opts.archiveBuckets):null,isArchive=k=>!!(archiveRe&&archiveRe.test(k));
+    const needed=cloudKeys.filter(k=>!isArchive(k)).filter(k=>{const lh=localH[k]||'',rh=remoteH[k]||'',bl=lastLocal[k]||'',br=lastRemote[k]||'';if(lh===rh&&local[k])return false;if((bl||br)&&rh===br&&local[k])return Number(remoteC[k]||0)>Number(localC[k]||0);return true});let restored=0;
     const ready=new Map();let cursor=0,done=0;
-    /* v4.7: very large buckets (e.g. IE original Excel files, 9-24 MB each) take 80-110 s on GAS.
-       Fetch them one at a time after the small ones, with a longer wait, so they no longer time out. */
-    const slowRe=opts.slowBuckets?new RegExp(opts.slowBuckets):null,slowMs=Number(opts.slowBucketTimeoutMs)||330000,isSlow=k=>!!(slowRe&&slowRe.test(k));
     async function fetchBucket(k){let cached=null;try{cached=await cacheRead(url,tool,k)}catch(_){}
       if(cached&&cached.hash===remoteH[k])return{rows:cached.records,cached:true};
-      const bj=await jsonFetch(url+(url.includes('?')?'&':'?')+'action=smartBucket&tool='+enc(tool)+'&bucket='+enc(k)+'&hash='+enc(remoteH[k]),Object.assign({redirect:'follow'},net,isSlow(k)?{vrtTimeoutMs:slowMs}:{})),rows=(bj.data&&bj.data.records)||bj.records;
+      const bj=await jsonFetch(url+(url.includes('?')?'&':'?')+'action=smartBucket&tool='+enc(tool)+'&bucket='+enc(k)+'&hash='+enc(remoteH[k]),Object.assign({redirect:'follow'},net)),rows=(bj.data&&bj.data.records)||bj.records;
       if(!Array.isArray(rows))throw new Error('Cloud bucket 格式不完整：'+k);
       const response=bj.data||bj;if(response.hash&&response.hash!==remoteH[k])throw new Error('雲端此區已更新，請重試 Pull：'+k);
       if(response.contentHash){const verified=await hashText(JSON.stringify(rows));if(verified!==response.contentHash&&verified!==response.contentHashFallback)throw new Error('Cloud bucket 內容核對失敗：'+k)}
@@ -427,9 +430,10 @@
       try{await cacheSave(url,tool,k,remoteH[k],rows)}catch(err){if(!opts.allowVolatileBucketCache||err?.name!=='QuotaExceededError')throw err;}return{rows,cached:false};
     }
     // A maximum of three simultaneous read requests; every completed bucket survives interruption.
-    const fastList=needed.filter(k=>!isSlow(k)),slowList=needed.filter(isSlow);async function runList(list,conc){let at=0;await Promise.all(Array.from({length:Math.min(conc,list.length)},async()=>{while(at<list.length){const k=list[at++];cursor++;try{ready.set(k,await fetchBucket(k));done++;status('pull',`已接收／快取 ${done}/${needed.length} 區 · 本機 ${localRecords.length.toLocaleString()} 筆`,'busy');onStatus(`增量下載 ${done}/${needed.length} 區`)}catch(e){missingBuckets.push({bucket:k,error:String(e&&e.message||e),cloudCount:Number(remoteC[k]||0),localCount:Number(localC[k]||0)});status('pull',`缺少／無法讀取 ${k}，其餘區塊繼續`,'warn');onStatus(`缺少下載區塊 ${k}｜其餘區塊繼續`)}}}))}await runList(fastList,3);await runList(slowList,1);
+    await Promise.all(Array.from({length:Math.min(3,needed.length)},async()=>{while(cursor<needed.length){const k=needed[cursor++];try{ready.set(k,await fetchBucket(k));done++;status('pull',`已接收／快取 ${done}/${needed.length} 區 · 本機 ${localRecords.length.toLocaleString()} 筆`,'busy');onStatus(`增量下載 ${done}/${needed.length} 區`)}catch(e){missingBuckets.push({bucket:k,error:String(e&&e.message||e),cloudCount:Number(remoteC[k]||0),localCount:Number(localC[k]||0)});status('pull',`缺少／無法讀取 ${k}，其餘區塊繼續`,'warn');onStatus(`缺少下載區塊 ${k}｜其餘區塊繼續`)}}}));
     for(let i=0;i<cloudKeys.length;i++){
       const k=cloudKeys[i],lh=localH[k]||'',rh=remoteH[k]||'',bl=lastLocal[k]||'',br=lastRemote[k]||'';
+      if(isArchive(k)){if(local[k])outBuckets[k]=local[k].records;continue} // v4.7: archive buckets stay as they are on each side
       if(lh===rh&&local[k]){outBuckets[k]=local[k].records;same+=local[k].count;continue}
       const haveBaseline=!!(bl||br);
       if(haveBaseline){const localChanged=lh!==bl,cloudChanged=rh!==br;if(!cloudChanged&&localChanged&&local[k]){const got=ready.get(k);let rows=local[k].records;
