@@ -9,7 +9,7 @@
 (function(g){
   'use strict';
   if(g.VRTSmartSync && /^4\.5(?:\.|$)/.test(String(g.VRTSmartSync.version||''))) return;
-  const DB_NAME='VRT_SmartSync_v3', STORE='sync_state', VERSION='4.6.0';
+  const DB_NAME='VRT_SmartSync_v3', STORE='sync_state', VERSION='4.7.0';
   const LS_PREFIX='vrt_smart_sync_v32_state_';
   const SHRINK_PREFIX='vrt_smart_sync_v37_shrink_';
   const RESUME_PREFIX='vrt_smart_sync_v42_resume_';
@@ -222,6 +222,11 @@
     const localMeta=JSON.parse(JSON.stringify(opts.meta||{}));
     status('push','比對雲端差異…','busy');onStatus('智慧同步：比對雲端差異…');
     const net=opts.network||{},rm=await manifest(url,tool,net),local=await buildBuckets(records),localH=hashMap(local),localC=countMap(local),localMH=await metaHash(localMeta),remoteMeta=(rm&&rm.meta)||{},remoteMH=await metaHash(remoteMeta),last=await stateGet(tool),lastRemote=(last&&last.remoteHashes)||(last&&last.hashes)||{},lastLocal=(last&&last.localHashes)||(last&&last.hashes)||{},lastRMH=(last&&last.remoteMetaHash)||'',lastLMH=(last&&last.localMetaHash)||'',remoteH=(rm&&rm.hashes)||{},remoteC=(rm&&rm.counts)||{};
+    /* v4.7 archive buckets (e.g. IE original Excel files, 9-24 MB each): too big to download on every device.
+       Push never overwrites a cloud archive bucket with this device's copy (it may hold fewer files) and never waits
+       for it to be pulled; only an archive bucket the cloud does not have yet is uploaded. */
+    const archiveRe=opts.archiveBuckets?new RegExp(opts.archiveBuckets):null;let effCount=records.length;
+    if(archiveRe&&rm.exists)for(const k of Object.keys(remoteH)){if(!archiveRe.test(k))continue;effCount+=Number(remoteC[k]||0)-Number(localC[k]||0);localH[k]=remoteH[k];localC[k]=remoteC[k];local[k]={hash:remoteH[k],count:Number(remoteC[k]||0),records:[]};lastLocal[k]=lastRemote[k]=remoteH[k]}
 
     if(Object.prototype.hasOwnProperty.call(opts,'expectedLegacyRevision')&&String(opts.expectedLegacyRevision||'')!==String(rm.revision||''))throw new Error('舊雲端已更新，請重新 Pull；本機資料保留');
     if(!rm.exists&&rm.legacy){const legacyCount=Number(rm.legacyCount)||0;if(!Object.prototype.hasOwnProperty.call(opts,'expectedLegacyRevision')){status('push','舊雲端尚未核對｜請先 Pull，本機資料保留','warn');return{ok:false,needsPull:true,legacyBaselineRequired:true,uploaded:0}}if(records.length<legacyCount&&Number(opts.legacyBaselineCount||0)<legacyCount){const msg=`停止：雲端 ${legacyCount} > 本機 ${records.length}，先拉取`;status('push',msg,'warn');throw new Error(`雲端舊資料較多（${legacyCount} > ${records.length}），請先拉取一次再推送`)}}
@@ -234,7 +239,7 @@
     // Now every differing cloud bucket is read and compared row by row: rows of a day this device re-imported are superseded (allowed),
     // rows of a day this device does not have at all are missing → still blocked, and Pull brings them back.
     let verifiedShrink=false;
-    if(rm.exists&&!opts.forceBaseline){const rt=totalCount(remoteC);if(rt>records.length&&!opts.allowShrink&&!shrinkAuthorized(tool)){
+    if(rm.exists&&!opts.forceBaseline){const rt=totalCount(remoteC);if(rt>effCount&&!opts.allowShrink&&!shrinkAuthorized(tool)){
       status('push',`雲端 ${rt.toLocaleString()} > 本機 ${records.length.toLocaleString()}｜逐區核對…`,'busy');onStatus('雲端筆數較多：逐區核對是否為重新匯入已取代的舊列…');
       let chk;try{chk=await verifyShrink(url,tool,net,local,localH,remoteH,remoteC)}catch(e){chk={ok:false,missing:0,error:String(e&&e.message||e),missingBuckets:[]}}
       if(!chk.ok){const msg=chk.error?`已阻擋少覆多｜雲端 ${rt.toLocaleString()} > 本機 ${records.length.toLocaleString()}｜核對失敗：${chk.error}`:`已阻擋少覆多｜雲端有 ${chk.missing.toLocaleString()} 筆本機沒有的日期資料（${chk.missingBuckets.slice(0,4).join('、')}）｜先拉取補回`;status('push',msg,'warn');onStatus(msg);return{ok:false,needsPull:true,shrinkBlocked:true,cloudCount:rt,recordCount:records.length,missingRows:chk.missing,uploaded:0}}
@@ -312,7 +317,7 @@
     status('push',`提交雲端索引／Manifest… · ${changed.length} 區`,'busy');onStatus(`提交雲端索引／Manifest… · ${changed.length} 區`);
     let commit;
     try{
-      commit=await jsonFetch(url,Object.assign({method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'smartCommit',tool,uploadId,baseRevision,contentHashes,allowShrink:!!opts.forceBaseline||!!opts.allowShrink||verifiedShrink||shrinkAuthorized(tool),hashes:localH,counts:localC,deleted,changedBuckets:changed,recordCount:records.length,meta:localMeta,summary:(localMeta&&localMeta.summary)||opts.summary||{}}),redirect:'follow'},net));
+      commit=await jsonFetch(url,Object.assign({method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'smartCommit',tool,uploadId,baseRevision,contentHashes,allowShrink:!!opts.forceBaseline||!!opts.allowShrink||verifiedShrink||shrinkAuthorized(tool),hashes:localH,counts:localC,deleted,changedBuckets:changed,recordCount:effCount,meta:localMeta,summary:(localMeta&&localMeta.summary)||opts.summary||{}}),redirect:'follow'},net));
     }catch(e){
       const msg=/PRIOR_WRITE_NEEDS_RECONCILIATION|single writer|protected/i.test(String(e&&e.message||''))?'受保護，需由 Windows 任務上傳；最後 Manifest 未提交':('Manifest 提交失敗：'+String(e&&e.message||e));
       status('push',msg,'err');onStatus(msg);throw e;
@@ -412,7 +417,8 @@
 
     const outBuckets={};let downloaded=0,same=0,pendingUpload=0,conflicts=metaConflict?1:0;const pendingBuckets=[],missingBuckets=[];
     const cloudKeys=Object.keys(remoteH).sort().reverse(); // recent periods first
-    const needed=cloudKeys.filter(k=>{const lh=localH[k]||'',rh=remoteH[k]||'',bl=lastLocal[k]||'',br=lastRemote[k]||'';if(lh===rh&&local[k])return false;if((bl||br)&&rh===br&&local[k])return Number(remoteC[k]||0)>Number(localC[k]||0);return true});let restored=0;
+    const archiveRe=opts.archiveBuckets?new RegExp(opts.archiveBuckets):null,isArchive=k=>!!(archiveRe&&archiveRe.test(k));
+    const needed=cloudKeys.filter(k=>!isArchive(k)).filter(k=>{const lh=localH[k]||'',rh=remoteH[k]||'',bl=lastLocal[k]||'',br=lastRemote[k]||'';if(lh===rh&&local[k])return false;if((bl||br)&&rh===br&&local[k])return Number(remoteC[k]||0)>Number(localC[k]||0);return true});let restored=0;
     const ready=new Map();let cursor=0,done=0;
     async function fetchBucket(k){let cached=null;try{cached=await cacheRead(url,tool,k)}catch(_){}
       if(cached&&cached.hash===remoteH[k])return{rows:cached.records,cached:true};
@@ -427,6 +433,7 @@
     await Promise.all(Array.from({length:Math.min(3,needed.length)},async()=>{while(cursor<needed.length){const k=needed[cursor++];try{ready.set(k,await fetchBucket(k));done++;status('pull',`已接收／快取 ${done}/${needed.length} 區 · 本機 ${localRecords.length.toLocaleString()} 筆`,'busy');onStatus(`增量下載 ${done}/${needed.length} 區`)}catch(e){missingBuckets.push({bucket:k,error:String(e&&e.message||e),cloudCount:Number(remoteC[k]||0),localCount:Number(localC[k]||0)});status('pull',`缺少／無法讀取 ${k}，其餘區塊繼續`,'warn');onStatus(`缺少下載區塊 ${k}｜其餘區塊繼續`)}}}));
     for(let i=0;i<cloudKeys.length;i++){
       const k=cloudKeys[i],lh=localH[k]||'',rh=remoteH[k]||'',bl=lastLocal[k]||'',br=lastRemote[k]||'';
+      if(isArchive(k)){if(local[k])outBuckets[k]=local[k].records;continue} // v4.7: archive buckets stay as they are on each side
       if(lh===rh&&local[k]){outBuckets[k]=local[k].records;same+=local[k].count;continue}
       const haveBaseline=!!(bl||br);
       if(haveBaseline){const localChanged=lh!==bl,cloudChanged=rh!==br;if(!cloudChanged&&localChanged&&local[k]){const got=ready.get(k);let rows=local[k].records;
