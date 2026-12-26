@@ -1014,7 +1014,9 @@ async function loadCutActs(){
   return CUT_ACT;
 }
 function cutPoKey(v){ return String(v==null?'':v).toUpperCase().replace(/\s+/g,''); }
-function cutActDates(pred){ return [...CUT_ACT.byDate.keys()].filter(pred); }
+/* 只算計畫開始之後的實裁（計畫還沒建立的月份不算，免得完成率灌水） */
+function cutPlanStart(){ let m=''; DB.forEach(r=>{ const d=normalizeDate(r.date); if(d&&(!m||d<m)) m=d; }); return m; }
+function cutActDates(pred){ const st=cutPlanStart(); if(!st) return []; return [...CUT_ACT.byDate.keys()].filter(d=>d>=st&&pred(d)); }
 function cutActMeta(){ return CUT_ACT.latest?` · 實裁至 ${CUT_ACT.latest}`:''; }
 /* scope：{by:'all'|'style'|'po', extraDates:[...]}；extraDates＝期間內只有實裁、沒有計畫的日期 */
 function actualOf(recs, scope){
