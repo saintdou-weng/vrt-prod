@@ -2051,7 +2051,8 @@ async function renderPVA(){if(_pvaLoading)return;_pvaLoading=true;
     var actsRaw=await PVA_GET_ACTUALS();
     var sec=(document.getElementById('pvaSec')||{}).value||'';
     _pvaPlans=pvaPlanRows(plansRaw);
-    _pvaActs=(actsRaw||[]).filter(pvaIsDailyAct).filter(function(r){return !sec||r.section===sec;});
+    var pst=(typeof cutPlanStart==='function')?cutPlanStart():'';/* 2026-12-26：只比計畫開始之後的實裁，免得 2020 年起的實裁全算進「已裁」（925%） */
+    _pvaActs=(actsRaw||[]).filter(pvaIsDailyAct).filter(function(r){return !sec||r.section===sec;}).filter(function(r){return !pst||pvaNormDate(r.date)>=pst;});
     var hint=document.getElementById('pvaHint');
     if(hint){var msgs=[];
       if(!_pvaPlans.length)msgs.push('⚠ 尚無計畫資料 — 請在「裁剪計畫系統」匯入 Cutting Plan Excel（會自動同步至共用資料庫）');
