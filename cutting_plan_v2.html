@@ -196,6 +196,7 @@ select{cursor:pointer}
 </script>
 <script src="vrt-prod-storage-vnext.js?v=20261216"></script>
 <script src="vrt-smart-sync-v3.js?v=20261226.a"></script>
+<script src="vrt-tool-store-v1.js?v=20261226.c"></script>
 <script src="vrt-auto-sync-v3.js?v=4.19.0"></script>
 <script src="vrt-theme-v1.js?v=20261216.5"></script>
 <link rel="icon" type="image/svg+xml" href="psj-w-brand.svg?v=20261220.1">
@@ -1012,6 +1013,14 @@ async function loadCutActs(){
     CUT_ACT={byDate,latest,loaded:true};
   }catch(e){ console.warn('[Cut] 讀取實裁失敗',e); }
   return CUT_ACT;
+}
+/* 2026-12-26：實裁在裁剪頁匯入、自動匯入也直接進雲端；這台電腦沒開過裁剪頁就會停在舊資料（12 月只看到 4,040）。
+   開本頁時從雲端補裁剪實裁（只下載、不上傳；30 分鐘內拉過就不再拉），補到就重畫。 */
+async function cutPullActuals(){
+  if(!window.VRTToolStore) return;
+  try{ const r=await VRTToolStore.ensure(['cutting'],{maxAgeMin:30});
+    if(r&&r.changed){ await loadCutActs(); const c=document.querySelector('.sec.on'); if(c) refreshSecNow(c.id.replace('sec-','')); }
+  }catch(e){ console.warn('[Cut] 從雲端補實裁失敗',e); }
 }
 function cutPoKey(v){ return String(v==null?'':v).toUpperCase().replace(/\s+/g,''); }
 /* 只算計畫開始之後的實裁（計畫還沒建立的月份不算，免得完成率灌水） */
@@ -1947,7 +1956,7 @@ function pvaTgText(){
   if(delayed.length)L.push('⛔ 逾期 Delayed: <b>'+delayed.length+'</b> 款：'+delayed.slice(0,5).map(function(g){return escapeHtml(g.name);}).join('、'));
   L.push('','🕒 '+pvaNow()+' · 計畫僅供參考，以實裁為準');
   return L.join('\n');}
-setTimeout(function(){hubOpen().then(function(){hubRestorePlansIfEmpty();hubSyncPlans();loadCutActs().then(function(){var c=document.querySelector('.sec.on');if(c)refreshSecNow(c.id.replace('sec-',''));});}).catch(function(e){console.warn('[HUB] open fail',e);});},800);
+setTimeout(function(){hubOpen().then(function(){hubRestorePlansIfEmpty();hubSyncPlans();loadCutActs().then(function(){var c=document.querySelector('.sec.on');if(c)refreshSecNow(c.id.replace('sec-',''));});cutPullActuals();}).catch(function(e){console.warn('[HUB] open fail',e);});},800);
 </script>
 <script>
 /* ═══════════════════════════════════════════════════════════════
@@ -2214,6 +2223,45 @@ window.addEventListener('load',function(){setTimeout(function(){try{if(window.VR
 </script>
 <script src="vrt-inbox-v1.js?v=20261225.c"></script><script>/* v4.16 (修改指令 C) ☁ 待匯入 */try{VRTInbox.init({module:"cuttingplan",autoConfirm:async()=>{if(pendingCutHolds||document.querySelector('input[name="dupMode"]:checked')?.value!=='merge')return false;const c=[...document.querySelectorAll('input[type=checkbox][id*="onflict"]')].find(x=>x.offsetParent&&!x.checked);if(c)return false;const pa=document.getElementById('previewArea');if(pa&&pa.style.display==='none')return false;if(typeof confirmImport!=='function')return false;await confirmImport();return true},label:"📅 裁剪計劃",feed:f=>addFiles([f]),commit:()=>doImport(),multi:true})}catch(e){console.warn("VRTInbox init",e)}</script><script>/* 2026-12-01 按「確認存入」後告訴智慧匯入：這些檔真的匯入完成了 */try{if(typeof confirmImport==='function'){const _ci=confirmImport;window.confirmImport=confirmImport=async function(){const wasPartial=pendingCutHolds>0;const r=await _ci.apply(this,arguments);if(r===false||wasPartial)return r;try{window.VRTSmartImport&&VRTSmartImport.markDone&&VRTSmartImport.markDone('cuttingplan')}catch(e){}return r}}}catch(e){}</script>
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
+<script>/* 2026-12-26 Paul：「待匯入」裡的裁剪計畫檔（12-CUTTING PLAN DECEMBER.xlsx 等）每次打開都在，要系統自己處理。
+   背景：雲端自動匯入只收日報；計畫表是「整月快照」，它不收，標成「待人工 review」丟到本頁清單（智慧匯入只列 pending，所以那邊看不到）。
+   這裡在本頁開啟時，用本頁原本的解析器把這些檔由舊到新依序「合併」匯入（新版蓋舊版、手動實裁保留），匯入成功才標「已匯入」；
+   解析有問題的檔不動，留給人工。不刪任何檔，同一台電腦 10 分鐘內只跑一次。 */
+(function(){
+  const LK='vrt_cutplan_inbox_auto_at';
+  const gas=()=>{try{return (window.VRTPlatform&&VRTPlatform.getGasUrl&&VRTPlatform.getGasUrl())||localStorage.getItem('vrt_portal_gas_url')||''}catch(_){return ''}};
+  async function done(id,note){const url=gas();if(!url)return;const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'inboxDone',id,status:'done',note,by:'auto'}),redirect:'follow'});const d=await r.json().catch(()=>null);if(!d||d.ok===false)throw new Error((d&&d.error)||'inboxDone failed')}
+  async function importOne(r){
+    const file=await VRTInbox.fetchFile(r);
+    pendingFiles=[file]; await doImport();
+    if(!pendingRecs.length||pendingCutHolds){ pendingFiles=[];pendingRecs=[];renderFileList();document.getElementById('previewArea').style.display='none'; return false; }
+    const radios=[...document.querySelectorAll('input[name="dupMode"]')],prev=radios.find(x=>x.checked),m=radios.find(x=>x.value==='merge');
+    if(m) m.checked=true;
+    try{ const res=await confirmImport(); if(res===false) return false; } finally{ if(prev) prev.checked=true; }
+    return true;
+  }
+  async function run(){
+    try{ if(!window.VRTInbox||!gas()) return;
+      const last=Number(localStorage.getItem(LK)||0); if(Date.now()-last<10*60e3) return;
+      localStorage.setItem(LK,String(Date.now()));
+      await VRTInbox.refresh();
+      const list=(VRTInbox.rows||[]).filter(r=>r.module==='cuttingplan'&&(r.status==='pending'||r.status==='review')&&r.driveId&&!/需人工確認|needs confirmation|import failed/.test(r.note||''))
+        .sort((a,b)=>String(a.receivedAt||'').localeCompare(String(b.receivedAt||'')));
+      if(!list.length) return;
+      let ok=0;
+      for(const r of list){ try{ if(await importOne(r)){ await done(r.id,'裁剪計畫頁自動合併匯入 auto-merged'); ok++; } }catch(e){ console.warn('[Cut inbox auto]',r.fileName,e); } }
+      if(ok){ try{ window.VRTProdAutoSync&&VRTProdAutoSync.schedule('cuttingplan','import',{},1100); }catch(_){}
+        try{ hubSyncPlans(); }catch(_){}
+        const im=document.getElementById('importMsg'); if(im){ im.textContent='✓ 待匯入的裁剪計畫 '+ok+' 個檔已自動合併匯入（最新：'+getMaxDate(DB)+'）'; im.style.color='#059669'; }
+        const c=document.querySelector('.sec.on'); if(c) refreshSec(c.id.replace('sec-',''));
+      }
+      await VRTInbox.refresh();
+    }catch(e){ console.warn('[Cut inbox auto]',e); }
+  }
+  /* 等雲端計畫先拉完（自動同步 1.2 秒後開始），再處理待匯入 */
+  async function waitPulled(){ for(let i=0;i<45;i++){ const st=window.VRTProdAutoSync&&VRTProdAutoSync.state('cuttingplan'); if(DB.length&&!(st&&st.busy)) return true; await new Promise(r=>setTimeout(r,2000)); } return false; }
+  window.addEventListener('load',()=>setTimeout(async()=>{ if(await waitPulled()) run(); },6000),{once:true});
+})();</script>
 <script src="vrt-smart-import-v1.js?v=20261226.a"></script>
 <script src="../ac-ga-exp/shared/vrt-multi-filter.js?v=20261218.fold1"></script><script>window.VRTMulti&&VRTMulti.auto()</script>
 </body>
