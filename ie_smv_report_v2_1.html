@@ -91,7 +91,7 @@
 <script src="vrt-domain-sync-v39.js?v=20261216"></script>
 <script src="vrt-prod-storage-vnext.js?v=20261216"></script>
 <script src="vrt-io-v1.js?v=4.19.0"></script>
-<script src="vrt-smart-sync-v3.js?v=20261226.a"></script>
+<script src="vrt-smart-sync-v3.js?v=20261226.a"></script><script src="vrt-tool-store-v1.js?v=20261226.a"></script>
 <script src="vrt-auto-sync-v3.js?v=4.19.0"></script>
 <style>.import-summary43{position:sticky;top:0;z-index:2;background:#eef4ff;border:1px solid #aac5ee;border-radius:12px;padding:12px;display:flex;align-items:center;flex-wrap:wrap;gap:12px}.import-summary43 [role=alert]{color:#b91c1c;flex-basis:100%}.modal{max-height:92dvh;display:flex;flex-direction:column}.modal-body{min-height:0;overflow:auto}.modal-foot{flex-shrink:0;background:white}.modal-foot button{min-height:44px}</style><script src="vrt-theme-v1.js?v=20261216.5"></script>
 <style>.table-wrap table tr>th:first-child,.table-wrap table tr>td:first-child{position:sticky;left:0;background:var(--card,#fff);z-index:2;box-shadow:2px 0 3px #0002}.table-wrap table tr>th:first-child{z-index:3}#categoryFilter,#customerFilter{min-width:120px;max-height:100px}.field details.vrt-mf{min-width:150px}</style><link rel="icon" type="image/svg+xml" href="psj-w-brand.svg?v=20261220.1">
@@ -797,7 +797,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   </script>
 <script>
 (async()=>{const app=VRT_IE_SMV_APP;await app.ready;if(new URLSearchParams(location.search).get('import')==='queued'){const rows=await VRTDomain39.read('vrt_ie_smv_integrated_v2','state','import-handoff-v40')||[];if(rows.length){const ok=await app.handleFiles(rows.map(r=>({name:r.name,lastModified:r.lastModified,arrayBuffer:async()=>r.bytes})));if(ok)await VRTDomain39.write('vrt_ie_smv_integrated_v2',{state:{key:'import-handoff-v40',value:[]}})}}})().catch(e=>{console.error(e);alert('IE 匯入預覽失敗：'+e.message)});
-</script><script src="vrt-machine-register-v1.js?v=4.45.1"></script><script src="vrt-ie-balancing-v1.js?v=4.22.0"></script><style id="ieCompact44">/* v4.44（Paul 11/21：上方一堆介面擋住下方資料）手機：收起重複的頂端、篩選只留 日週月年＋搜尋，其他放「⚙️ 篩選」 */
+</script><script src="vrt-machine-register-v1.js?v=4.45.1"></script><script src="vrt-ie-balancing-v1.js?v=20261226.a"></script><style id="ieCompact44">/* v4.44（Paul 11/21：上方一堆介面擋住下方資料）手機：收起重複的頂端、篩選只留 日週月年＋搜尋，其他放「⚙️ 篩選」 */
 @media(max-width:760px){body.ie-emb>nav:first-of-type{display:none!important}.topbar .brand-sub,.topbar .tool-label{display:none}.topbar-inner{padding:6px 10px!important;gap:6px}.topbar .tool-btn{min-width:34px;padding:4px}
  body:not(.ie-fx) .filter-panel .field:not(.ie-keep){display:none!important}.filter-panel{padding:8px!important;gap:6px!important}.ie-fbtn{display:inline-flex!important}}
 .ie-fbtn{display:none;align-items:center;justify-content:center;border:1px solid #cbd5e1;background:#fff;border-radius:10px;padding:6px 10px;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}</style>

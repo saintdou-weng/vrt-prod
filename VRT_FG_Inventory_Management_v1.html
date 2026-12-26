@@ -2567,10 +2567,16 @@ window.tgSendDaily=async function(){
     if(!gasUrl){ el.textContent+=' · ⚠ 未設定 GAS URL'; el.className='vcp-status err'; }
   }
   function fgCloudMeta414(){const bal=unshipped().reduce((s,r)=>s+(Number(r.pcs)||0),0),recv=FG.map(r=>String(r.receiveDate||'')).filter(Boolean).sort(),ship=FG.map(r=>String(r.shipmentDate||'')).filter(Boolean).sort();return {summary:{balance:bal,records:FG.length,cartons:unshipped().length,lastReceiveDate:recv[recv.length-1]||'',lastShipmentDate:ship[ship.length-1]||''}}}
+  /* 2026-12-26 Paul（生產頁連不上檢查）：PO 交期參考（order_ref，工作表1）原本只存這台電腦，換電腦 PO 追蹤就空白。
+     現在跟 FG 同一個雲端模組一起上傳／下載：用 _vrtEntity:'fg.orderref' 標記（同 QC 的 KPI 列做法），下載時分開存回 order_ref，不算進 FG 庫存。 */
+  const OREF_ENT='fg.orderref';
+  function fgCloudRecs(){return FG.concat((ORDER_REF||[]).filter(r=>r&&r.key).map(r=>({...r,id:'oref|'+r.key,_vrtEntity:OREF_ENT})))}
+  async function fgApplyCloud(recs){const oref=[],fg=[];(recs||[]).forEach(r=>{if(r&&r._vrtEntity===OREF_ENT){const o={...r};delete o._vrtEntity;delete o.id;delete o._smartBucket;oref.push(o)}else if(r&&!r._vrtEntity)fg.push(r)});
+    FG=dedupFG(fg.map(r=>({...r,id:r.id||uid()})));await saveFG();if(oref.length){ORDER_REF=oref;await saveOrderRef()}updateHeader();renderDashboard();renderDbCard()}
   window.vcPush=async function(){
     if(!gasUrl){vcLog('請先填入 GAS URL','err');return;}vcSetBusy(true);
     try{
-      const res=await VRTSmartSync.push({url:gasUrl,tool:'fg',records:FG,meta:fgCloudMeta414(),onStatus:m=>vcLog(m,'i')});/* v4.14: data-derived meta, identical on pull (the old 'today' fields changed every day) */
+      const res=await VRTSmartSync.push({url:gasUrl,tool:'fg',records:fgCloudRecs(),meta:fgCloudMeta414(),onStatus:m=>vcLog(m,'i')});/* v4.14: data-derived meta, identical on pull (the old 'today' fields changed every day) */
       if(res&&res.needsPull){vcLog('⚠ 雲端有較新資料，請先拉取','err');return;}
       localStorage.setItem(LS_META,JSON.stringify({ts:Date.now(),count:FG.length,smart:true}));vcLog(`✓ 智慧推送 · 本機 ${FG.length} · 傳送 ${res.uploaded||0} · 未變 ${res.unchanged||0}`,'ok');vcShowStatus();
     }catch(e){vcLog('✗ 推送失敗：'+e.message,'err');}finally{vcSetBusy(false);}
@@ -2578,7 +2584,7 @@ window.tgSendDaily=async function(){
   window.vcPull=async function(){
     if(!gasUrl){vcLog('請先填入 GAS URL','err');return;}vcSetBusy(true);vcLog('智慧拉取：比對差異...','i');
     try{
-      const res=await VRTSmartSync.pull({url:gasUrl,tool:'fg',localRecords:FG,meta:fgCloudMeta414(),onStatus:m=>vcLog(m,'i'),apply:async recs=>{FG=dedupFG(recs.map(r=>({...r,id:r.id||uid()})));await saveFG();updateHeader();renderDashboard();renderDbCard();}});
+      const res=await VRTSmartSync.pull({url:gasUrl,tool:'fg',localRecords:fgCloudRecs(),meta:fgCloudMeta414(),onStatus:m=>vcLog(m,'i'),apply:fgApplyCloud});
       if(!res.ok){vcLog('雲端尚無 FG 資料','err');return;}localStorage.setItem(LS_META,JSON.stringify({ts:Date.now(),count:FG.length,smart:true}));vcLog(`✓ 智慧拉取 · ${FG.length} · 下載 ${res.downloaded||0} · 未變 ${res.unchanged||0}${res.pendingUpload?' · 待上傳 '+res.pendingUpload:''}`,'ok');vcShowStatus();
     }catch(e){vcLog('✗ 拉取失敗：'+e.message,'err');}finally{vcSetBusy(false);}
   };

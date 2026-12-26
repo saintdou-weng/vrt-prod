@@ -178,6 +178,8 @@ body{background:var(--bg);color:var(--t1);font-family:var(--ui);min-height:100vh
 </script>
 <script src="vrt-smart-sync-v3.js?v=20261226.a"></script>
 <script src="vrt-auto-sync-v3.js?v=4.19.0"></script>
+<script src="vrt-prod-storage-vnext.js?v=20261216"></script>
+<script src="vrt-tool-store-v1.js?v=20261226.a"></script>
 <!-- VRT SMART SYNC 3.2 persistent incremental baseline -->
 <script src="vrt-data-core-v39.js?v=4.19.0"></script>
 <script src="vrt-theme-v1.js?v=20261216.5"></script>
@@ -473,7 +475,7 @@ const _todayLocal=new Date(); const TODAY=`${_todayLocal.getFullYear()}-${String
 const PALETTE  = ['#1d6ec7','#059669','#d97706','#7c3aed','#0369a1','#dc2626','#db2777','#65a30d','#ea580c','#9333ea','#0d9488','#e11d48','#0891b2','#854d0e'];
 const MO       = {jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
 
-let ORDERS=[], CUT=[], SEW=[], STYLES=[], SMV_MAP={}, SMV_INFO='';
+let ORDERS=[], CUT=[], SEW=[], SEW_RAW=[], SEW_PICK=[], STYLES=[], SMV_MAP={}, SMV_INFO='';
 let PLAN=[]; let STYLE_IX=new Map(); let PLAN_VIEW='week', PLAN_PERIOD='';   // 排產產能（Production Plan 為唯一排程來源）
 let CUST_CLR={}, _CI=0, SCHED=null;
 
@@ -540,7 +542,11 @@ async function loadAll(){
     try{const d=await idbOpen('VRT_SewingProduction');primary=await idbAll(d,'daily_records');d.close();}catch(e){}
     if(!primary.length){try{const d=await idbOpen('SewingCloudProd');cloud=await idbAll(d,'cloud_records');d.close();}catch(e){}}
     if(!primary.length&&!cloud.length){try{legacy=JSON.parse(localStorage.getItem(SEW_LS)||'[]');}catch(e){legacy=[]}}
-    SEW=(primary.length?primary:cloud.length?cloud:legacy).filter(r=>r && Number(r.pieces||0)>0);
+    /* 2026-12-26：原本在這裡就把 0 件的列丟掉，雲端同步又拿這份去比對、寫回車縫資料庫 → 0 件的線（算效率要用的人數）被刪掉，車縫頁打開時就要重新上傳。
+       現在保留完整資料 SEW_RAW 給同步和日報；畫面用 SEW（只留有件數的）；SEW_PICK＝同一天只認一種來源（norm>target>dpo）。 */
+    SEW_RAW=(primary.length?primary:cloud.length?cloud:legacy).filter(r=>r);
+    SEW=SEW_RAW.filter(r=>Number(r.pieces||0)>0);
+    SEW_PICK=window.VRTVisualCore&&VRTVisualCore.sewing?VRTVisualCore.sewing(SEW):SEW;
     const src=primary.length?'VRT_SewingProduction':cloud.length?'Cloud cache':'legacy';
     setDot('d-sew',SEW.length?'ok':'warn');
     document.getElementById('l-sew').textContent=SEW.length?`車縫 ${SEW.length.toLocaleString()} 筆 · ${src}`:'車縫無資料（可按雲端「拉取全部」）';
@@ -646,8 +652,10 @@ function buildStyles(){
   const orderKeys=new Set(Object.keys(oM));
   // Cutting — only current order styles; historical orphan styles are ignored in this overview.
   const cM = {};
+  /* 2026-12-26：款號比訂單長（帶顏色/尺寸）時，跟訂單一樣用 resolveSk 對到排產款號，件數才不會變 0 */
+  const skOf=raw=>{const k=nsk(raw);return orderKeys.has(k)?k:resolveSk(raw)};
   CUT.filter(r=>r.src!=='ref'&&r.pieces>0).forEach(r=>{
-    const sk = nsk(r.styleNo); if(!sk||!orderKeys.has(sk)) return; if(r.date&&r.date<fromDate[sk]) return;
+    const sk = skOf(r.styleNo); if(!sk||!orderKeys.has(sk)) return; if(r.date&&r.date<fromDate[sk]) return;
     if(!cM[sk]) cM[sk]={pcs:0,dates:[],secs:new Set()};
     cM[sk].pcs += r.pieces;
     if(r.date)    cM[sk].dates.push(r.date);
@@ -677,7 +685,7 @@ function buildStyles(){
   })();
   const sM = {};
   _sewDedup.filter(r=>r.pieces>0).forEach(r=>{
-    const sk = nsk(r.styleNo); if(!sk||!orderKeys.has(sk)) return; if(r.date&&r.date<fromDate[sk]) return;
+    const sk = skOf(r.styleNo); if(!sk||!orderKeys.has(sk)) return; if(r.date&&r.date<fromDate[sk]) return;
     if(!sM[sk]) sM[sk]={pcs:0,dates:[],secs:new Set(),lines:new Set()};
     sM[sk].pcs += r.pieces;
     if(r.date)   sM[sk].dates.push(r.date);
@@ -723,7 +731,7 @@ const calcSt = (c,s,q) => s>=q&&q>0?'done' : s>0?'sew' : c>0?'cut' : 'none';
 // ══════════════════════════════════════════════════
 function histAvg(sk){
   const cutoff = addDays(TODAY,-90);
-  const recs   = SEW.filter(r=>nsk(r.styleNo)===sk && r.pieces>0 && r.date>=cutoff);
+  const recs   = SEW_PICK.filter(r=>nsk(r.styleNo)===sk && r.pieces>0 && r.date>=cutoff);
   if(!recs.length) return 0;
   const days = new Set(recs.map(r=>r.date)).size;
   return Math.round(recs.reduce((s,r)=>s+r.pieces,0)/days);
@@ -1119,7 +1127,7 @@ function showDetail(sk){
 
   const cutLines=CUT.filter(x=>nsk(x.styleNo)===sk&&x.src!=='ref'&&x.pieces>0).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
   const sewAgg={};
-  SEW.filter(x=>nsk(x.styleNo)===sk&&x.pieces>0).forEach(x=>{sewAgg[x.date]=(sewAgg[x.date]||0)+x.pieces;});
+  SEW_PICK.filter(x=>nsk(x.styleNo)===sk&&x.pieces>0).forEach(x=>{sewAgg[x.date]=(sewAgg[x.date]||0)+x.pieces;});
   const sewDays=Object.entries(sewAgg).sort((a,b)=>b[0].localeCompare(a[0]));
   const days=cap>0&&r.balance>0?Math.ceil(r.balance/cap):0;
 
@@ -1236,7 +1244,7 @@ let APS_X=null;function apsIdb(name,store,key){return new Promise(res=>{try{cons
 async function apsLoadX(){if(APS_X)return APS_X;const fp=await apsIdb('vrt_pocc_fabric_po_v1','lines')||[];let cs=await apsIdb('vrt_custstats_v31','data','current');if(!cs){try{cs=JSON.parse(localStorage.getItem('vrt_custstats_v31')||'null')}catch(_){cs=null}}
   const fabric=(fp||[]).map(r=>({po:[...(r.customerPORefs||[]),...(r.matchedPOs||[])],style:r.style||'',eta:r.expectedArrival||r.eta||r.fabArrival||'',actual:r.actualArrival||(/receiv|arriv|已到|到廠/i.test(r.shipStatus||'')?(r.expectedArrival||''):'')})).filter(r=>r.po.length&&(r.eta||r.actual));
   const custDetails=((cs&&cs.details)||[]).map(r=>({po:r.po,style:r.style,cuttingWip:r.cuttingWip,noFabric:r.noFabric,etd:r.etd}));APS_X={fabric,custDetails,fabRows:(fp||[]).length,csDate:cs&&cs.snapshotDate||''};return APS_X}
-function apsData(){const sew=window.VRTScheduleVariance?VRTScheduleVariance.pick(SEW).filter(r=>String(r.date||'')>='2026-06-01'):Object.values(VRTDailyReport.helpers.sewPick(SEW)).flat();const X=APS_X||{};return VRTAPS.build({sewing:sew,plan:PLAN,styles:STYLES,resolveSk:resolveSk,today:TODAY,fabric:X.fabric||[],custDetails:X.custDetails||[]})}
+function apsData(){const sew=window.VRTScheduleVariance?VRTScheduleVariance.pick(SEW).filter(r=>String(r.date||'')>=addDays(TODAY,-180)):Object.values(VRTDailyReport.helpers.sewPick(SEW)).flat();const X=APS_X||{};return VRTAPS.build({sewing:sew,plan:PLAN,styles:STYLES,resolveSk:resolveSk,today:TODAY,fabric:X.fabric||[],custDetails:X.custDetails||[]})}
 let APS_TRY=0;function apsOpen(){const el=document.getElementById('aps-root');if(!el||!window.VRTAPS)return;if(!PLAN.length||!SEW.length){el.innerHTML='<div class="card" style="padding:16px">⏳ 排產和車縫資料還在讀取，讀完會自動顯示…</div>';if(APS_TRY++<20)setTimeout(apsOpen,2000);return}APS_TRY=0;if(!APS_X){el.innerHTML='<div class="card" style="padding:16px">⏳ 讀取布料到廠與裁片資料…</div>';apsLoadX().then(apsOpen,()=>{APS_X={fabric:[],custDetails:[]};apsOpen()});return}try{window.APS_B=apsData();VRTAPS.render(el,window.APS_B)}catch(e){el.innerHTML='<div class="card" style="padding:16px">AI 排單比對算不出來：'+String(e&&e.message||e)+'</div>'}}
 function rebuildAndRender(){try{const pa=document.getElementById('pane-aps');if(pa&&pa.classList.contains('on'))setTimeout(apsOpen,50)}catch(_){}SCHED=buildSchedule();fillPlanPeriodSelect();renderGantt();renderQueue();}
 function setL(m){document.getElementById('loading').style.display='flex';document.getElementById('lmsg').textContent=m;}
@@ -1322,7 +1330,7 @@ window.addEventListener('DOMContentLoaded',()=>loadAll());
 
   window.vcPullAll = async function(){
     if(!gasUrl){vcProdLog('請先填入 GAS URL','err');return;}const btn=document.getElementById('vcPullAllBtn');btn.disabled=true;btn.innerHTML='<span class="vcSpin">⏳</span> 增量拉取中...';
-    const tools=[{name:'車縫',key:'sewing',local:()=>SEW,write:async(recs,meta)=>writeSewing({records:recs,eff:meta&&meta.eff||[]})},{name:'裁剪',key:'cutting',local:()=>CUT,write:async(recs,meta)=>writeCutting({records:recs})},{name:'訂單',key:'orders',local:()=>ORDERS,write:async(recs,meta)=>writeOrders({records:recs,idbData:{...(meta&&meta.idbData||{}),po_lines:recs},lsKeys:meta&&meta.lsKeys||{}})}];
+    const tools=[{name:'車縫',key:'sewing',local:()=>SEW_RAW,write:async(recs,meta)=>writeSewing({records:recs,eff:meta&&meta.eff||[]})},{name:'裁剪',key:'cutting',local:()=>CUT,write:async(recs,meta)=>writeCutting({records:recs})},{name:'訂單',key:'orders',local:()=>ORDERS,write:async(recs,meta)=>writeOrders({records:recs,idbData:{...(meta&&meta.idbData||{}),po_lines:recs},lsKeys:meta&&meta.lsKeys||{}})}];
     let anyOk=false,changed=0;for(const t of tools){vcProdLog(`增量拉取 ${t.name}...`,'i');try{const res=await VRTSmartSync.pull({url:gasUrl,tool:t.key,localRecords:t.local()||[],onStatus:m=>vcProdLog(`${t.name} · ${m}`,'i'),apply:async(recs,meta)=>{await t.write(recs,meta)}});if(!res.ok){vcProdLog(`${t.name}：雲端無資料`,'err');continue;}vcProdLog(`✓ ${t.name} · 下載 ${res.downloaded||0} · 未變 ${res.unchanged||0}${res.pendingUpload?' · 待上傳 '+res.pendingUpload:''}`,'ok');anyOk=true;changed+=Number(res.downloaded||0)}catch(e){vcProdLog(`✗ ${t.name}：${e.message}`,'err')}}
     if(changed>0){vcProdLog(`完成 · 有 ${changed} 筆變更，更新畫面...`,'i');await refresh()}else if(anyOk)vcProdLog('已是最新 · 不重新讀取大型 DB','ok');btn.disabled=false;btn.innerHTML='⬇ 拉取全部（車縫＋裁剪＋訂單）';
   };
@@ -1333,7 +1341,7 @@ window.addEventListener('DOMContentLoaded',()=>loadAll());
   window.vcAutoPullOverview = async function(){
     gasUrl=gasUrl||localStorage.getItem(LS_GAS)||'';if(!gasUrl)return false;
     const tools=[
-      {name:'車縫',key:'sewing',local:()=>SEW,meta:()=>({}),write:async(recs,meta)=>writeSewing({records:recs,eff:meta&&meta.eff||[]})},
+      {name:'車縫',key:'sewing',local:()=>SEW_RAW,meta:()=>({}),write:async(recs,meta)=>writeSewing({records:recs,eff:meta&&meta.eff||[]})},
       {name:'裁剪',key:'cutting',local:()=>CUT,meta:()=>({}),write:async(recs,meta)=>writeCutting({records:recs})},
       {name:'訂單',key:'orders',local:()=>ORDERS,meta:()=>({}),write:async(recs,meta)=>writeOrders({records:recs,idbData:{...(meta&&meta.idbData||{}),po_lines:recs},lsKeys:meta&&meta.lsKeys||{}})}
     ];
@@ -1341,6 +1349,8 @@ window.addEventListener('DOMContentLoaded',()=>loadAll());
     // v4.14: use the owner module's tab lock (sewing / cutting / orders) so this read-only dashboard never syncs while that module is syncing
     const A=window.VRTProdAutoSync;
     for(const x of tools){if(A&&A.lock&&!A.lock(x.key)){console.warn('[Overview auto '+x.key+'] owner module is syncing in another tab; skipped');continue}try{const res=await VRTSmartSync.pull({url:gasUrl,tool:x.key,localRecords:x.local()||[],onStatus:m=>VRTSmartSync.status('pull',x.name+' · '+m,'busy'),apply:async(recs,meta)=>{await x.write(recs,meta)}});if(res&&res.ok){ok=true;changed+=Number(res.downloaded||0)}}catch(e){console.warn('[Overview auto '+x.key+']',e)}finally{if(A&&A.unlock)A.unlock(x.key)}}
+    /* 2026-12-26：排單、QC、出貨原本只讀這台電腦 → 新電腦是空的、日報算成 0。這裡一起從雲端補（只下載，30 分鐘內拉過跳過） */
+    try{if(window.VRTToolStore){const r=await VRTToolStore.ensure(['prodplan','qc','shipping'],{maxAgeMin:30});if(r.changed){ok=true;changed++}}}catch(e){console.warn('[Overview auto prodplan/qc/shipping]',e)}
     // Important: identical cloud data must NOT trigger a second full 72k/18k DB reload.
     if(changed>0)await refresh();else document.getElementById('updated').textContent='雲端已檢查：無新資料 · '+new Date().toLocaleTimeString('zh-TW');
     return ok;
@@ -1458,7 +1468,7 @@ window.addEventListener('DOMContentLoaded',()=>loadAll());
 
 <script src="vrt-daily-report-v1.js?v=20261221"></script>
 <script src="vrt-report-style-v1.js?v=20261223.1"></script>
-<script src="vrt-schedule-variance-v1.js?v=20261216"></script>
+<script src="vrt-schedule-variance-v1.js?v=20261226.a"></script>
 <script src="vrt-schedule-learning-v1.js?v=20261208.1"></script>
 <script src="vrt-aps-v1.js?v=20261216"></script>
 <script>
@@ -1482,7 +1492,7 @@ window.addEventListener('DOMContentLoaded',()=>loadAll());
     const m=await readAll('vrt_spareparts','meta','maintenance39'),mv=(m&&m.v)||{};
     const shipping=await readAll('VRT_Shipping','shipping_records');
     let cs=await readAll('vrt_custstats_v31','data','current');if(!cs){try{cs=JSON.parse(localStorage.getItem('vrt_custstats_v31')||'null')}catch(_){cs=null}}
-    return {sewing:SEW,cutting:CUT,styles:STYLES,prodplan:PLAN,smvMap:SMV_MAP||null,qc:{records:qcRecords,kpi:qcKpi},spareparts:{needle:(mv.needleChanges||[]).filter(r=>!r.deleted),part:(mv.partChanges||[]).filter(r=>!r.deleted)},shipping:shipping||[],custstats:cs||{}};
+    return {sewing:SEW_RAW,cutting:CUT,styles:STYLES,prodplan:PLAN,smvMap:SMV_MAP||null,qc:{records:qcRecords,kpi:qcKpi},spareparts:{needle:(mv.needleChanges||[]).filter(r=>!r.deleted),part:(mv.partChanges||[]).filter(r=>!r.deleted)},shipping:shipping||[],custstats:cs||{}};
   }
   const sewDates=()=>{const S=VRTDailyReport.helpers.sewPick(SEW);return Object.keys(S).filter(d=>d<=TODAY).sort().reverse()};
   const curMode=()=>{const e=$('drPeriod');return e&&(e.value==='week'||e.value==='plan')?e.value:'day'};const curPeriod=()=>curMode()==='day'?'day':'week';const curKind=()=>curMode()==='plan'?'plan':'eff';
@@ -1537,7 +1547,7 @@ window.addEventListener('DOMContentLoaded',()=>loadAll());
   window.drWord=function(){const rep=DR_CUR;if(!rep)return;const html=VRTDailyReport.docHtml(rep.facts,(rep.ai&&rep.ai.ok?rep.ai.text+'\n\n— 規則版 Rule-based —\n':'')+rep.text);const blob=new Blob(['\ufeff'+html],{type:'application/msword;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.setAttribute('download',(modeOfKey(rep.date)==='plan'?'VRT_WeeklyLoading_':modeOfKey(rep.date)==='week'?'VRT_WeeklyEfficiency_':'VRT_DailyReport_')+rep.date.replace(/-plan$/,'')+'.doc');document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);status('已匯出 Word（.doc）')};
   window.drCopy=async function(){const rep=DR_CUR;if(!rep)return;try{let text=rep.ai&&rep.ai.ok?rep.ai.text:rep.text;if(window.VRTScheduleVariance&&rep.facts.scheduleVariance)text=VRTScheduleVariance.merge(text,rep.facts.scheduleVariance,{lang:curLang()});await navigator.clipboard.writeText(text);status('已複製')}catch(e){status('無法複製',false)}};
   /* auto: once per data date, right after the page has loaded its data (no Telegram send here — the ✈️ button or the GAS 10:00 job does that) */
-  window.drAutoGenerate=async function(){if(DR_AUTO_DONE||!SEW.length)return;DR_AUTO_DONE=true;try{const d=sewDates()[0];if(!d)return;const have=await drGet(d);if(have)return;await drGenerate(d,{silent:true});const tb=$('tb-daily');if(tb)tb.textContent='📰 生產日報 ●'}catch(e){console.warn('[daily] auto',e)}};
+  window.drAutoGenerate=async function(){if(DR_AUTO_DONE||!SEW.length)return;DR_AUTO_DONE=true;try{/* 2026-12-26：先把排單、QC、出貨從雲端補齊再產生，避免這台沒資料時存成 0 的日報 */if(window.VRTToolStore){try{const r=await VRTToolStore.ensure(['prodplan','qc','shipping'],{maxAgeMin:30});if(r.changed&&typeof refresh==='function')await refresh()}catch(_){}}const d=sewDates()[0];if(!d)return;const have=await drGet(d);if(have)return;await drGenerate(d,{silent:true});const tb=$('tb-daily');if(tb)tb.textContent='📰 生產日報 ●'}catch(e){console.warn('[daily] auto',e)}};
   const _hideL=window.hideL;window.hideL=function(){_hideL.apply(this,arguments);setTimeout(()=>{try{drAutoGenerate()}catch(_){}},50)};
 })();
 </script>

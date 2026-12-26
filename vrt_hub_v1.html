@@ -7,6 +7,7 @@
 <title>PSJ 生產平台</title>
 <script src="vrt-deploy-config.js?v=20261216"></script>
 <script src="vrt-platform-v40.js?v=4.60.8"></script>
+<script src="vrt-tool-store-v1.js?v=20261226.a"></script>
 <script>window.HUB_DEFER=/^#open=/.test(location.hash||'');/* 先套主題，免得閃一下 */(function(){var t='';try{t=localStorage.getItem('vrt_theme')||''}catch(e){}if(!t)t=(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';document.documentElement.setAttribute('data-theme',t)})();</script>
 <script src="vrt-theme-v1.js?v=20261216.5"></script>
 <script src="vrt-item-photos-v1.js?v=20261226.a"></script>
@@ -344,7 +345,9 @@ async function loadTool(tool,keep){
       const b=await fetch(G+'?action=smartBucket&tool='+tool+'&bucket='+encodeURIComponent(k)+'&hash='+encodeURIComponent(H[k]),{redirect:'follow'}).then(r=>r.json());
       if(!b.data||!Array.isArray(b.data.records))throw Error('雲端資料讀取失敗 / Invalid cloud bucket: '+tool+' '+k);c.b[k]=b.data.records.map(r=>r._vrtValue||r);if(await idb.set('tb#'+tool+'#'+k,c.b[k])!==null){IX.h[k]=H[k];ch=true}}));
     if(ch){const IX2=(await idb.get('tix#'+tool))||{h:{}};Object.assign(IX2.h,IX.h);idb.set('tix#'+tool,IX2).catch(()=>{})}
-    return {rows:want.flatMap(k=>c.b[k]||[]),updatedAt:d.updatedAt,summary:d.summary||{}}})().catch(e=>{delete memo[mk];throw e});
+    /* 2026-12-26 Paul（生產頁連不上檢查）：車縫同一天只認一種來源（日報明細＞週報＞目標＞Daily Output），裁剪不算週報彙總列，避免件數重複加（同首頁、裁剪頁的規則） */
+    let rows=want.flatMap(k=>c.b[k]||[]);if(window.VRTToolStore){if(tool==='sewing')rows=VRTToolStore.sewPick(rows);else if(tool==='cutting')rows=rows.filter(r=>r&&r.src!=='ref'&&r.src!=='summary'&&r.lineNo!=='Weekly Report'&&r.lineNo!=='Monthly Summary'&&r.lineNo!=='Summary')}
+    return {rows,updatedAt:d.updatedAt,summary:d.summary||{}}})().catch(e=>{delete memo[mk];throw e});
 }
 const monthsBack=n=>{const out=[];const d=new Date();for(let i=0;i<n;i++){const x=new Date(d.getFullYear(),d.getMonth()-i,1);out.push(x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0'))}return out};
 const keepMonths=n=>{const ms=monthsBack(n);return new Function('k','return '+JSON.stringify(ms)+'.some(m=>k.indexOf(m)>=0)')};

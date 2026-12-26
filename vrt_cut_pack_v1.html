@@ -4,7 +4,7 @@
 <script src="vrt-dialog-v1.js?v=20261216"></script><script src="vrt-i18n-v1.js?v=20261216"></script>
 <script src="vrt-deploy-config.js?v=20261216"></script><script src="vrt-platform-v40.js?v=4.60.8"></script>
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="vrt-prod-storage-vnext.js?v=20261216"></script><script src="vrt-smart-sync-v3.js?v=20261226.a"></script>
+<script src="vrt-prod-storage-vnext.js?v=20261216"></script><script src="vrt-smart-sync-v3.js?v=20261226.a"></script><script src="vrt-tool-store-v1.js?v=20261226.a"></script>
 <style>
 :root{--bg:#f5f7fb;--card:#fff;--ink:#0f172a;--mut:#64748b;--line:#e2e8f0;--acc:#2563eb;--ok:#16a34a;--warn:#d97706;--bad:#dc2626;--pk:#7c3aed;--ct:#0891b2}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:"Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif;font-size:14px}
@@ -135,7 +135,10 @@ function prevRange(){const[s,e]=range();if(PER==='day'){const p=addD(s,-1);retur
 function shift(n){const d=D(ANCHOR);if(PER==='day')d.setDate(d.getDate()+n);else if(PER==='week')d.setDate(d.getDate()+7*n);else if(PER==='month')d.setMonth(d.getMonth()+n);else d.setFullYear(d.getFullYear()+n);ANCHOR=ymd(d);$('#anchor').value=ANCHOR;render()}
 const inR=(r,[s,e])=>r.date>=s&&r.date<=e;const match=r=>(!LINE||r.line===LINE)&&(!Q||[r.style,r.po,r.selfkey,r.fabric,r.color].some(v=>String(v||'').toLowerCase().includes(Q)));
 /* ── sewing (read-only, from the sewing module on this computer) ── */
-let SEW=null;function sewRows(){if(SEW)return Promise.resolve(SEW);return new Promise(res=>{let q;try{q=indexedDB.open('VRT_SewingProduction')}catch(e){return res(SEW=[])}q.onupgradeneeded=e=>{try{e.target.transaction.abort()}catch(_){}res(SEW=[])};q.onsuccess=()=>{const d=q.result;if(!d.objectStoreNames.contains('daily_records')){d.close();return res(SEW=[])}const r=d.transaction('daily_records').objectStore('daily_records').getAll();r.onsuccess=()=>{SEW=(r.result||[]).map(x=>({date:String(x.date||'').slice(0,10),line:normLine(x.lineNo),style:String(x.styleNo||''),pcs:+x.pieces||0,section:String(x.section||'')}));d.close();res(SEW)};r.onerror=()=>res(SEW=[])};q.onerror=()=>res(SEW=[])})}
+let SEW=null;function sewRows(){if(SEW)return Promise.resolve(SEW);return new Promise(res=>{let q;try{q=indexedDB.open('VRT_SewingProduction')}catch(e){return res(SEW=[])}q.onupgradeneeded=e=>{try{e.target.transaction.abort()}catch(_){}res(SEW=[])};q.onsuccess=()=>{const d=q.result;if(!d.objectStoreNames.contains('daily_records')){d.close();return res(SEW=[])}const r=d.transaction('daily_records').objectStore('daily_records').getAll();r.onsuccess=()=>{SEW=((window.VRTToolStore?VRTToolStore.sewPick(r.result||[]):(r.result||[]))).map(x=>({date:String(x.date||'').slice(0,10),line:normLine(x.lineNo),style:String(x.styleNo||''),pcs:+x.pieces||0,section:String(x.section||'')}));d.close();res(SEW)};r.onerror=()=>res(SEW=[])};q.onerror=()=>res(SEW=[])})}
+/* 2026-12-26 Paul（生產頁連不上檢查）：車好件數原本只讀這台電腦的車縫資料（換電腦是 0），而且日報＋週報＋目標同一天重複加。
+   現在用共用規則同一天只認一種來源；這台沒有車縫資料或太久沒拉，就在背景從雲端補（只下載），補完重畫。 */
+async function sewFill(){if(!window.VRTToolStore)return;try{const r=await VRTToolStore.ensure(['sewing'],{maxAgeMin:60});if(r.changed){SEW=null;render()}}catch(e){console.warn('[cutpack] 補車縫失敗',e)}}
 /* ── views ── */
 const kpi=(v,l,s,col)=>`<div class="kpi"><div class="v"${col?` style="color:${col}"`:''}>${v}</div><div class="l">${l}</div>${s?`<div class="s">${s}</div>`:''}</div>`;
 const delta=(a,b)=>{if(!b)return '';const p=(a-b)/b;return `<span style="color:${p>=0?'var(--ok)':'var(--bad)'}">${p>=0?'▲':'▼'} ${Math.abs(p*100).toFixed(0)}%</span> 比上期`};
@@ -190,7 +193,7 @@ function wire(){$('#anchor').value=ANCHOR;$('#per').onclick=e=>{const b=e.target
   $('#bPush').onclick=()=>push(false);$('#bPull').onclick=pull}
 async function importFiles(files){msg('讀取中…');const res=await readFiles(files);msg('');await render();preview(res);return res}
 window.VRTCutPack={version:VER,importFiles,commit,get:()=>({PACK,CUT,META}),_pure:{parsePacking,parseCutting,parseMsgAtts,kindOf,cellDate}};
-(async()=>{wire();await load();const last=[...PACK,...CUT].map(r=>r.date).sort().pop();if(last){ANCHOR=last;$('#anchor').value=last}await render();if(window.VRTSmartSync&&(PACK.length+CUT.length)===0)pull()})();
+(async()=>{wire();await load();const last=[...PACK,...CUT].map(r=>r.date).sort().pop();if(last){ANCHOR=last;$('#anchor').value=last}await render();if(window.VRTSmartSync&&(PACK.length+CUT.length)===0)pull();setTimeout(sewFill,1500)})();
 })();
 </script>
 <script src="vrt-inbox-v1.js?v=20261225.c"></script><script>try{VRTInbox.init({module:"cutpack",label:"✂️📦 裁剪用布＋裝箱",feed:f=>VRTCutPack.importFiles([f]),feedAll:fs=>VRTCutPack.importFiles(fs)})}catch(e){console.warn("VRTInbox init",e)}</script>

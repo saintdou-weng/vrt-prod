@@ -181,6 +181,7 @@ body{font-family:"Microsoft JhengHei","Noto Sans TC",sans-serif;background:#0f16
 <script src="vrt-domain-sync-v39.js?v=20261216"></script>
 <script src="vrt-smart-sync-v3.js?v=20261226.a"></script>
 <script src="vrt-auto-sync-v3.js?v=4.19.0"></script>
+<script>window.VRT_TOOLSTORE_GLOBALS=true;</script><script src="vrt-tool-store-v1.js?v=20261226.a"></script>
 <!-- VRT SMART SYNC 3.2 persistent incremental baseline -->
 <link rel="icon" type="image/svg+xml" href="psj-w-brand.svg?v=20261220.1">
 <style>/* 12/20：頁尾 Report Reference 讓開右下角的「到頂／到底」浮動鈕 */body #vrtRRRow{padding-inline-end:72px}</style>
@@ -628,73 +629,7 @@ details.oldpages>summary::before{content:'▸ ';}details.oldpages[open]>summary:
 const LS_GAS = 'vrt_portal_gas_url';
 let gasUrl = localStorage.getItem(LS_GAS) || '';
 
-// ─── DATA DEFINITIONS (how to read/write each tool) ────────
-const TOOLS = {
-  // v4.14: same cloud layout as vrt-qc-v42.js — records + KPI rows (kpi_YYYY-MM buckets) + source METADATA only (never the base64
-  // attachment); on write the local attachments are kept and merged with the cloud metadata, KPI rows land in their own store.
-  qc:{read:async()=>{const records=await VRTProdStorage.all('VRT_FinalQC','records',{keyPath:'id'}),kpi=await VRTProdStorage.all('VRT_FinalQC','kpi',{keyPath:'id'}),sources=await VRTProdStorage.all('VRT_FinalQC','sources',{keyPath:'id'});const rows=records.concat(kpi.map(k=>({...k,_vrtEntity:'qc.kpi',_smartBucket:'kpi_'+String(k.date||'').slice(0,7)})),sources.map(s=>({id:s.id,_vrtEntity:'qc.source',_vrtValue:{id:s.id,name:s.name,size:s.size,hash:s.hash||s.id,updatedAt:s.updatedAt||'',hasLocalAttachment:!!s.base64}})));return{tool:'qc',records:rows,recordCount:rows.length,schemaVersion:413,sourceAttachmentPolicy:'metadata-only'}},
-      write:async data=>{const rows=data.records||[];const plain=rows.filter(r=>!r._vrtEntity),kpi=rows.filter(r=>r._vrtEntity==='qc.kpi').map(r=>{const k={...(r._vrtValue||r)};delete k._vrtEntity;delete k._smartBucket;delete k._vrtValue;return k}),srcMeta=rows.filter(r=>r._vrtEntity==='qc.source').map(r=>r._vrtValue).filter(Boolean);
-        await VRTProdStorage.replaceAll('VRT_FinalQC','records',plain,{keyPath:'id'});if(kpi.length||rows.some(r=>r._vrtEntity==='qc.kpi'))await VRTProdStorage.replaceAll('VRT_FinalQC','kpi',kpi,{keyPath:'id'});
-        const local=await VRTProdStorage.all('VRT_FinalQC','sources',{keyPath:'id'}),byId=new Map(local.map(s=>[s.id,s]));const merged=srcMeta.map(m=>{const l=byId.get(m.id);return l?{...l,name:m.name||l.name,size:m.size||l.size,hash:m.hash||l.hash,updatedAt:m.updatedAt||l.updatedAt}:{id:m.id,name:m.name,size:m.size,hash:m.hash,updatedAt:m.updatedAt||''}});for(const l of local)if(!srcMeta.some(m=>m.id===l.id))merged.push(l);
-        await VRTProdStorage.replaceAll('VRT_FinalQC','sources',merged,{keyPath:'id'});return rows.length}},
-  sewing:{
-    read:async()=>{const recs=await idbGetAll('VRT_SewingProduction',1,'daily_records'),eff=await idbGetAll('VRT_SewingProduction',1,'eff_records');if(!recs.length)return null;return{tool:'sewing',recordCount:recs.length,records:recs,eff,summary:{source:'VRT_SewingProduction'}}},
-    write:async data=>{let recs=Array.isArray(data.records)?data.records:[];if(!recs.length&&data.lsKeys?.sewing_prod_v1)try{recs=JSON.parse(data.lsKeys.sewing_prod_v1)}catch(_){};if(!recs.length)return 0;await idbReplaceAll('VRT_SewingProduction',1,'daily_records',recs);if(Array.isArray(data.eff))await idbReplaceAll('VRT_SewingProduction',1,'eff_records',data.eff);try{localStorage.setItem('vrt_sewing_record_count',String(recs.length));localStorage.setItem('vrt_sewing_max_date',recs.reduce((m,r)=>String(r.date||'')>m?String(r.date||''):m,''))}catch(_){}return recs.length}
-  },
-  cutting:{
-    read:async()=>{const recs=await idbGetAll('CuttingProd',2,'cutting_records');return recs.length?{tool:'cutting',recordCount:recs.length,records:recs}:null},
-    write:async data=>{const recs=Array.isArray(data.records)?data.records:(data.idbStore?.records||[]);if(!recs.length)return 0;return await idbReplaceAll('CuttingProd',2,'cutting_records',recs)}
-  },
-  orders:{
-    read:async()=>{const po=await idbGetAll('FactoryDB',15,'po_lines');if(!po.length)return null;const hdr=await idbGetAll('FactoryDB',15,'po_headers'),wk=await idbGetAll('FactoryDB',15,'weekly_snapshots'),imp=await idbGetAll('FactoryDB',15,'order_imports'),aud=await idbGetAll('FactoryDB',15,'parse_audit');return{tool:'orders',recordCount:po.length,records:po,lsKeys:{orderSetsV3:localStorage.getItem('orderSetsV3')||'{}'},idbData:{po_headers:hdr,weekly_snapshots:wk,order_imports:imp,parse_audit:aud},summary:{weeklySnapshots:wk.length}}},
-    write:async data=>{const id=Object.assign({},data.idbData||{});if(Array.isArray(data.records))id.po_lines=data.records;for(const [k,v] of Object.entries(id))if(Array.isArray(v))await idbReplaceAll('FactoryDB',15,k,v);if(data.lsKeys?.orderSetsV3)try{localStorage.setItem('orderSetsV3',data.lsKeys.orderSetsV3)}catch(_){}return (id.po_lines||[]).length}
-  },
-  shipping:{read:async()=>{const recs=await idbGetAll('VRT_Shipping',1,'shipping_records'),meta=await idbKvGet('VRT_Shipping',1,'shipping_meta','state');return recs.length?{tool:'shipping',recordCount:recs.length,records:recs,summary:{filename:meta?.filename||'',savedAt:meta?.savedAt||''}}:null},write:async data=>{const recs=Array.isArray(data.records)?data.records:[];if(!recs.length)return 0;await idbReplaceAll('VRT_Shipping',1,'shipping_records',recs);await idbKvPut('VRT_Shipping',1,'shipping_meta','state',{filename:'Cloud',savedAt:new Date().toISOString(),count:recs.length});return recs.length}},
-  smv:{
-    read:async()=>{const d=await VRTDomain39.readDomain('smv'),records=VRTDomain39.pack('smv',d);return{tool:'smv',recordCount:records.length,records,...VRTDomain39.metaFor('smv',d)}},
-    write:async data=>{await VRTDomain39.apply('smv',data.records||[],data);return(data.records||[]).length}
-  },
-  cuttingplan:{
-    read:async()=>{const recs=await idbGetAll('CuttingProd',2,'plan_records');return recs.length?{tool:'cuttingplan',recordCount:recs.length,records:recs}:null},
-    write:async data=>{const recs=Array.isArray(data.records)?data.records:[];if(!recs.length)return 0;return await idbReplaceAll('CuttingProd',2,'plan_records',recs)}
-  },
-  podelivery:{
-    read:async()=>{let recs=await idbGetAll('vrt_pocc_db',1,'records');if(!recs.length)try{recs=JSON.parse(localStorage.getItem('vrt_pocc_records')||'[]')}catch(_){};return recs.length?{tool:'podelivery',recordCount:recs.length,records:recs}:null},
-    write:async data=>{const recs=Array.isArray(data.records)?data.records:[];if(!recs.length)return 0;await idbReplaceAll('vrt_pocc_db',1,'records',recs);return recs.length}
-  },
-  bom:{
-    read:async()=>{let raw=await idbKvGet('vrt_bom2_v1',1,'kv','state');if(!raw){const ls=localStorage.getItem('vrt_bom2_state');if(ls&&ls.indexOf('_idbOnly')<0)raw=ls}if(!raw)return null;let cnt=1;try{const st=typeof raw==='string'?JSON.parse(raw):raw;cnt=(st.styles||st.boms||st.items||[]).length||1;raw=typeof raw==='string'?raw:JSON.stringify(raw)}catch(_){}return{tool:'bom',recordCount:cnt,bomState:raw}},
-    write:async data=>{const raw=data.bomState;if(!raw)return 0;await idbKvPut('vrt_bom2_v1',1,'kv','state',raw);try{localStorage.setItem('vrt_bom2_state',JSON.stringify({_idbOnly:true,count:data.recordCount||1}))}catch(_){}return data.recordCount||1}
-  },
-  fg:{
-    read:async()=>{const recs=await idbGetAll('VRT_FGInventory',1,'fg_records');return recs.length?{tool:'fg',recordCount:recs.length,records:recs}:null},
-    write:async data=>{const recs=Array.isArray(data.records)?data.records:[];if(!recs.length)return 0;return await idbReplaceAll('VRT_FGInventory',1,'fg_records',recs)}
-  },
-  spareparts:{
-    read:async()=>{const d=await VRTDomain39.readDomain('spareparts'),records=VRTDomain39.pack('spareparts',d);return{tool:'spareparts',recordCount:records.length,records,...VRTDomain39.metaFor('spareparts',d)}},
-    write:async data=>{await VRTDomain39.apply('spareparts',data.records||[],data);return(data.records||[]).length}
-  },
-  prodplan:{
-    read:async()=>{const recs=await idbGetAll('VRT_ProductionPlan',1,'plan_records'),m=await idbKvGet('VRT_ProductionPlan',1,'plan_meta','state');return recs.length?{tool:'prodplan',recordCount:recs.length,records:recs,planVersions:m?.versions||[],summary:{source:m?.source||''}}:null},
-    write:async data=>{const recs=Array.isArray(data.records)?data.records:[];if(!recs.length)return 0;await idbReplaceAll('VRT_ProductionPlan',1,'plan_records',recs);await idbKvPut('VRT_ProductionPlan',1,'plan_meta','state',{source:'Cloud',savedAt:new Date().toISOString(),versions:Array.isArray(data.planVersions)?data.planVersions:[]});return recs.length}
-  },
-  custstats:{
-    read:async()=>{const st=await idbKvGet('vrt_custstats_v31',1,'data','current');if(!st||!Array.isArray(st.details)||!st.details.length)return null;const head=Object.assign({},st,{details:[]});return{tool:'custstats',recordCount:st.details.length,records:st.details,idbData:{custSummary:head},summary:{orderQty:st.overall?.orderQty||0,balanceQty:st.overall?.balanceQty||0}}},
-    write:async data=>{const recs=Array.isArray(data.records)?data.records:[],head=data.idbData?.custSummary||data.summaryData||{};if(!recs.length&&!head.overall)return 0;const st=Object.assign({},head,{details:recs,source:'Cloud',savedAt:new Date().toISOString()});await idbKvPut('vrt_custstats_v31',1,'data','current',st);return recs.length}
-  },
-  fabric:{
-    read:async()=>{let st=await idbKvGet('VRT_FabricStockDB',1,'app','state');if(!st){try{st=JSON.parse(localStorage.getItem('vrt_fabric_stock_v1')||'null')}catch(_){}}if(!st)return null;const recs=[...(st.movements||[]).map(r=>({...r,stockType:'fabric_movement'})),...(st.tombstones||[]).map(r=>({...r,stockType:'tombstone',deleted:true})),...(st.current||[]).map(r=>Object.assign({},r,{stockType:'current'})),...(st.old||[]).map(r=>Object.assign({},r,{stockType:'old_usage'})),...(st.accessory||[]).map(r=>Object.assign({},r,{stockType:'accessory'}))];return{tool:'fabricstock',recordCount:recs.length,records:recs,idbData:{fabricMeta:{savedAt:st.savedAt||'',sourceFiles:st.sourceFiles||[]}},summary:{current:(st.current||[]).length,old:(st.old||[]).length,accessory:(st.accessory||[]).length}}},
-    write:async data=>{const recs=Array.isArray(data.records)?data.records:[],prior=await idbKvGet('VRT_FabricStockDB',1,'app','state')||{},st={...prior,...data.idbData?.fabricMeta};const merge=(a,b)=>{const m=new Map((a||[]).map(r=>[r.id||JSON.stringify(r),r]));for(const r of b){const k=r.id||JSON.stringify(r),old=m.get(k);if(!old||String(r.updatedAt||r.deletedAt||'')>=String(old.updatedAt||old.deletedAt||''))m.set(k,r)}return [...m.values()]};st.tombstones=merge(prior.tombstones,recs.filter(r=>r.deleted));const dead=new Set(st.tombstones.map(r=>r.id));for(const [key,type] of [['current','current'],['old','old_usage'],['accessory','accessory'],['movements','fabric_movement']])st[key]=merge(prior[key],recs.filter(r=>r.stockType===type&&!r.deleted)).filter(r=>!dead.has(r.id));await idbKvPut('VRT_FabricStockDB',1,'app','state',st);return recs.length}
-  },
-  fabricdelivery:{
-    read:async()=>{const st=await idbKvGet('VRT_FabricDelivery',1,'app_state','state');if(!st)return null;const recs=[];(st.orders||[]).forEach(x=>recs.push({...x,syncType:'order'}));(st.greige||[]).forEach(x=>recs.push({...x,syncType:'greige'}));(st.tachiang||[]).forEach(x=>recs.push({...x,syncType:'tachiang'}));(st.outsource||[]).forEach(x=>recs.push({...x,syncType:'outsource'}));return recs.length?{tool:'fabricdelivery',recordCount:recs.length,records:recs,aliases:st.aliases||{},versionHistory:st.versions||[],summary:{orders:(st.orders||[]).length,greige:(st.greige||[]).length,tachiang:(st.tachiang||[]).length,outsource:(st.outsource||[]).length}}:null},
-    write:async data=>{const recs=Array.isArray(data.records)?data.records:[];if(!recs.length)return 0;let st=await idbKvGet('VRT_FabricDelivery',1,'app_state','state')||{};st.orders=recs.filter(x=>x.syncType==='order').map(({syncType,...x})=>x);st.greige=recs.filter(x=>x.syncType==='greige').map(({syncType,...x})=>x);st.tachiang=recs.filter(x=>x.syncType==='tachiang').map(({syncType,...x})=>x);st.outsource=recs.filter(x=>x.syncType==='outsource').map(({syncType,...x})=>x);if(data.aliases)st.aliases=data.aliases;if(Array.isArray(data.versionHistory))st.versions=data.versionHistory;await idbKvPut('VRT_FabricDelivery',1,'app_state','state',st);return recs.length}
-  },
-  monthship:{
-    read:async()=>{const recs=await idbGetAll('VRT_MonthlyShipping',1,'shipping_records'),m=await idbKvGet('VRT_MonthlyShipping',1,'shipping_meta','state');return recs.length?{tool:'monthship',recordCount:recs.length,records:recs,versions:m?.versions||[],qa:m?.qa||[]}:null},
-    write:async data=>{const recs=Array.isArray(data.records)?data.records:[];if(!recs.length)return 0;await idbReplaceAll('VRT_MonthlyShipping',1,'shipping_records',recs);await idbKvPut('VRT_MonthlyShipping',1,'shipping_meta','state',{source:'Cloud',savedAt:new Date().toISOString(),versions:Array.isArray(data.versions)?data.versions:[],qa:data.qa||[]});return recs.length}
-  }
-};
+// （已搬到 vrt-tool-store-v1.js，2026-12-26）
 
 // ═══ 生產流程鏈渲染 ═══
 function flowGo(id){ const el=document.getElementById(id); if(el){ const dd=el.closest('details'); if(dd) dd.open=true; el.scrollIntoView({behavior:'smooth',block:'center'}); el.style.boxShadow='0 0 0 2px #38bdf8'; setTimeout(()=>el.style.boxShadow='',1600); } }
@@ -730,8 +665,13 @@ function renderFlow(data){
 // ─── INIT ───────────────────────────────────────────────
 function init() {
   document.getElementById('gasInput').value = gasUrl;
-  if (gasUrl) { verifyGas(); fetchStatus(); }
+  if (gasUrl) { verifyGas(); fetchStatus(); setTimeout(portalAutoFill, 1500); }
 }
+/* 2026-12-26 Paul（其他生產頁連不上）：首頁原本只讀這台電腦存的資料，新電腦／手機打開時訂單、排單、QC、出貨、成品都顯示「無資料」。
+   現在打開首頁就在背景用智慧拉取補齊（只下載、不上傳；30 分鐘內拉過的跳過），拉完自動重畫總覽。布料、BOM、零件、SMV 資料大，仍由各頁或「☁↓ 智慧拉取全部」處理。 */
+const PORTAL_AUTO_TOOLS=['sewing','cutting','cuttingplan','qc','prodplan','orders','shipping','fg','packing','cutdetail','monthship','podelivery','custstats'];
+let _ovT=null;function refreshOverviewSoon(){clearTimeout(_ovT);_ovT=setTimeout(()=>{try{window.VRTPortalOverview&&VRTPortalOverview.refresh()}catch(_){}},400)}
+async function portalAutoFill(){if(!window.VRTToolStore||!gasUrl)return;try{const r=await VRTToolStore.ensure(PORTAL_AUTO_TOOLS,{maxAgeMin:30});const got=Object.entries(r.result).filter(([,v])=>typeof v==='number');if(got.length)log('☁↓ 首頁自動補資料：'+got.map(([t,n])=>t+' '+n).join('、'),'ok');if(r.changed)fetchStatus();refreshOverviewSoon()}catch(e){log('☁↓ 首頁自動補資料失敗：'+e.message,'err')}}
 
 // ─── GAS URL ────────────────────────────────────────────
 function downloadConnectionConfig(){const u=VRTPlatform.getGasUrl();if(!u)return alert('這個瀏覽器尚未保存 GAS URL，請在平台設定一次。');const a=document.createElement('a'),b=new Blob(['window.VRT_DEPLOY_CONFIG = '+JSON.stringify({gasUrl:u})+';\n'],{type:'text/javascript'});a.href=URL.createObjectURL(b);a.download='vrt-deploy-config.js';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
@@ -820,25 +760,7 @@ async function portalBomPull(cfg){
 }
 
 // ─── PUSH（支援分批上傳）─────────────────────────────────
-function portalPrimary(payload,tool){
-  if(!payload)return[];if(tool==='bom'){try{const st=JSON.parse(payload.bomState||'{}');return st.styles||[]}catch(_){return[]}}
-  if(Array.isArray(payload.records))return payload.records;if(Array.isArray(payload.idbStore?.records))return payload.idbStore.records;if(Array.isArray(payload.idbData?.po_lines))return payload.idbData.po_lines;if(Array.isArray(payload.data?.txns))return payload.data.txns;if(Array.isArray(payload.data?.parts))return payload.data.parts;return[];
-}
-function portalMeta(payload,tool){
-  if(tool==='smv')return {domainVersion:39,ieSettings:payload.ieSettings||{},ieIntegration:payload.ieIntegration||{}};
-  if(tool==='spareparts')return {domainVersion:39};
-  if(tool==='qc')return {schemaVersion:413,sourceAttachmentPolicy:'metadata-only'};   // v4.14: identical to vrt-qc-v42.js so portal and module share one meta hash
-  if(tool==='bom'){let st={};try{st=JSON.parse(payload.bomState||'{}')}catch(_){}return{customers:st.customers||[]}}
-  const m={...payload};delete m.records;if(m.idbStore)m.idbStore={...m.idbStore,records:[]};if(m.idbData)m.idbData={...m.idbData};if(m.idbData)delete m.idbData.po_lines;if(m.data&&Array.isArray(m.data.txns))m.data={...m.data,txns:[]};return m;
-}
-function portalRebuild(tool,recs,meta,localPayload){
-  meta=meta||{};if(tool==='bom'){let st={};try{st=JSON.parse(localPayload?.bomState||'{}')}catch(_){}st=Object.assign({customers:[],styles:[],settings:{},activity:[],meta:{}},st,{styles:recs,customers:Array.isArray(meta.customers)?meta.customers:(st.customers||[])});st.meta=Object.assign({},st.meta||{},{rev:meta.rev||st.meta?.rev||0,lastSync:new Date().toISOString()});return{bomState:JSON.stringify(st),recordCount:recs.length}}
-  if(tool==='orders')return{...meta,records:recs,idbData:{...(meta.idbData||{}),po_lines:recs}};
-  if(tool==='smv')return{...meta,records:recs,idbStore:{...(meta.idbStore||{}),records:recs}};
-  if(tool==='spareparts')return{...meta,records:recs,dataMeta:{...(meta.dataMeta||meta.data||{})}};
-  if(tool==='custstats')return{...meta,records:recs,summaryData:meta.summaryData?{...meta.summaryData,details:recs}:undefined};
-  return{...meta,records:recs};
-}
+// （已搬到 vrt-tool-store-v1.js，2026-12-26）
 async function push(tool) {
   if(!gasUrl){alert('請先設定 GAS URL');return null;}const cfg=TOOLS[tool];if(!cfg||!cfg.read){log(`${tool} 無法從 portal 推送（請在工具內直接同步）`,'err');return;}setBtns(tool,true);log(`智慧推送 ${tool}...`,'info');
   try{const payload=await cfg.read();if(!payload){log(`${tool} 無本地資料`,'err');return;}const cloudTool=payload.tool||tool,recs=portalPrimary(payload,tool);if(!recs.length){log(`${tool} 無可同步主資料`,'err');return;}const res=await VRTSmartSync.push({url:gasUrl,tool:cloudTool,records:recs,meta:portalMeta(payload,tool),onStatus:m=>log(`${tool} · ${m}`,'info')});if(res&&res.needsPull){log(`⚠ ${tool} 雲端有較新資料，請先拉取`,'err');return;}log(`✓ ${tool} 智慧推送 · 本機 ${recs.length} · 傳 ${res.uploaded||0} · 未變 ${res.unchanged||0}`,'ok');fetchStatus();return res;}
@@ -848,117 +770,17 @@ async function push(tool) {
 // ─── PULL ───────────────────────────────────────────────
 async function pull(tool) {
   if(!gasUrl){alert('請先設定 GAS URL');return null;}const cfg=TOOLS[tool];if(!cfg){log(`未知工具：${tool}`,'err');return;}const pullBtn=document.getElementById('pl-'+tool);if(pullBtn){pullBtn.disabled=true;pullBtn.innerHTML='<span class="spin">⏳</span>'}log(`智慧拉取 ${tool}...`,'info');
-  try{const localPayload=cfg.read?await cfg.read():null,cloudTool=(localPayload&&localPayload.tool)||tool,localRecs=portalPrimary(localPayload,tool);const res=await VRTSmartSync.pull({url:gasUrl,tool:cloudTool,localRecords:localRecs,onStatus:m=>log(`${tool} · ${m}`,'info'),apply:async(recs,meta)=>{const data=portalRebuild(tool,recs,meta,localPayload);await cfg.write(data)}});if(!res.ok){log(`${tool} 雲端尚無資料`,'err');return;}log(`✓ ${tool} 智慧拉取 · 下載 ${res.downloaded||0} · 未變 ${res.unchanged||0}${res.pendingUpload?' · 待上傳 '+res.pendingUpload:''}`,'ok');fetchStatus();return res;}
+  try{const localPayload=cfg.read?await cfg.read():null,cloudTool=(localPayload&&localPayload.tool)||tool,localRecs=portalPrimary(localPayload,tool);const res=await VRTSmartSync.pull({url:gasUrl,tool:cloudTool,localRecords:localRecs,onStatus:m=>log(`${tool} · ${m}`,'info'),apply:async(recs,meta)=>{const data=portalRebuild(tool,recs,meta,localPayload);await cfg.write(data)}});if(!res.ok){log(`${tool} 雲端尚無資料`,'err');return;}log(`✓ ${tool} 智慧拉取 · 下載 ${res.downloaded||0} · 未變 ${res.unchanged||0}${res.pendingUpload?' · 待上傳 '+res.pendingUpload:''}`,'ok');fetchStatus();refreshOverviewSoon();return res;}
   catch(e){log(`✗ ${tool} 拉取失敗：`+e.message,'err');}finally{if(pullBtn){pullBtn.disabled=false;pullBtn.innerHTML='⬇ 拉取';}}
 }
 
 
-const HRA_SYNC_TOOLS=['custstats','orders','podelivery','prodplan','cuttingplan','fabric','fabricdelivery','bom','cutting','sewing','qc','smv','fg','shipping','monthship','spareparts'];
+const HRA_SYNC_TOOLS=['custstats','orders','podelivery','prodplan','cuttingplan','fabric','fabricdelivery','bom','cutting','sewing','qc','smv','fg','shipping','monthship','spareparts','packing','cutdetail'];
 async function pushAllSmart(){if(!gasUrl){alert('請先設定 GAS URL');return}const el=document.getElementById('hraProgress');let changed=0,skip=0,fail=0;for(let i=0;i<HRA_SYNC_TOOLS.length;i++){const t=HRA_SYNC_TOOLS[i];if(el)el.textContent=`☁↑ ${i+1}/${HRA_SYNC_TOOLS.length} ${t}`;try{const r=await push(t);if(r&&r.ok){if(r.noChange||!(r.uploaded||0))skip++;else changed+=Number(r.uploaded)||0}else if(r&&r.needsPull)fail++}catch(_){fail++}}if(el)el.textContent=`☁↑ 完成｜變更上傳 ${changed.toLocaleString()}｜未變模組 ${skip}｜需處理 ${fail}`;await fetchStatus()}
 async function pullAllSmart(){if(!gasUrl){alert('請先設定 GAS URL');return}const el=document.getElementById('hraProgress');let down=0,skip=0,pending=0,fail=0;for(let i=0;i<HRA_SYNC_TOOLS.length;i++){const t=HRA_SYNC_TOOLS[i];if(el)el.textContent=`☁↓ ${i+1}/${HRA_SYNC_TOOLS.length} ${t}`;try{const r=await pull(t);if(r&&r.ok){down+=Number(r.downloaded)||0;pending+=Number(r.pendingUpload)||0;if(r.noChange||!(r.downloaded||0))skip++}else fail++}catch(_){fail++}}if(el)el.textContent=`☁↓ 完成｜新增/變更下載 ${down.toLocaleString()}｜未變模組 ${skip}｜待上傳 ${pending.toLocaleString()}｜失敗 ${fail}`;await fetchStatus()}
 async function showPendingAudit(){return false};
 
-// Known stores used by the portal.  Existing databases are opened at their
-// current version; missing stores are added without replacing existing data.
-const IDB_SCHEMAS={
-  VRT_SewingProduction:{ver:2,stores:{daily_records:{keyPath:'id'},eff_records:{keyPath:'id'},system_meta:{keyPath:'key'},analysis_history:{keyPath:'analysisDate'},analytics_monthly:{keyPath:'yearMonth'}}},
-  CuttingProd:{ver:2,stores:{cutting_records:{keyPath:'id'},sewing_cache:{keyPath:'id'},plan_records:{keyPath:'id'},variance_records:{keyPath:'id'},history_records:{keyPath:'id'},style_records:{keyPath:'id'},plan_meta:null}},
-  FactoryDB:{ver:15,stores:{po_lines:{keyPath:'id',autoIncrement:true},po_headers:{keyPath:'id',autoIncrement:true},weekly_snapshots:{keyPath:'id',autoIncrement:true},order_imports:{keyPath:'id',autoIncrement:true},parse_audit:{keyPath:'id',autoIncrement:true}}},
-  VRT_SMV_Manager_v52:{ver:1,stores:{smv_snapshots:{keyPath:'id'}}},vrt_ie_smv_integrated_v2:{ver:1,stores:{state:null}},
-  vrt_pocc_db:{ver:1,stores:{records:{keyPath:'id'}}},vrt_bom2_v1:{ver:1,stores:{kv:null}},VRT_FGInventory:{ver:1,stores:{fg_records:{keyPath:'id'}}},
-  vrt_spareparts:{ver:2,stores:{parts:{keyPath:'id'},txns:{keyPath:'id'},versions:{keyPath:'id'},suppliers:{keyPath:'id'},invoices:{keyPath:'id'},ocrhist:{keyPath:'id'}}},
-  vrt_custstats_v31:{ver:1,stores:{data:null}},VRT_FabricStockDB:{ver:1,stores:{app:null}},
-  VRT_Shipping:{ver:1,stores:{shipping_records:{keyPath:'id'},shipping_meta:null}},VRT_ProductionPlan:{ver:1,stores:{plan_records:{keyPath:'id'},plan_meta:null}},
-  VRT_FabricDelivery:{ver:1,stores:{app_state:null}},VRT_MonthlyShipping:{ver:1,stores:{shipping_records:{keyPath:'id'},shipping_meta:null}}
-};
-
-function _buildStores(db, schema) {
-  Object.keys(schema.stores).forEach(name => {
-    if (!db.objectStoreNames.contains(name)) {
-      const opt = schema.stores[name];
-      if (opt) db.createObjectStore(name, opt);
-      else     db.createObjectStore(name);
-    }
-  });
-}
-
-function openHealedDB(dbName) {
-  const schema = IDB_SCHEMAS[dbName];
-  if (!schema) return Promise.reject(new Error('未知資料庫：' + dbName));
-  const needed = Object.keys(schema.stores);
-
-  function tryOpen(ver) {
-    return new Promise((res, rej) => {
-      const req = ver ? indexedDB.open(dbName, ver) : indexedDB.open(dbName);
-      req.onupgradeneeded = e => _buildStores(e.target.result, schema);
-      req.onblocked = () => log('⚠ ' + dbName + ' 升級被封鎖，請關閉其他使用中的模組分頁後重試', 'err');
-      req.onsuccess = e => res(e.target.result);
-      req.onerror   = () => rej(req.error);
-    });
-  }
-
-  return tryOpen(schema.ver)
-    .catch(err => {
-      // VersionError：既有版本比 schema 高 → 不帶版本開啟
-      if (err && err.name === 'VersionError') return tryOpen(null);
-      throw err;
-    })
-    .then(db => {
-      if (needed.every(s => db.objectStoreNames.contains(s))) return db;
-      // 缺 store（先前被建成空庫）→ 升一版補建，資料不會遺失
-      const nextVer = db.version + 1;
-      db.close();
-      return tryOpen(nextVer);
-    });
-}
-
-function idbGetAll(dbName, ver, store) {
-  return openHealedDB(dbName).then(db => new Promise((res) => {
-    if (!db.objectStoreNames.contains(store)) { db.close(); res([]); return; }
-    const q = db.transaction(store, 'readonly').objectStore(store).getAll();
-    q.onsuccess = () => { const r = q.result || []; db.close(); res(r); };
-    q.onerror   = () => { db.close(); res([]); };
-  })).catch(() => []);
-}
-
-function idbPutAll(dbName, ver, store, records) {
-  return openHealedDB(dbName).then(db => new Promise((res, rej) => {
-    if (!db.objectStoreNames.contains(store)) { db.close(); res(0); return; }
-    const tx = db.transaction(store, 'readwrite');
-    const os = tx.objectStore(store);
-    records.forEach(r => os.put(r));
-    tx.oncomplete = () => { db.close(); res(records.length); };
-    tx.onerror    = e  => { db.close(); rej(e); };
-  }));
-}
-
-function idbReplaceAll(dbName, ver, store, records) {
-  return openHealedDB(dbName).then(db => new Promise((res, rej) => {
-    if (!db.objectStoreNames.contains(store)) { db.close(); res(0); return; }
-    const tx=db.transaction(store,'readwrite'),os=tx.objectStore(store);os.clear();(records||[]).forEach(r=>os.put(r));
-    tx.oncomplete=()=>{db.close();res((records||[]).length)};tx.onerror=e=>{db.close();rej(tx.error||e)};
-  }));
-}
-
-// kv 型 store（out-of-line key，例如 BOM 的 vrt_bom2_v1/kv）
-function idbKvGet(dbName, ver, store, key) {
-  return openHealedDB(dbName).then(db => new Promise((res) => {
-    if (!db.objectStoreNames.contains(store)) { db.close(); res(null); return; }
-    const q = db.transaction(store, 'readonly').objectStore(store).get(key);
-    q.onsuccess = () => { const r = q.result || null; db.close(); res(r); };
-    q.onerror   = () => { db.close(); res(null); };
-  })).catch(() => null);
-}
-
-function idbKvPut(dbName, ver, store, key, value) {
-  return openHealedDB(dbName).then(db => new Promise((res, rej) => {
-    if (!db.objectStoreNames.contains(store)) { db.close(); res(false); return; }
-    const tx = db.transaction(store, 'readwrite');
-    tx.objectStore(store).put(value, key);
-    tx.oncomplete = () => { db.close(); res(true); };
-    tx.onerror    = e  => { db.close(); rej(e); };
-  }));
-}
+// （已搬到 vrt-tool-store-v1.js，2026-12-26）
 
 // ─── UI HELPERS ─────────────────────────────────────────
 function setBtns(tool, disabled) {

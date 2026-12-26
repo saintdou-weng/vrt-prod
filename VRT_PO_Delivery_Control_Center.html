@@ -425,7 +425,7 @@ function computeKPI(rows){
   const sd=d=>{const x=parseD(d);return x&&+x===+T;};
   const tw=d=>{const x=parseD(d);if(!x)return false;const c=new Date(T);const wd=(c.getDay()+6)%7;c.setDate(c.getDate()-wd);return x>=c&&x<new Date(+c+7*86400000);};
   const tm=d=>{const x=parseD(d);return x&&x.getFullYear()===T.getFullYear()&&x.getMonth()===T.getMonth();};
-  const delayed=new Set(rows.filter(r=>{const x=parseD(r.completed);return x&&x>=new Date(2026,8,1);}).map(r=>r.po)).size;
+  /* 2026-12-26：原本寫死 2026-09-01 以後完成就算延遲 → 改成「預計完成日晚於客戶交期」才算延遲 */const delayed=new Set(rows.filter(r=>r.completed&&r.custShip&&String(r.completed).slice(0,10)>String(r.custShip).slice(0,10)).map(r=>r.po)).size;
   return { customers:uniq('customer'),pos:uniq('po'),qty:sumQ(rows),waves,styles:uniq('item'),fabrics:uniq('fabricItem'),
     ready:cnt(r=>r.code==='ready'),fabric:cnt(r=>r.code==='fabric'),trim:cnt(r=>r.code==='trim'),pattern:cnt(r=>r.code==='pattern'),
     uncommit:cnt(r=>!r.committed),delayed,today:sumQ(rows.filter(r=>sd(r.completed))),week:sumQ(rows.filter(r=>tw(r.completed))),month:sumQ(rows.filter(r=>tm(r.completed))),
@@ -449,6 +449,7 @@ function printPage(){ window.print(); }
 
 /* ===================== render ===================== */
 function render(){
+  /* 2026-12-26：雲端舊資料的風險是用舊規則存的，每次畫面都用新規則重算 */(DATA||[]).forEach(r=>{if(r&&!r._demo&&r.code)r.risk=deriveRisk(r.code,r.completed,r.custShip)});
   const m=document.getElementById('main');
   if(VIEW==='import')m.innerHTML=viewImport();
   else if(VIEW==='dashboard')m.innerHTML=viewDashboard();
@@ -560,8 +561,9 @@ function deriveCode(rec,stockOK){ const cm=(rec.comment||'').toLowerCase();
   if(stockOK)return'ready';
   if(rec.completed&&!rec.fabArrival)return'ready';
   return'fabric'; }
-function deriveRisk(code,completed){ if(!completed){ if(code==='trim'||code==='fabric')return'critical'; if(code==='pattern')return'engineering'; return'risk'; }
-  if(completed>='2026-10-01')return'risk'; return code==='ready'?'ready':'waiting'; }
+function deriveRisk(code,completed,custShip){ if(!completed){ if(code==='trim'||code==='fabric')return'critical'; if(code==='pattern')return'engineering'; return'risk'; }
+  /* 2026-12-26：原本寫死 2026-10-01 以後完成就是風險 → 改成預計完成日晚於客戶交期才是風險（沒有客戶交期就不判風險） */
+  if(custShip&&String(completed).slice(0,10)>String(custShip).slice(0,10))return'risk'; return code==='ready'?'ready':'waiting'; }
 function reasonFor(code){ return {fabric:t('cc_fabric'),trim:t('cc_trim'),pattern:t('cc_pattern'),ready:t('cc_ready')}[code]||''; }
 
 function parseWorkbook(wb,fname){
@@ -610,7 +612,7 @@ function parseWorkbook(wb,fname){
       rec.code=code; rec.committed=!!rec.completed; rec.subtype=code; rec.reason=reasonFor(code);
       rec.cat= code==='ready'?'✅ 無限制':code==='pattern'?'📐 Engineering':'🧵 Material';
       rec.fabSource= code==='ready'?'Stock':(rec.fabMill?'Mill':'Mill');
-      rec.risk=deriveRisk(code,rec.completed);
+      rec.risk=deriveRisk(code,rec.completed,rec.custShip);
       out.push(rec); cnt++; q+=qty;
     }
     if(cnt>0){ const seg=out.slice(beforeLen);
@@ -884,7 +886,7 @@ function addRecord(){ const code=val('n_code'); const completed=val('n_completed
   DATA.push({ id:'R'+Date.now(), customer:val('n_customer'), po:val('n_po'), item:val('n_item'), description:'', color:val('n_color'), size:val('n_size'),
     qty:+val('n_qty')||0, ctns:null, mpu:null, poDate:null, custShip:null, fabSource:code==='ready'?'Stock':'Mill', fabricItem:val('n_fabric')||null,
     fabArrival:null, completed, committed:!!completed, cat:code==='ready'?'✅ 無限制':code==='pattern'?'📐 Engineering':'🧵 Material',
-    subtype:code, reason:reasonFor(code), code, risk:deriveRisk(code,completed), comment:val('n_remark') });
+    subtype:code, reason:reasonFor(code), code, risk:deriveRisk(code,completed,null), comment:val('n_remark') });
   closeModal(); saveData(true); renderTabs(); render(); }
 async function deleteSelected(){ if(!selected.size){ toast(t('msg_nodel'),'warn'); return; } if(!await VRTDialog.confirm(tf('confirm_del',{n:selected.size})))return;
   DATA=DATA.filter(r=>!selected.has(r.id)); selected.clear(); saveData(true); renderTabs(); render(); toast(t('msg_deleted'),'ok'); }

@@ -189,6 +189,7 @@ body{background:var(--bg);color:var(--tx);font-family:var(--ui);font-size:13px;m
 </script>
 <script src="vrt-smart-sync-v3.js?v=20261226.a"></script>
 <script src="vrt-auto-sync-v3.js?v=4.19.0"></script>
+<script src="vrt-tool-store-v1.js?v=20261226.a"></script>
 <!-- VRT SMART SYNC 3.2 persistent incremental baseline -->
 <script src="vrt-theme-v1.js?v=20261216.5"></script>
 <link rel="icon" type="image/svg+xml" href="psj-w-brand.svg?v=20261220.1">
@@ -1022,7 +1023,9 @@ async function loadAll(){
     const fbCut=await tryReadLinkedStore(APP.sets.ctStore||'cutting_records');
     if(fbCut.length)APP.cutting=fbCut;
   }
+  cleanLinked();
   updateLinkStatus();
+  setTimeout(ordersFillLinked,2000);
   updateDbStats();
 }
 
@@ -2858,6 +2861,15 @@ function renderLink(){
 // ── sewing_v5 record fields: pieces, cartons, smv, styleNo, lineNo, section, efficiency ──
 // ── cutting_v3 record fields: pieces, cartons, styleNo, lineNo, section, efficiency, src ──
 
+/* 2026-12-26 Paul（生產頁連不上檢查）：
+   ① 裁剪只算每日明細（原本把週報彙總列也加進去，實裁會多算）；車縫同一天只認一種來源（原本 Daily Output 彙總列的箱數跟明細重複加）。
+   ② 這台電腦沒有車縫／裁剪資料時，背景從雲端補（只下載），補完重畫「連動」。
+   ③ 客戶的裁剪、車縫只算該客戶最早訂單日之後，不再拿全部歷史跟未出量比。 */
+function cleanLinked(){const T=window.VRTToolStore;if(!T)return;APP.sewing=T.sewPick(APP.sewing||[]);APP.cutting=(APP.cutting||[]).filter(T.cutDaily)}
+async function ordersFillLinked(){const T=window.VRTToolStore;if(!T)return;try{const r=await T.ensure(['sewing','cutting'],{maxAgeMin:60});if(!r.changed)return;APP.sewing=await readSewingFromLocalStorage();APP.cutting=await readCuttingFromIDB();cleanLinked();updateLinkStatus();try{if(typeof renderLink==='function'&&document.getElementById('lk-tbody'))renderLink()}catch(_){}}catch(e){console.warn('[orders] 補車縫/裁剪失敗',e)}}
+const _ordSk=v=>String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+function custFrom(cust){let m='';APP.orders.forEach(o=>{if(!matchCust({customer:o.customer},cust))return;const d=String(o.order_date||o.po_date||'').slice(0,10);if(/^\d{4}-\d{2}-\d{2}$/.test(d)&&(!m||d<m))m=d});return m}
+const _inCust=(r,from)=>!from||String(r.date||'').slice(0,10)>=from;
 function calcSewingMinutes(){
   // smv per piece × pieces — sewing_v5 stores smv per detail row
   return APP.sewing.reduce((s,r)=>s+(r.smv>0?(r.smv*(r.pieces||0)):0),0);
@@ -2874,7 +2886,8 @@ function getSewingQtyByCustomer(cust){
   const custStyles=new Set(APP.orders.filter(o=>matchCust({customer:o.customer},cust)).map(o=>o.style_code||o.sku).filter(Boolean));
   // If no PO data linked, sum all pieces as fallback
   if(!custStyles.size) return 0;
-  return APP.sewing.filter(r=>custStyles.has(r.styleNo)||custStyles.has(r.selfKey)).reduce((s,r)=>s+(r.pieces||0),0);
+  const from=custFrom(cust);
+  return APP.sewing.filter(r=>(custStyles.has(r.styleNo)||custStyles.has(r.selfKey))&&_inCust(r,from)).reduce((s,r)=>s+(r.pieces||0),0);
 }
 function getSewingQtyByStyle(st){
   // Match styleNo (e.g. "A1234") against our style_code
@@ -2888,7 +2901,8 @@ function getSewingCtnsByCustomer(cust){
 function getCuttingQtyByCustomer(cust){
   const custStyles=new Set(APP.orders.filter(o=>matchCust({customer:o.customer},cust)).map(o=>o.style_code||o.sku).filter(Boolean));
   if(!custStyles.size) return 0;
-  return APP.cutting.filter(r=>custStyles.has(r.styleNo)).reduce((s,r)=>s+(r.pieces||0),0);
+  const from=custFrom(cust);
+  return APP.cutting.filter(r=>custStyles.has(r.styleNo)&&_inCust(r,from)).reduce((s,r)=>s+(r.pieces||0),0);
 }
 function getCuttingQtyByStyle(st){
   return APP.cutting.filter(r=>r.styleNo&&(r.styleNo===st||r.styleNo.includes(st)||st.includes(r.styleNo))).reduce((s,r)=>s+(r.pieces||0),0);
@@ -2920,7 +2934,7 @@ async function testDbLink(){
     html+=`<br><span style="color:var(--mu);font-size:9px">裁剪欄位: ${Object.keys(ctData[0]).slice(0,8).join(', ')}…</span>`;
   res.innerHTML=html;
   // Reload
-  APP.sewing=swData; APP.cutting=ctData;
+  APP.sewing=swData; APP.cutting=ctData; cleanLinked();
   updateLinkStatus(); updateDbStats();
 }
 

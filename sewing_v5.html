@@ -2709,7 +2709,7 @@ function renderDashboard(){
 
   const dates=[...new Set(DB.map(r=>r.date))].sort();
   const years=[...new Set(dates.map(d=>d.slice(0,4)))].sort();
-  const totalPcs=DB.reduce((s,r)=>s+(r.pieces||0),0);
+  const totalPcs=sewDayLineTotal(DB);
   const effM=calcFactoryEff(DB);
   const avgEff=Math.round(effM.eff*10)/10;
 
@@ -2946,6 +2946,10 @@ function effClass(e){ return e>=45?"hi":e>=30?"md":e>0?"lo":"zero"; }
 
 /* ★ 目標型資料來源：VRT_Production_Daily report(target) 與 Daily Production Output report(dpo) 並行 */
 function isTgtSrc(r){ return r && (r.tSrc==="target" || r.tSrc==="dpo"); }
+/* 2026-12-26 Paul（生產頁連不上檢查）：月／年報表、Excel、儀錶板總件數原本把週報（weekly）跟日報明細同一天同一條線都加進去。
+   日／週報表（buildLineMap）只認一種；這裡跟著：同一天同一條線有日報明細時，丟掉那條線的週報列。 */
+function sewDropWeeklyDup(rows){const k=r=>String(r.date||"")+"|"+String(r.lineNo||"");const have=new Set();(rows||[]).forEach(r=>{if(r&&!isTgtSrc(r)&&r.tSrc!=="weekly")have.add(k(r))});return (rows||[]).filter(r=>!(r&&r.tSrc==="weekly"&&have.has(k(r))))}
+function sewDayLineTotal(rows){const m={};sewDropWeeklyDup(rows).forEach(r=>{const key=String(r.date||"")+"|"+String(r.lineNo||""),v=m[key]||(m[key]={n:0,t:0});if(isTgtSrc(r))v.t+=r.pieces||0;else v.n+=r.pieces||0});return Object.values(m).reduce((s,v)=>s+(v.n>0?v.n:v.t),0)}
 
 /* ★ v5.14 成衣／非成衣分流（A 方案：兩大類）
    判斷完全依「實際產品別」，與線號長相無關（同一條線可今天成衣、明天 apron/napkin/top）：
@@ -3316,7 +3320,7 @@ function renderPeriod(){
   if(!DB.length){ const pb=document.getElementById("pBody"); pb.innerHTML=""; pb.innerHTML=`<tr><td colspan="12" style="text-align:center;padding:30px;color:#8b95b8">尚未有資料</td></tr>`; return; }
   sewExtra("btnYr","pYears");sewExtra("pYears","pMonths");sewExtra("pMonths","pLines");sewExtra("pLines","pSecs");
  const yy=sewMulti("pYears",[...new Set(DB.map(r=>r.date.slice(0,4)))].sort().reverse(),renderPeriod,"","年份 Year"),mm=sewMulti("pMonths",[...new Set(DB.map(r=>r.date.slice(0,7)))].sort().reverse(),renderPeriod,"","月份 Month"),ll=sewMulti("pLines",[...new Set(DB.map(r=>r.lineNo).filter(Boolean))].sort(),renderPeriod,"","組別 Line"),ss=sewMulti("pSecs",[...new Set(DB.map(r=>r.section).filter(Boolean))].sort(),renderPeriod,"","Section");
- const source=DB.filter(r=>sewPrefix(yy,r.date)&&sewPrefix(mm,r.date)&&sewMatch(ll,r.lineNo)&&sewMatch(ss,r.section));window._sewPeriodFiltered=source;
+ const source=sewDropWeeklyDup(DB.filter(r=>sewPrefix(yy,r.date)&&sewPrefix(mm,r.date)&&sewMatch(ll,r.lineNo)&&sewMatch(ss,r.section)));window._sewPeriodFiltered=source;
   const map={};
   // ★ period|date|line → {norm,tgt}，同日同線同時有日報與目標報表時只計日報件數；g/a 為成衣/Apron 分流
   const pcsDL={};
@@ -4983,6 +4987,8 @@ async function scanAllFolders(silent=false){
       const res=await VRTSmartSync.pull({url:gasUrl,tool:'sewing',localRecords:local,meta:{eff:(typeof EFF_DB!=='undefined'?EFF_DB:[]),summary:buildSewingSummary(local)},network:SEW_SYNC_NET43,resumeBuckets:true,onStatus:m=>vcLog(m,'i'),apply:async(recs,meta)=>{
         const eff=meta&&Array.isArray(meta.eff)?meta.eff:((typeof EFF_DB!=='undefined')?EFF_DB:[]);
         if(typeof window.vcApplyCloudRecs==='function')await window.vcApplyCloudRecs(recs,eff);
+        /* 2026-12-26：回傳實際存進本機的（整理過、去重後的）資料，同步紀錄才會跟本機一樣；原本記的是整理前的，下次打開每一區都被當成「本機有改」，整批 7 萬多筆重新上傳 */
+        return (typeof DB!=='undefined'&&Array.isArray(DB))?DB:undefined;
       }});
       if(!res.ok){if(res.noCloud)vcLog('雲端尚無車縫資料','err');return;}
       localStorage.setItem(LS_META,JSON.stringify({ts:Date.now(),count:res.records.length,smart:true}));
@@ -39597,7 +39603,7 @@ window.wExport = wExport;
 /* PROD v3.4 HRA-style automatic reconcile; manual cloud buttons and original business logic remain unchanged. */
 window.addEventListener('load',function(){setTimeout(function(){try{if(window.VRTProdAutoSync)VRTProdAutoSync.install({key:'sewing',lockKey:'sewing',pull:async function(){return await (window.vcPull&&window.vcPull());},push:async function(){return await (window.vcPush&&window.vcPush());},canSync:function(){return !!VRTPlatform.getGasUrl();},startDelay:1200});}catch(e){console.warn('[VRT Auto sewing]',e)}},0)},{once:true});
 </script>
-<script src="vrt-schedule-variance-v1.js?v=20261216"></script>
+<script src="vrt-schedule-variance-v1.js?v=20261226.a"></script>
 <script src="vrt-aps-v1.js?v=20261216"></script>
 <script src="vrt-tg-summary-v1.js?v=20261216"></script>
 <script src="vrt-telegram-v1.js?v=20261216"></script>
