@@ -530,7 +530,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         const master=found.filter(c=>c.kind==='update'&&c.detectedType==='ie_master'),rest=found.filter(c=>!(c.kind==='update'&&c.detectedType==='ie_master'));
         if(master.length)weekly.push({file,candidates:master});pendingImports.push(...rest)}catch(e){importErrors43.push(file.name+'：'+e.message)}}
       if(weekly.length){const r=await weeklyImport43(weekly,opts);if(r===false&&!pendingImports.length)return false}
-      if(opts.auto&&pendingImports.length){await VRTDialog.confirm('OBD／工序檔 '+pendingImports.length+' 筆需人工預覽後儲存（自動匯入只處理 IE 週報）。');pendingImports=[];return false}
+      if(opts.auto&&pendingImports.length){/* 12/25 Paul「為什麼 IE 要等我，跟其它的一樣直接進」：OBD／工序檔自動存成新版本（舊版保留、同內容略過），正式 SMV 仍要簽核後才發布 */const ok=await autoSaveImports43();pendingImports=[];return ok}
       if(pendingImports.length){reconcilePendingBatch();if(weekly.length&&weeklyPending43){weeklyPending43.then43=()=>{reconcilePendingBatch();showImportPreview()};return true}showImportPreview();return true}
       if(weekly.length)return true;
       modal('未讀到可匯入資料','<div class="alert warn">'+importErrors43.map(esc).join('<br>')+'</div><p>請選擇 IE Weekly Update／OBD 工序檔。正式 SMV 報表請至「正式 SMV」匯入。</p>','<button class="btn ghost" data-action="closeModal">關閉</button>');return false}finally{importing43=false}}
@@ -553,7 +553,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       for(const b of batches){const ds=VRTData39.weeklyDecisions(state,b.candidates.map(c=>c.record));ds.forEach(d=>{d.file=b.file.name;d.sourceDocument=b.candidates[0]&&b.candidates[0].sourceDocument});all.push(...ds);const m=b.candidates[0]&&b.candidates[0].record;if(m&&!meta)meta={reportStart:m.reportStart,reportEnd:m.reportEnd,reportFrequency:m.reportFrequency}}
       const needReview=all.filter(d=>d.action==='version');
       if(opts.auto){
-        if(needReview.length){const ok=await VRTDialog.confirm(needReview.length+' 款的 SMV 與平台不同（'+needReview.slice(0,3).map(d=>d.r.style).join('、')+(needReview.length>3?'…':'')+'），另開新版本前請人工確認。');if(!ok)return false}
+        /* 12/25 Paul：SMV 不同的款直接另開新版本（舊版保留，正式 SMV 仍要簽核才發布），不再停下來等人 */
         const tot=await applyWeekly43(all,batches[0].file);toast('IE 週報已套用：'+weeklySummary43(all),'good');return tot}
       weeklyPending43={file:batches[0].file,decisions:all,meta};
       modal('IE 週報智慧匯入（尚未寫入）',weeklyPreview43(weeklyPending43),'<button class="btn ghost" data-action="cancelWeekly">取消</button><button class="btn primary" data-action="confirmWeekly">確認寫入</button>');
@@ -599,6 +599,16 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       window.VRTProdAutoSync?.markDirty('smv','ie-import',{},900);
       }catch(e){state=before43;const box=document.getElementById('ieImportError43');if(box)box.textContent='未儲存：'+e.message;toast(e.message,'error');return false}finally{saving43=false}
     }
+    async function autoSaveImports43(){/* 12/25：自動匯入版的 confirmImport，不靠預覽畫面；同內容略過、Pending OBD 一律存成待核版 */
+      if(saving43||!pendingImports.length)return false;saving43=true;const before43=clone(state);
+      try{await appReady;let next=VRTData39.initIE(clone(state));const tot={added:0,unchanged:0,versions:0,operations:0};
+        for(const c0 of pendingImports){const c=clone(c0);if(c.kind==='backup')continue;if(sameImport(c)){tot.unchanged++;continue}
+          const r=c.record||c.style;if(!r||!String(r.style||'').trim())continue;if(c.fileStatus&&/pending/i.test(c.fileStatus)&&r.approval==='approved')r.approval='pending';
+          const res=VRTData39.insertIE(next,c);Object.keys(tot).forEach(k=>tot[k]+=res[k]||0);
+          if(c.sourceDocument&&!next.sourceDocuments.some(x=>x.id===c.sourceDocument.id))next.sourceDocuments.push(c.sourceDocument)}
+        state=next;await saveState();renderAll();toast('自動匯入：新增 '+tot.added+' · 新版本 '+tot.versions+' · 未變 '+tot.unchanged+' · 工序 '+tot.operations,'good');
+        window.VRTProdAutoSync?.markDirty('smv','ie-import',{},900);return true
+      }catch(e){state=before43;toast('自動匯入未儲存：'+e.message,'error');return false}finally{saving43=false}}
     function download(name,blob){var a=document.createElement("a"),url=URL.createObjectURL(blob);a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},1000)}function backup(){download("VRT_IE_SMV_Backup_"+today()+".json",new Blob([JSON.stringify(state,null,2)],{type:"application/json"}));toast(t("exported"),"good")}
     const APPROVED_ALIAS={'NMCN6785L':'NMC6785L','NMCN6785R':'NMC6785R','NMCN6788P':'NMC6788P','NMCN6788R':'NMC6788R','A0953S':'A0953BS','1547K':'1547KGSRF','1117K':'O1117K','0882K':'A0882K'};
     const APPROVED_CATEGORY=[[/實驗袍|lab\s*coat/i,'jacket'],[/chef\s*coat/i,'jacket'],[/包裹式工作袍|wrap/i,'jacket'],[/外套|jacket/i,'jacket'],[/襯衫|shirt/i,'top'],[/scrub/i,'top'],[/長褲|trousers?|pants?/i,'bottom'],[/圍裙|apron/i,'apron'],[/桌布|tablecloth/i,'tablecloth']];
@@ -802,7 +812,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 /* v4.14 每頁獨立 Telegram 摘要（日／週／月／年，中英雙語，與機器人同一份文字） */
 try{VRTTelegram.init({kind:"ie",tool:"smv",getData:()=>{const s=VRT_IE_SMV_APP.getState();return {updates:s.updates||[],styles:s.styles||[]}}})}catch(e){console.warn("VRTTelegram init",e)}
 </script>
-<script src="vrt-inbox-v1.js?v=20261225.b"></script><script>/* v4.16 (修改指令 C) ☁ 待匯入 */try{VRTInbox.init({module:"ie",label:"📐 IE／SMV",feed:f=>VRT_IE_SMV_APP.importSmart(f,{auto:VRTInbox.autoOn&&VRTInbox.autoOn()}),autoDone:true})}catch(e){console.warn("VRTInbox init",e)}</script>
+<script src="vrt-inbox-v1.js?v=20261225.c"></script><script>/* v4.16 (修改指令 C) ☁ 待匯入 */try{VRTInbox.init({module:"ie",label:"📐 IE／SMV",feed:f=>VRT_IE_SMV_APP.importSmart(f,{auto:VRTInbox.autoOn&&VRTInbox.autoOn()}),autoDone:true,autoAlways:true,autoReview:true})}catch(e){console.warn("VRTInbox init",e)}</script>
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
 <script src="vrt-smart-import-v1.js?v=20261224.a"></script>
 <script src="vrt-ie-approval-register-v1.js?v=20261206.ieoriginal3"></script>
