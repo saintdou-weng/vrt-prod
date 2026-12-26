@@ -3,6 +3,7 @@ import vm from 'node:vm';
 import {webcrypto} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
+import {snapshotKind,parseSnapshot} from './prod-snapshot-modules.mjs';
 export const contentPolicy=createRequire(import.meta.url)('../shared/inbox-content-contract.js');
 const root=fileURLToPath(new URL('../',import.meta.url));
 const read=p=>fs.readFileSync(root+p,'utf8');
@@ -73,6 +74,10 @@ export async function parseClassifiedFile(bytes,receivedAt,sourceName=''){
  const c=context('sewing');c.contentBytes=Uint8Array.from(bytes);
  const wb=vm.runInContext("XLSX.read(contentBytes,{type:'array',raw:true,cellDates:false})",c);
  const classification=contentPolicy.classifyWorkbook(wb,c.XLSX);
+ // 裁剪用布明細（一天一頁）、裝箱、胚布、換針：用各自頁面的讀法，不進裁剪產量
+ let dateTabs=null;if(classification.module==='cutting'){const k=context('cutting');k.tabsInput=Uint8Array.from(bytes);dateTabs=vm.runInContext("parseCuttingDateTabs(XLSX.read(tabsInput,{type:'array',raw:true,cellDates:false}))",k);}
+ const snap=dateTabs||!classification.module?snapshotKind(wb,c.XLSX,!!dateTabs):null;
+ if(snap){const {rows,extra}=parseSnapshot(snap,bytes,sourceName,dateTabs?{held:JSON.parse(JSON.stringify(dateTabs.held||[]))}:null);return {module:snap,kind:'snapshot',rows,extra,dateSource:'content'};}
  if(!classification.module)throw Error(classification.reason);
  if(classification.module==='cuttingplan'||classification.module==='sample')return {...classification,...parsePlanFile(classification.module,bytes,sourceName),dateSource:'content'};
  if(classification.kind==='snapshot')throw Error('SNAPSHOT_HISTORY_ADAPTER_PENDING');

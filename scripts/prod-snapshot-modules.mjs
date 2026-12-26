@@ -1,4 +1,4 @@
-/* 裝箱日報、裁剪用布明細、胚布庫存、換針日報的讀檔與合併（尚未開放正式寫入，要 Paul 同意後才加進 inbox-content-policy.json）。
+/* 裝箱日報、裁剪用布明細、胚布庫存、換針日報的讀檔與合併（Paul 2026-12-27 在對話中回「同意」開放這四種）。
    讀檔用的就是網頁上那一份解析程式（直接從頁面取出，不另寫一份）。規則：
    - 裝箱、裁剪用布：同一天用新檔取代；新檔那天筆數變少就保留雲端、列待核對，其他天照匯。
    - 胚布：最新一份庫存取代上一份；同一布種沿用原編號，檔案裡沒有的布種留墓碑紀錄。
@@ -7,6 +7,8 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import {fileURLToPath} from 'node:url';
 const root=fileURLToPath(new URL('../',import.meta.url)),read=p=>fs.readFileSync(root+p,'utf8');
+export const SNAPSHOT_MODULES=new Set(['packing','cutdetail','fabricdelivery','spareparts']);
+export const SNAPSHOT_ERRORS=/^(GREIGE_DATE_MISSING|GREIGE_ROWS_UNREADABLE|NEEDLE_QUANTITY_MISMATCH|NEEDLE_FILE_HAS_OTHER_DATA|FILE_YEAR_MISSING)$/;
 const plain=x=>JSON.parse(JSON.stringify(x));
 function between(s,a,b){const i=s.indexOf(a),j=s.indexOf(b,i+a.length);if(i<0||j<0)throw Error('PAGE_PARSER_MOVED:'+a);return s.slice(i,j)}
 function fnSource(s,name){
@@ -30,14 +32,38 @@ function context(){
  return ctx=c;
 }
 const norm=v=>String(v??'').trim().replace(/\s+/g,' ');
+/* 只看內容判斷是哪一種；不是這四種就回 null，走原本的流程 */
+export function snapshotKind(wb,X,cuttingDateTabs){
+ if(cuttingDateTabs)return 'cutdetail';
+ const heads=(wb.SheetNames||[]).map(n=>X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:false,defval:'',range:0}).slice(0,12).map(r=>r.slice(0,24).map(norm).join('|')));
+ if(heads.some(h=>h.some(r=>/sewing\s*line/i.test(r)&&/ctns|carton/i.test(r)&&/self\s*key/i.test(r))))return 'packing';
+ if(heads.some(h=>h.some(r=>/(?:規格|spec)/i.test(r)&&/(?:紗種|yarn)/i.test(r)&&/stock/i.test(r)&&/inventory|safety|建議/i.test(r))))return 'fabricdelivery';
+ if(heads.some(h=>h.some(r=>/needles?/i.test(r))&&h.some(r=>/change|issue/i.test(r))))return 'spareparts';
+ return null;
+}
+export const latestOf=(kind,rows,extra)=>kind==='fabricdelivery'?extra.asOf:rows.map(r=>r.date).sort().pop()||'';
+/* 要從雲端讀哪些區塊：只讀會動到的 */
+export function bucketsNeeded(kind,keys,rows){
+ if(kind==='packing'||kind==='cutdetail'){const m=new Set(rows.map(r=>'m:'+r.date.slice(0,7)));return keys.filter(k=>m.has(k))}
+ if(kind==='fabricdelivery')return keys;
+ return keys.filter(k=>/^p:(maint_needle_|maint_stock_|maint_history_|maintenance_tombstones)/.test(k));
+}
 const iso=n=>new Date(Date.UTC(1899,11,30)+Math.round(n)*864e5).toISOString().slice(0,10);
-export function parseSnapshot(kind,bytes,name){
+/* 裁剪用布：沿用裁剪頁的逐日核對。件數有小數、同一張裁床重複編號不影響用布明細；
+   其他（明細列有錯、合計不符、日期或表頭不符）那一天就不匯，留給人核對。 */
+const TAB_OK=/^(CUTTING_FRACTIONAL_PIECE_QUANTITY|CUTTING_AMBIGUOUS_LAY_IDENTITY)$/;
+export function parseSnapshot(kind,bytes,name,check=null){
  const c=context();c.input=Uint8Array.from(bytes);c.filename=String(name||'');
  if(kind==='packing'||kind==='cutdetail'){
-  if(!/20\d{2}/.test(c.filename))throw Error('FILE_YEAR_MISSING'); // 分頁只寫月日，年份要從檔名來
+  if(kind==='packing'&&!/20\d{2}/.test(c.filename))throw Error('FILE_YEAR_MISSING'); // 分頁只寫月日，年份要從檔名來
   const r=plain(vm.runInContext(`CP.${kind==='packing'?'parsePacking':'parseCutting'}(XLSX,XLSX.read(input,{type:'array',cellDates:true}),filename)`,c));
   if(!r.rows.length)throw Error('PARSE_ZERO_ROWS');
-  return {rows:r.rows,extra:{targets:r.targets||{}}};
+  if(kind==='packing')return {rows:r.rows,extra:{targets:r.targets||{}}};
+  const bad=new Map();for(const h of check?.held||[]){if(TAB_OK.test(h.reason))continue;const m=/^(\d{1,2})-(\d{1,2})$/.exec(h.sheet||'');
+   if(!m){if(h.reason==='CUTTING_UNRECOGNIZED_NONEMPTY_TAB')continue;throw Error('CUTTING_DATE_TABS_REQUIRES_REVIEW')}bad.set(m[1].padStart(2,'0')+'-'+m[2].padStart(2,'0'),h.reason)}
+  const isBad=d=>bad.get(d.slice(5)),heldDays=[...new Set(r.rows.map(x=>x.date).filter(isBad))].map(d=>({date:d,reason:'原表明細和合計不符'}));
+  const rows=r.rows.filter(x=>!isBad(x.date));if(!rows.length)throw Error('CUTTING_DATE_TABS_REQUIRES_REVIEW');
+  return {rows,extra:{heldDays}};
  }
  if(kind==='fabricdelivery'){
   c.wb=vm.runInContext("XLSX.read(input,{type:'array',cellDates:false,raw:true})",c);
@@ -58,7 +84,7 @@ export function parseSnapshot(kind,bytes,name){
 const strip=(r,ks)=>{const o={...r};for(const k of ks)delete o[k];return o};
 /* cloud＝會動到的雲端區塊；回傳 records＝合併後的全部資料列（不寫雲端） */
 export function mergeSnapshot(kind,cloud,incoming,extra,meta,smart,now=new Date().toISOString()){
- const held=[];let added=0,overwritten=0;
+ const held=[...(extra.heldDays||[])];let added=0,overwritten=0;
  if(kind==='packing'||kind==='cutdetail'){
   const by=rs=>{const m=new Map();for(const r of rs){if(!m.has(r.date))m.set(r.date,[]);m.get(r.date).push(r)}return m};
   const old=by(cloud),inc=by(incoming),out=[],body=rs=>rs.map(r=>smart.stable(strip(r,['id','src','_smartBucket']))).sort().join('\n'),okDays=new Set();

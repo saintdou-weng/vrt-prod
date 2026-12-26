@@ -29,3 +29,18 @@ test('greige: latest stock replaces, ids kept, missing fabric leaves a tombstone
  assert.ok(n.records.some(r=>r.syncType==='tombstone'&&r.id===id('12*22*32"')));assert.ok(n.records.length>=m.records.length);assert.ok(n.records.includes(other));
  const few=mergeSnapshot('fabricdelivery',m.records,b.rows.slice(0,1),b.extra,{},smart);assert.equal(few.held.length,1);assert.equal(few.records,m.records);
 });
+test('queue: newest cumulative file is written once, older one counts as included, second run writes nothing, closed module never writes',async()=>{
+ const {runQueue}=await import('./prod-inbox-import.mjs');
+ const files={n:write([pk('12-1',[line(1,10)]),pk('12-2',[line(1,5)])]),o:write([pk('12-1',[line(1,10)])])};
+ let recs=[{id:'old',date:'2026-12-01',line:'Line 1',qty:1}],staged={},writes=0,tools=new Set();
+ const entries=[['n','2026-12-03T08:00'],['o','2026-12-02T08:00']].map(([id,receivedAt])=>({id,receivedAt,fileName:NAME,status:'review',driveId:'d',note:'新格式・待人工:NEW_FORMAT_REQUIRES_APPROVAL'}));
+ const call=async(a,p={},w)=>{if(p.tool)tools.add(p.tool);if(a==='inboxRoutes')return {routes:[]};if(a==='inboxList')return {rows:entries,total:2};if(a==='inboxFile')return {base64:files[p.id].toString('base64')};
+  if(a==='inboxDone'){Object.assign(entries.find(e=>e.id===p.id),{status:p.status,note:p.note});return {}}
+  const b=await smart.buildBuckets(recs);if(a==='smartManifest')return {exists:true,revision:'r',recordCount:recs.length,hashes:Object.fromEntries(Object.entries(b).map(([k,v])=>[k,v.hash])),counts:Object.fromEntries(Object.entries(b).map(([k,v])=>[k,v.count])),meta:{}};
+  if(a==='smartBucket'){if(w){writes++;staged[p.bucket]=p.records;return {}}return {records:JSON.parse(JSON.stringify(b[p.bucket].records))}}
+  if(a==='smartCommit'){assert.equal(p.allowShrink,false);recs=Object.values({...Object.fromEntries(Object.entries(b).map(([k,v])=>[k,v.records])),...staged}).flat();staged={};return {}}throw Error(a)};
+ const o=mods=>({today:'2026-12-04',writableModules:new Set(mods)});
+ await runQueue(call,o(['sewing']));assert.equal(writes,0);
+ await runQueue(call,o(['packing']));assert.equal(writes,1);assert.deepEqual(recs.map(r=>r.qty).sort(),[10,5]);assert.deepEqual(entries.map(e=>e.status),['done','done']);assert.deepEqual([...tools],['packing']);
+ entries.forEach(e=>{e.status='pending';delete e.importResult});await runQueue(call,o(['packing']));assert.equal(writes,1);
+});

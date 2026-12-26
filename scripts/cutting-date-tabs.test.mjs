@@ -11,9 +11,10 @@ const fabric=[['Fabric Summary'],['No','Item','ERP Code','Description','Type','C
 function book(sheets){const b=X.utils.book_new();for(const [n,a] of Object.entries(sheets))X.utils.book_append_sheet(b,X.utils.aoa_to_sheet(a),n);return X.write(b,{type:'buffer',bookType:'xlsx'});}
 test('recognizes exact date tabs and reconciles independent lay totals, excludes verified ancillary',async()=>{
  const result=await parseClassifiedFile(book({'6-24 (2)':dated(46197,[detail(7,'A0')],7),'12-17':dated(46373,[detail(24,'A1'),detail(26,'A2')],50),Sheet6:fabric}),'2026-12-18T09:00:00+07:00');
- assert.equal(result.module,'cutting');assert.equal(result.rows.length,2);assert.deepEqual(result.rows.map(r=>[r.date,r.pieces]),[['2026-12-17',24],['2026-12-17',26]]);
- assert.equal(result.sourceAccounting.included[0].sourceTotal,50);
- assert.deepEqual(result.sourceAccounting.ancillary.map(x=>x.kind),['FABRIC_SUMMARY_NOT_CUTTING','OLDER_COPY_OUTSIDE_CURRENT_REPORT_MONTH']);
+ assert.equal(result.module,'cutdetail');assert.equal(result.rows.length,2);assert.deepEqual(result.rows.map(r=>[r.date,r.qty]),[['2026-12-17',24],['2026-12-17',26]]);
+ const p=await parseFile('cutting',book({'6-24 (2)':dated(46197,[detail(7,'A0')],7),'12-17':dated(46373,[detail(24,'A1'),detail(26,'A2')],50),Sheet6:fabric}),'x.xlsx');
+ assert.equal(p.sourceAccounting.included[0].sourceTotal,50);
+ assert.deepEqual(p.sourceAccounting.ancillary.map(x=>x.kind),['FABRIC_SUMMARY_NOT_CUTTING','OLDER_COPY_OUTSIDE_CURRENT_REPORT_MONTH']);
 });
 test('fractional pieces, repeated lay identities and false footer totals block whole file',async()=>{
  const bytes=book({'12-17':dated(46373,[detail(24,'A1'),detail(26.3,'A1')],98)});
@@ -27,27 +28,32 @@ test('embedded date must equal tab, filenames never recover drifted dates or hea
  const r=await parseFile('cutting',book({'12-17':good,'12-16':wrong,Worksheet1:[['Unknown data',29]]}),'12-16.xlsx');
  assert.ok(r.held.some(x=>x.reason==='CUTTING_TITLE_HEADERS_OR_DATE_MISMATCH')); assert.ok(r.held.some(x=>x.reason==='CUTTING_UNRECOGNIZED_NONEMPTY_TAB'));
 });
-test('a clean date tab is held rather than double-counting legacy rows on the same date',async()=>{
+test('a day whose total does not match is left out, the other days still go to fabric detail',async()=>{
+ const r=await parseClassifiedFile(book({'12-16':dated(46372,[detail(5,'A1')],9),'12-17':dated(46373,[detail(24,'A1')],24)}),'2026-12-18T09:00:00+07:00');
+ assert.deepEqual(r.rows.map(x=>x.date),['2026-12-17']);assert.deepEqual(r.extra.heldDays.map(x=>x.date),['2026-12-16']);
+});
+test('lay detail goes to its own fabric-use data and never touches the cutting piece data',async()=>{
  const {importEntry}=await import('./prod-inbox-import.mjs');
  const bytes=book({'12-17':dated(46373,[detail(24,'A1')],24)});
  const calls=[];
- const call=async(action,p,write)=>{calls.push({action,write});switch(action){
+ const call=async(action,p,write)=>{calls.push({action,write,tool:p?.tool});switch(action){
  case 'inboxRoutes':return {routes:[{module:'cutting'}]};
  case 'inboxFile':return {base64:Buffer.from(bytes).toString('base64')};
  case 'smartManifest':return {exists:true,hashes:{'m:2026-12':'old'},counts:{'m:2026-12':1},recordCount:1};
  case 'smartBucket':return {records:[{date:'2026-12-17',lineNo:'C1',styleNo:'S1',pieces:24}]};
  default:throw new Error('unexpected '+action);
  }};
- await assert.rejects(importEntry(call,{id:'fixture'},[],{today:'2026-12-18',dryRun:true}),/CUTTING_CLOUD_IDENTITY_REVIEW/);
+ const r=await importEntry(call,{id:'fixture'},[],{today:'2026-12-18',dryRun:true});assert.equal(r.module,'cutdetail');
+ assert.deepEqual([...new Set(calls.map(c=>c.tool).filter(Boolean))],['cutdetail']);
  assert.equal(calls.some(c=>c.write),false);
 });
 
-test('monthly lay detail never writes to the cutting production-piece route',async()=>{
+test('lay detail stays review-only when its module is not opened',async()=>{
  const {importEntry}=await import('./prod-inbox-import.mjs');
  const bytes=book({'12-17':dated(46373,[detail(24,'A1')],24)});
  const calls=[];
  const call=async(action,p,write)=>{calls.push({action,write});if(action==='inboxRoutes')return {routes:[{module:'cutting'}]};if(action==='inboxFile')return {base64:Buffer.from(bytes).toString('base64')};throw Error('unexpected '+action);};
- await assert.rejects(importEntry(call,{id:'fixture'},[],{today:'2026-12-18'}),/CUTDETAIL_NATIVE_ROUTE_PENDING/);
+ await assert.rejects(importEntry(call,{id:'fixture'},[],{today:'2026-12-18',writableModules:new Set(['sewing','cutting','qc'])}),/MODULE_NOT_ENABLED_YET/);
  assert.deepEqual(calls.map(c=>c.action),['inboxRoutes','inboxFile']);
  assert.equal(calls.some(c=>c.write),false);
 });
