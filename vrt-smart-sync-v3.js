@@ -9,7 +9,7 @@
 (function(g){
   'use strict';
   if(g.VRTSmartSync && /^4\.5(?:\.|$)/.test(String(g.VRTSmartSync.version||''))) return;
-  const DB_NAME='VRT_SmartSync_v3', STORE='sync_state', VERSION='4.7.0';
+  const DB_NAME='VRT_SmartSync_v3', STORE='sync_state', VERSION='4.7.1';
   const LS_PREFIX='vrt_smart_sync_v32_state_';
   const SHRINK_PREFIX='vrt_smart_sync_v37_shrink_';
   const RESUME_PREFIX='vrt_smart_sync_v42_resume_';
@@ -418,7 +418,9 @@
     const outBuckets={};let downloaded=0,same=0,pendingUpload=0,conflicts=metaConflict?1:0;const pendingBuckets=[],missingBuckets=[];
     const cloudKeys=Object.keys(remoteH).sort().reverse(); // recent periods first
     const archiveRe=opts.archiveBuckets?new RegExp(opts.archiveBuckets):null,isArchive=k=>!!(archiveRe&&archiveRe.test(k));
-    const needed=cloudKeys.filter(k=>!isArchive(k)).filter(k=>{const lh=localH[k]||'',rh=remoteH[k]||'',bl=lastLocal[k]||'',br=lastRemote[k]||'';if(lh===rh&&local[k])return false;if((bl||br)&&rh===br&&local[k])return Number(remoteC[k]||0)>Number(localC[k]||0);return true});let restored=0;
+    /* v4.7.1: rows the user just deleted on this tab (explicit delete/edit, cloud unchanged since last sync) stay deleted instead of being brought back */
+    const userDel=shrinkAuthorized(tool);let localDeleted=0;
+    const needed=cloudKeys.filter(k=>!isArchive(k)).filter(k=>{const lh=localH[k]||'',rh=remoteH[k]||'',bl=lastLocal[k]||'',br=lastRemote[k]||'';if(lh===rh&&local[k])return false;if((bl||br)&&rh===br&&local[k])return !userDel&&Number(remoteC[k]||0)>Number(localC[k]||0);if(userDel&&bl&&rh===br&&!local[k])return false;return true});let restored=0;
     const ready=new Map();let cursor=0,done=0;
     async function fetchBucket(k){let cached=null;try{cached=await cacheRead(url,tool,k)}catch(_){}
       if(cached&&cached.hash===remoteH[k])return{rows:cached.records,cached:true};
@@ -436,7 +438,7 @@
       if(isArchive(k)){if(local[k])outBuckets[k]=local[k].records;continue} // v4.7: archive buckets stay as they are on each side
       if(lh===rh&&local[k]){outBuckets[k]=local[k].records;same+=local[k].count;continue}
       const haveBaseline=!!(bl||br);
-      if(haveBaseline){const localChanged=lh!==bl,cloudChanged=rh!==br;if(!cloudChanged&&localChanged&&local[k]){const got=ready.get(k);let rows=local[k].records;
+      if(haveBaseline){const localChanged=lh!==bl,cloudChanged=rh!==br;if(userDel&&!cloudChanged&&localChanged&&bl&&!local[k]){localDeleted+=Number(remoteC[k]||0);pendingBuckets.push({bucket:k,count:0,reason:'local-deleted'});continue}if(!cloudChanged&&localChanged&&local[k]){const got=userDel?null:ready.get(k);let rows=local[k].records;
         // v4.6: a day the cloud holds but this device does not (not replaced by a re-import) is brought back
         if(got){const add=splitCloudExtra(rows,got.rows).missing;if(add.length){rows=rows.concat(add);restored+=add.length;if(got.cached)same+=0;else downloaded+=add.length}}
         outBuckets[k]=rows;pendingUpload+=rows.length;pendingBuckets.push({bucket:k,count:rows.length,reason:'local-changed'});continue}}
