@@ -87,7 +87,7 @@
   window.vrtCloudJson=async function(input,init){const r=await window.fetch(input,init),txt=await r.text();let d;try{d=txt?JSON.parse(txt):{}}catch(_){throw new Error('GAS 回傳非 JSON：'+txt.replace(/\s+/g,' ').slice(0,180))}if(!r.ok||d&&d.ok===false)throw new Error((d&&d.error)||('HTTP '+r.status));return d};
 })();
 </script>
-<script src="vrt-data-core-v39.js?v=4.19.0"></script>
+<script src="vrt-data-core-v39.js?v=20261228-ie1"></script>
 <script src="vrt-domain-sync-v39.js?v=20261216"></script>
 <script src="vrt-prod-storage-vnext.js?v=20261216"></script>
 <script src="vrt-io-v1.js?v=4.19.0"></script>
@@ -527,7 +527,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     var importing43=false,saving43=false,importErrors43=[];
     async function handleFiles(files,opts){const chosen=Array.from(files||[]);opts=opts||{};if(importing43||saving43)return false;if(!chosen.length)return false;importing43=true;pendingImports=[];importErrors43=[];let weekly=[];try{await appReady;for(const file of chosen){try{const found=await parseFile(file);if(!found.length)throw new Error('找不到 IE 週報或 OBD 工序資料');
         /* v4.17: rows of the IE weekly / monthly SMV update report go through the smart reconciliation (approve in place, no duplicate versions) */
-        const master=found.filter(c=>c.kind==='update'&&c.detectedType==='ie_master'),rest=found.filter(c=>!(c.kind==='update'&&c.detectedType==='ie_master'));
+        const master=found.filter(c=>c.kind==='update'&&['ie_master','weekly_update'].includes(c.detectedType)),rest=found.filter(c=>!(c.kind==='update'&&['ie_master','weekly_update'].includes(c.detectedType)));
         if(master.length)weekly.push({file,candidates:master});pendingImports.push(...rest)}catch(e){importErrors43.push(file.name+'：'+e.message)}}
       if(weekly.length){const r=await weeklyImport43(weekly,opts);if(r===false&&!pendingImports.length)return false}
       if(opts.auto&&pendingImports.length){/* 12/25 Paul「為什麼 IE 要等我，跟其它的一樣直接進」：OBD／工序檔自動存成新版本（舊版保留、同內容略過），正式 SMV 仍要簽核後才發布 */const ok=await autoSaveImports43();pendingImports=[];return ok}
@@ -554,7 +554,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       const needReview=all.filter(d=>d.action==='version');
       if(opts.auto){
         /* 12/25 Paul：SMV 不同的款直接另開新版本（舊版保留，正式 SMV 仍要簽核才發布），不再停下來等人 */
-        const tot=await applyWeekly43(all,batches[0].file);toast('IE 週報已套用：'+weeklySummary43(all),'good');return tot}
+        let tot={},applied=[];for(const b of batches){const ds=VRTData39.weeklyDecisions(state,b.candidates.map(c=>c.record));ds.forEach(d=>{d.file=b.file.name;d.sourceDocument=b.candidates[0]?.sourceDocument});const out=await applyWeekly43(ds,b.file);for(const k of Object.keys(out))tot[k]=(tot[k]||0)+out[k];applied.push(...ds)}toast('IE 週報已套用：'+weeklySummary43(applied),'good');return tot}
       weeklyPending43={file:batches[0].file,decisions:all,meta};
       modal('IE 週報智慧匯入（尚未寫入）',weeklyPreview43(weeklyPending43),'<button class="btn ghost" data-action="cancelWeekly">取消</button><button class="btn primary" data-action="confirmWeekly">確認寫入</button>');
       return true;
@@ -562,7 +562,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     async function applyWeekly43(decisions,file){
       const before=clone(state);
       try{const stamp=new Date().toISOString();const tot=VRTData39.applyWeeklyDecisions(state,decisions,{file:file&&file.name||'',stamp});
-        const doc=decisions.find(d=>d.sourceDocument)?.sourceDocument;if(doc&&!state.sourceDocuments.some(x=>x.id===doc.id))state.sourceDocuments.push(doc);
+        for(const {sourceDocument:doc} of decisions)if(doc&&!state.sourceDocuments.some(x=>x.id===doc.id))state.sourceDocuments.push(doc);
         await saveState();renderAll();window.VRTProdAutoSync?.markDirty('smv','ie-weekly-import',{},900);return tot}
       catch(e){state=before;throw e}
     }
@@ -602,7 +602,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     async function autoSaveImports43(){/* 12/25：自動匯入版的 confirmImport，不靠預覽畫面；同內容略過、Pending OBD 一律存成待核版 */
       if(saving43||!pendingImports.length)return false;saving43=true;const before43=clone(state);
       try{await appReady;let next=VRTData39.initIE(clone(state));const tot={added:0,unchanged:0,versions:0,operations:0};
-        for(const c0 of pendingImports){const c=clone(c0);if(c.kind==='backup')continue;if(sameImport(c)){tot.unchanged++;continue}
+        for(const c0 of pendingImports){const c=clone(c0);if(c.kind==='backup')continue;if(sameImport(c)){const doc=c.sourceDocument;if(doc&&!next.sourceDocuments.some(x=>x.id===doc.id))next.sourceDocuments.push(doc);tot.unchanged++;continue}
           const r=c.record||c.style;if(!r||!String(r.style||'').trim())continue;if(c.fileStatus&&/pending/i.test(c.fileStatus)&&r.approval==='approved')r.approval='pending';
           const res=VRTData39.insertIE(next,c);Object.keys(tot).forEach(k=>tot[k]+=res[k]||0);
           if(c.sourceDocument&&!next.sourceDocuments.some(x=>x.id===c.sourceDocument.id))next.sourceDocuments.push(c.sourceDocument)}
@@ -774,7 +774,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       var stamp=new Date().toISOString();for(var r of candidates){var effective=r.effectiveDate||r.approvalDate;var snapshot={id:'IEOFF-'+r.id,section:sectionFor(r.category),reportDate:effective,effectiveDate:effective,importedAt:stamp,fileName:'IE_Approved_'+r.id+'.xlsx',source:'IE_SMV_APPROVED',sourceRevisionId:r.id,items:[{no:'1',cust:r.customer||'',type:categoryName(r.category),style:r.style,origSMV:number(r.previousSmv),curSMV:number(r.currentSmv),newSMV:number(r.currentSmv),effectiveDate:effective,approvalDate:r.approvalDate,sourceRevisionId:r.id,pcsBox:null,remark:'IE approved '+r.approvalDate+'; effective '+effective}]};await addSmv(snapshot);r.publishedToSmvAt=stamp;r.publishedToSmvVersion=snapshot.id;r.progress='effective'}
       state.importLog.push({id:'PUB-'+VRTData39.hash(candidates.map(x=>x.id)),timestamp:stamp,file:'IE approved records',detectedType:'formal_publish',result:'Published '+candidates.length+' approved revisions; old versions retained'});await api().setState(state);await syncBaseline(true);setStatus('✓ 已發布 '+candidates.length+' 款；舊版保留在正式 SMV 歷史。','good');window.VRTProdAutoSync?.markDirty('smv','ie-publish',{},900);postParent({type:'VRT_SMV_REFRESH'});
     }
-    async function notifyStats(){try{await api().ready;var s=api().getState(),u=s.updates||[];postParent({type:"VRT_IE_SMV_STATS",updates:u.length,pending:u.filter(function(x){return x.approval!=="approved"}).length,approved:u.filter(function(x){return x.approval==="approved"}).length,styles:(s.styles||[]).length})}catch(_){}}
+    async function notifyStats(){try{await api().ready;var s=api().getState(),u=(s.updates||[]).filter(x=>!x.deleted&&!x.approvalDuplicateOf);postParent({type:"VRT_IE_SMV_STATS",updates:u.length,pending:u.filter(function(x){return x.approval!=="approved"}).length,approved:u.filter(function(x){return x.approval==="approved"}).length,styles:(s.styles||[]).length})}catch(_){}}
     async function receiveParentCloud(e){if(location.origin!=="null"&&e.origin!==location.origin)return;var data=e.data||{};if(data.type!=="VRT_IE_SMV_CLOUD_MERGE"||!data.state)return;try{await api().ready;var before=api().getState(),merged=mergeState(before,data.state);await api().setState(merged);setStatus("✓ IE cloud data merged from SMV sync: "+(merged.updates||[]).length+" updates","good");notifyStats()}catch(err){setStatus("✗ "+err.message,"bad")}}
     function updateBridgeLanguage(){document.querySelectorAll("[data-bridge-text]").forEach(function(el){el.textContent=w(el.getAttribute("data-bridge-text"))});var title=document.getElementById("bridgeTitle");if(title)title.textContent=w("panelTitle")}
     function togglePanel(focus){var panel=document.getElementById("bridgePanel");panel.classList.add("open");if(focus){var el=document.getElementById(focus);if(el)setTimeout(function(){el.scrollIntoView({behavior:"smooth",block:"center"})},50)}}
@@ -805,7 +805,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
  var q=document.getElementById('searchInput');var f=q&&q.closest('.field');if(f){f.classList.add('ie-keep');var b=document.createElement('button');b.type='button';b.className='ie-fbtn';b.textContent='⚙️ 篩選（日期／分類／簽核）';b.onclick=function(){document.body.classList.toggle('ie-fx')};f.parentNode.insertBefore(b,f.nextSibling)}}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',go);else go()})();</script>
 <script src="vrt-item-photos-v1.js?v=20261226.a"></script>
-<script src="vrt-ie-hub-v1.js?v=4.50.0"></script><style>.filter-panel{grid-template-columns:auto auto repeat(6,minmax(96px,1fr))}#periodLabel{min-width:130px!important}@media(max-width:1250px){.filter-panel{grid-template-columns:repeat(4,1fr)}.period-tabs,#periodNav{grid-column:span 2}}@media(max-width:640px){.filter-panel{grid-template-columns:repeat(2,1fr)}.period-tabs,#periodNav{grid-column:1/-1}#periodNav{justify-content:center}}@media(max-width:760px){.hub-hero{grid-template-columns:1fr!important}#ieHubStyle .metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important}}a.hub-style,[data-hub-style]{cursor:pointer}a[data-hub-style].strong{color:#1d4ed8;text-decoration:none}a[data-hub-style].strong:hover{text-decoration:underline}</style>
+<script src="vrt-ie-hub-v1.js?v=20261228-ie1"></script><style>.filter-panel{grid-template-columns:auto auto repeat(6,minmax(96px,1fr))}#periodLabel{min-width:130px!important}@media(max-width:1250px){.filter-panel{grid-template-columns:repeat(4,1fr)}.period-tabs,#periodNav{grid-column:span 2}}@media(max-width:640px){.filter-panel{grid-template-columns:repeat(2,1fr)}.period-tabs,#periodNav{grid-column:1/-1}#periodNav{justify-content:center}}@media(max-width:760px){.hub-hero{grid-template-columns:1fr!important}#ieHubStyle .metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important}}a.hub-style,[data-hub-style]{cursor:pointer}a[data-hub-style].strong{color:#1d4ed8;text-decoration:none}a[data-hub-style].strong:hover{text-decoration:underline}</style>
 <script src="vrt-tg-summary-v1.js?v=20261216"></script>
 <script src="vrt-telegram-v1.js?v=20261216"></script>
 <script>
