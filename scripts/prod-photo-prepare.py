@@ -9,9 +9,13 @@ def norm(v):
 def head(row):
     cols = [norm(v) for v in row]
     code = [i for i,v in enumerate(cols) if re.search(r"ITEM\s*CODE|MATERIAL\s*CODE|料號|物料編碼", v)]
+    style = [i for i,v in enumerate(cols) if re.search(r"STYLE\s*(?:#|NO\.?|NUMBER|CODE)|款號|款式編號",v)]
+    if code and style:return None
+    schema="style" if style else "material"
+    code=style if style else code
     photo = [i for i,v in enumerate(cols) if re.search(r"PHOTO|PICTURE|IMAGE|照片|圖片", v)]
     names = [i for i,v in enumerate(cols) if re.search(r"DESCRIPTION|ITEM\s*NAME|品名|名稱", v)]
-    return (code[0], photo[0], names[0] if names else -1) if len(code)==len(photo)==1 and code[0]!=photo[0] else None
+    return (code[0], photo[0], names[0] if names else -1, schema) if len(code)==len(photo)==1 and code[0]!=photo[0] else None
 def prepare(raw):
     with Image.open(io.BytesIO(raw)) as src:
         src.load()
@@ -28,7 +32,10 @@ def prepare(raw):
         lum=list(rgb.resize((8,8),Image.Resampling.BILINEAR).convert("L").getdata())
         avg=sum(lum)/64
         ah="".join("1" if a>=avg else "0" for a in lum)
-        return dict(data=data,thumb=thumb,w=w,h=h,ah=ah,bytes=round(len(data)*.75))
+        sample=list(rgb.resize((48,48),Image.Resampling.BILINEAR).getdata())
+        white=sum(min(c)>225 for c in sample)/len(sample)
+        sat=sum((max(c)-min(c))/max(c) if max(c) else 0 for c in sample)/len(sample)
+        return dict(data=data,thumb=thumb,w=w,h=h,ah=ah,bytes=round(len(data)*.75),sk=white>.55 and sat<.08)
 def xlsx(file):
     # The drawing count is independently checked so an unsupported group or
     # rich-cell picture cannot be silently treated as a successful import.
@@ -44,7 +51,7 @@ def xlsx(file):
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always")
         wb=load_workbook(file,read_only=False,data_only=True)
-    parsed=[];held=[];count=0;mixed=False;table=False
+    parsed=[];held=[];count=0;mixed=False;table=False;schemas=set()
     for ws in wb.worksheets:
         if ws.max_row>50000 or ws.max_column>500: raise ValueError("WORKSHEET_LIMIT")
         headers=[(r,head([c.value for c in ws[r]])) for r in range(1,min(ws.max_row,25)+1)]
@@ -71,7 +78,7 @@ def xlsx(file):
                 if center<pos:row=k+1;break
             possible=[(r,h) for r,h in headers if r<row]
             if not possible: held.append("ANCHOR_ABOVE_HEADER");continue
-            hr,(c,p,n)=possible[-1];table=True
+            hr,(c,p,n,schema)=possible[-1];table=True;schemas.add(schema)
             # The picture must actually start in the declared photo column.
             if fr.col!=p: held.append("AMBIGUOUS_PHOTO_COLUMN");continue
             key=norm(ws.cell(row,c+1).value)
@@ -79,7 +86,7 @@ def xlsx(file):
             parsed.append(dict(key=key,name=str(ws.cell(row,n+1).value or key) if n>=0 else key,row=row,**prepare(im._data())))
     wb.close()
     if count!=expected:held.append("UNSUPPORTED_DRAWINGS")
-    return dict(items=parsed,held=held,mixed=mixed,table=table,extracted=count)
+    return dict(items=parsed,held=held,mixed=mixed,table=table,extracted=count,schema=next(iter(schemas)) if len(schemas)==1 else "ambiguous")
 def main():
     mode=sys.argv[1]
     if mode=="xlsx": out=xlsx(sys.argv[2])
@@ -95,7 +102,8 @@ def main():
                 return list(im.convert("RGB").resize((64,64),Image.Resampling.LANCZOS).getdata()),im.size
         a,sa=pixels(req["a"]);b,sb=pixels(req["b"])
         differences=sorted(abs(x-y) for pa,pb in zip(a,b) for x,y in zip(pa,pb))
-        out={"match":abs(sa[0]-sb[0])<=1 and abs(sa[1]-sb[1])<=1 and sum(differences)/len(differences)<=2.5 and differences[int(len(differences)*.95)]<=9}
+        geometry=(abs((sa[0]/sa[1])/(sb[0]/sb[1])-1)<=.015) if req.get("style") else (abs(sa[0]-sb[0])<=1 and abs(sa[1]-sb[1])<=1)
+        out={"match":geometry and sum(differences)/len(differences)<=2.5 and differences[int(len(differences)*.95)]<=9}
     else: raise ValueError("INVALID_MODE")
     print(json.dumps(out,ensure_ascii=True,separators=(",",":")))
 if __name__=="__main__":main()
