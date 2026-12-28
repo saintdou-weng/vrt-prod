@@ -12,7 +12,7 @@
    Pure helpers (route / sniff / msg / eml / zip) are exported for the tests (Node: require this file, pass XLSX). */
 (function(g){'use strict';
   if(g.VRTSmartImport&&g.VRTSmartImport.version)return;
-  const VERSION='1.5.0';
+  const VERSION='1.5.1';
   /* ── modules: page + file types each page's own importer takes; msgWhole = the page reads .msg/.eml itself (keeps the mail name / date) ── */
   const MODULES={
     fabricarrival:{zh:'🚢 布料到廠行程／周報來源',en:'Fabric delivery detail / report source',page:'vrt_fabric_arrival_source.html',ext:'xlsx xls xlsb xlsm'},
@@ -382,7 +382,7 @@
     const status=(message,retry=false)=>{if(!inboxPanelOpen||!els.inbox)return;els.inbox.innerHTML='<div class="sec" role="status">'+esc(message)+(retry?' <button class="b" type="button" data-act="inbox">'+esc(L('重試','Retry'))+'</button>':'')+'</div>';reveal();};
     if(verbose){inboxPanelOpen=true;status(L('正在讀取雲端收件匣…','Loading cloud inbox…'));}
     if(!gasUrl()){status(L('尚未設定 GAS 網址','GAS URL not set'));return;}
-    if(!inboxLoading)inboxLoading=(async()=>{const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),12000);try{const d=await gas({action:'inboxList',status:'pending',limit:150},ctrl.signal);inboxRows=(d.rows||[]).filter(r=>r.driveId);inboxLoaded=true;}finally{clearTimeout(timer)}})().finally(()=>{inboxLoading=null});
+    if(!inboxLoading)inboxLoading=(async()=>{const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),12000);try{const d=await gas({action:'inboxList',status:'pending',limit:150},ctrl.signal);inboxRows=(d.rows||[]).filter(r=>r.driveId&&r.module!=='archive'/* 12/26：雲端分流設成「只存檔」的檔不列、不匯入 */);inboxLoaded=true;}finally{clearTimeout(timer)}})().finally(()=>{inboxLoading=null});
     try{await inboxLoading;paintInbox(verbose);reveal()}catch(e){status(e?.name==='AbortError'?L('收件匣讀取逾時，請重試','Inbox read timed out. Please retry.'):L('收件匣讀取失敗：','Could not read inbox: ')+(e?.message||e),true);}
   }
   async function readInboxAttachment(r){

@@ -1,11 +1,20 @@
 import fs from 'node:fs';
 import {createHash,randomUUID} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
-import {mergeFile,mergePlan,smart,businessDate,contentPolicy} from './prod-parser-adapter.mjs';
+import {mergeFile,mergePlan,smart,businessDate,contentPolicy,docText} from './prod-parser-adapter.mjs';
 import {maintainCollector} from './collector-maintenance.mjs';
 import {parseBounded} from './prod-bounded-parser.mjs';
 import {SNAPSHOT_MODULES,bucketsNeeded,mergeSnapshot,latestOf} from './prod-snapshot-modules.mjs';
 export class Review extends Error{}
+// Paul 2026-12-26: files that are only archived, never imported or compared (Drive original stays).
+// The matching words are NOT in this public code: they live in the private cloud routes (Apps Script property
+// INBOX_ROUTES_JSON) as routes with module "archive". The intake already files a matching name there; here the same
+// patterns are also checked against the mail subject and the document's own text, so a renamed file is caught too.
+export class Skip extends Error{constructor(m,label){super(m);this.label=label||''}}
+export const ARCHIVE_MODULE='archive';
+const plainText=v=>String(v||'').replace(/[\u200b-\u200d\u2060\ufeff]/g,'').replace(/[_\-]+/g,' ').replace(/\s+/g,' ');
+export function archiveRules(routes){return (routes||[]).filter(r=>r&&r.module===ARCHIVE_MODULE&&r.re).map(r=>{try{return {re:new RegExp(r.re,'i'),label:String(r.zh||'')}}catch{return null}}).filter(Boolean)}
+export function archiveHit(rules,...texts){for(const t of texts){if(!t)continue;const s=plainText(t);const hit=rules.find(r=>r.re.test(s));if(hit)return hit}return null}
 export function collectionDay(date,calendar=fs.readFileSync(new URL('./Cambodia-public-holidays.txt',import.meta.url),'utf8')){
  const from=calendar.match(/^# coverageFrom=(\d{4}-\d{2}-\d{2})$/m)?.[1],through=calendar.match(/^# coverageThrough=(\d{4}-\d{2}-\d{2})$/m)?.[1];
  if(!from||!through||date<from||date>through)throw Error('HOLIDAY_CALENDAR_OUT_OF_COVERAGE');
@@ -112,8 +121,11 @@ async function importSnapshot(call,entry,all,{module,incoming,extra,contentHash,
 export async function importEntry(call,entry,all,{today,dryRun=false,writableModules=null}={}){
  const routes=await call('inboxRoutes');const name=String(entry.fileName||'');
  if(!Array.isArray(routes.routes))throw Error('INBOX_ROUTES_SCHEMA_MISMATCH');
+ const archive=archiveRules(routes.routes),byName=archiveHit(archive,name,entry.subject);
+ if(entry.module===ARCHIVE_MODULE||byName)throw new Skip('ARCHIVE_ONLY',byName?.label);
  const f=await call('inboxFile',{id:entry.id});const bytes=Buffer.from(f.base64||'','base64');if(!bytes.length)throw new Review('EMPTY_ATTACHMENT');const contentHash=hash(bytes);
  if(entry.contentHash&&entry.contentHash.toLowerCase()!==contentHash)throw new Review('CONTENT_HASH_MISMATCH');
+ if(archive.length){const byContent=archiveHit(archive,docText(bytes));if(byContent)throw new Skip('ARCHIVE_ONLY',byContent.label);}
  const verified=all.find(e=>e.id!==entry.id&&e.status==='done'&&e.contentHash===contentHash&&e.importResult?.verification==='cloud-readback-v2'&&e.importResult?.verifiedCloud===true);
  if(verified){const previous=verified.importResult,m=await call('smartManifest',{tool:previous.module});if(!m.exists||Number(m.recordCount)<Number(previous.recordCount))throw new Review('VERIFIED_CLOUD_BASELINE_MISSING');return {fileName:name,module:previous.module,kind:previous.kind,contentHash,version:contentHash,revision:m.revision,verifiedCloud:true,verification:'cloud-hash-duplicate-v1',duplicateOf:verified.id,partial:false,added:0,overwritten:0,skipped:previous.parsed||0,parsed:previous.parsed||0,recordCount:m.recordCount,uploaded:0,duplicate:true};}
  // An old queue status is not proof of cloud import. Even known hashes are parsed
@@ -180,7 +192,8 @@ export async function runQueue(call,{today,dryRun=false,writableModules=null,del
    try{result=await importEntry(call,entry,all,{today,dryRun,writableModules});
     if(result.partial&&(PLAN_MODULES.has(result.module)||SNAPSHOT_MODULES.has(result.module))){if(!dryRun&&SNAPSHOT_MODULES.has(result.module))entry.importResult=result;if(!dryRun)await call('inboxDone',{id:entry.id,status:'review',module:result.module,by:'headless-v1',note:('已匯入 '+(SNAPSHOT_MODULES.has(result.module)?result.added+result.overwritten:result.parsed-result.held.length)+' 筆；待核對：'+result.held.map(h=>[h.style,h.date,h.reason].filter(Boolean).join(' ')).join('、')).slice(0,290),importResult:result},true);record({status:dryRun?'preview':'partial',attempt,...result});break}
     if(!dryRun){await call('inboxDone',{id:entry.id,status:'done',module:result.module,by:'headless-v1',note:JSON.stringify(result),importResult:result},true);entry.status='done';entry.contentHash=result.contentHash;entry.importResult=result;}record({status:dryRun?'preview':'done',attempt,...result});break}
-   catch(e){if(e instanceof Review){const receipt={fileName:entry.fileName,contentHash:entry.contentHash||null,classification:null,added:0,overwritten:0,skipped:0,version:entry.contentHash||null,status:'review',reason:e.message};if(!dryRun)await call('inboxDone',{id:entry.id,status:'review',by:'headless-v1',note:(e.message.startsWith('NEW_FORMAT')?'新格式・待人工:':'待人工:')+e.message,importResult:receipt},true);record(receipt);result={status:'review'};break}
+   catch(e){if(e instanceof Skip){const receipt={fileName:entry.fileName,contentHash:entry.contentHash||null,classification:ARCHIVE_MODULE,added:0,overwritten:0,skipped:0,version:entry.contentHash||null,status:'skipped',reason:e.message};if(!dryRun)await call('inboxDone',{id:entry.id,status:'skipped',module:ARCHIVE_MODULE,by:'headless-v1',note:'只存檔不匯入 archived only'+(e.label?'：'+e.label.slice(0,200):''),importResult:receipt},true);record(receipt);result={status:'skipped'};break}
+    if(e instanceof Review){const receipt={fileName:entry.fileName,contentHash:entry.contentHash||null,classification:null,added:0,overwritten:0,skipped:0,version:entry.contentHash||null,status:'review',reason:e.message};if(!dryRun)await call('inboxDone',{id:entry.id,status:'review',by:'headless-v1',note:(e.message.startsWith('NEW_FORMAT')?'新格式・待人工:':'待人工:')+e.message,importResult:receipt},true);record(receipt);result={status:'review'};break}
     record({status:'retry',attempt,retryable:!!e.retryable});if(!e.retryable)throw e;if(attempt<3){await delay(600000);continue}
     if(!dryRun){await call('inboxDone',{id:entry.id,status:'error',by:'headless-v1',note:'HEADLESS_FAILED_'+attempt},true);await notify({attempts:attempt,reason:e.message});}record({status:'failed',attempts:attempt});result={status:'failed'};break;
    }
@@ -188,9 +201,10 @@ export async function runQueue(call,{today,dryRun=false,writableModules=null,del
  }return results;
 }
 export function summarizeReceipts(logs,{dryRun=false}={}){
- const summary={dryRun,completedFiles:0,previewFiles:0,reviewFiles:0,failedFiles:0,latestImportedDates:{},modules:{}};
+ const summary={dryRun,completedFiles:0,previewFiles:0,reviewFiles:0,skippedFiles:0,failedFiles:0,latestImportedDates:{},modules:{}};
  for(const row of logs){
   if(row.status==='review'){summary.reviewFiles++;continue}
+  if(row.status==='skipped'){summary.skippedFiles++;continue}
   if(row.status==='failed'){summary.failedFiles++;continue}
   if(row.status!=='done'&&row.status!=='preview'&&row.status!=='partial')continue;
   if(row.status==='partial')summary.reviewFiles++;

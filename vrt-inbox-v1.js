@@ -10,7 +10,7 @@
    done; a file whose importer asks a question (VRTDialog.confirm / prompt) is left pending with that question as the note — 有警示的留給人工確認. */
 (function(g){'use strict';
   if(g.VRTInbox)return;
-  const VERSION='1.1.0';let cfg=null,rows=[],counts={},els={},busy=false,lastErr='';
+  const VERSION='1.1.1';let cfg=null,rows=[],counts={},els={},busy=false,lastErr='';
   const L=(zh,en)=>{const I=g.VRTI18n,l=I&&I.lang;if(!l||l==='zh')return zh;if(l==='en')return en;const k=I.translate?I.translate(zh):'';return k?String(k).trim():en};
   const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   const N=n=>Number(n||0).toLocaleString('en-US');const kb=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':n>=1024?Math.round(n/1024)+' KB':n+' B';
@@ -42,7 +42,7 @@
   function paintAuto(){if(!els.auto)return;const on=autoOn();els.auto.classList.toggle('on',on);els.auto.textContent=(on?'● ':'○ ')+L('自動匯入','Auto-import');if(cfg&&!cfg.feed)els.auto.style.display='none'}
   function msg(m){if(els.msg)els.msg.textContent=m||''}
   async function refresh(verbose){if(!cfg)return;if(!gasUrl()){paint();if(verbose)msg(L('尚未設定 GAS 網址','GAS URL not set'));return}
-    try{const also=alsoSet();const d=await call({action:'inboxList',module:'',status:'all',includeUnrouted:true,limit:300});/* 12/25：自動匯入擋下、標「待人工 review」的檔（例：IE 群組 14 個 OBD／SMV 檔）也要在自己那頁看得到 */rows=(d.rows||[]).filter(r=>(r.module===cfg.module||also.has(r.module))?(r.status==='pending'||r.status==='review'):(r.status==='pending'&&r.module==='unrouted'));counts=d.counts||{};lastErr='';paint();if(verbose)msg(L('已更新','Updated')+' '+new Date().toLocaleTimeString())}catch(e){lastErr=e.message;paint();if(verbose)msg('❌ '+e.message)}}
+    try{const also=alsoSet();const d=await call({action:'inboxList',module:'',status:'all',includeUnrouted:true,limit:300});/* 12/25：自動匯入擋下、標「待人工 review」的檔（例：IE 群組 14 個 OBD／SMV 檔）也要在自己那頁看得到 */rows=(d.rows||[]).filter(r=>r.module!=='archive'/* 12/26：雲端分流設成「只存檔」的檔不列、不給匯入 */).filter(r=>(r.module===cfg.module||also.has(r.module))?(r.status==='pending'||r.status==='review'):(r.status==='pending'&&r.module==='unrouted'));counts=d.counts||{};lastErr='';paint();if(verbose)msg(L('已更新','Updated')+' '+new Date().toLocaleTimeString())}catch(e){lastErr=e.message;paint();if(verbose)msg('❌ '+e.message)}}
   async function showDone(){try{const also=alsoSet();const d=await call({action:'inboxList',module:also.size?'':cfg.module,status:'all',limit:also.size?300:60});const done=(d.rows||[]).filter(r=>r.status!=='pending'&&!((also.has(r.module)||r.module===cfg.module)&&r.status==='review')&&(!also.size||r.module===cfg.module||also.has(r.module))).slice(0,60);els.list.innerHTML=done.length?done.map(r=>'<div class="r"><div><div class="f">'+esc(r.fileName)+'</div><div class="m">'+esc(r.receivedAt||'').replace('T',' ')+' · '+esc(r.group||'')+' · '+esc(r.sender||'')+' · '+esc(r.status)+(r.doneAt?' '+esc(String(r.doneAt).slice(0,16).replace('T',' ')):'')+(r.doneBy?' · '+esc(r.doneBy):'')+(r.note?' · '+esc(r.note):'')+'</div></div><div class="bt">'+(r.driveId?'<button type="button" data-act="pending" data-id="'+esc(r.id)+'">↩ '+esc(L('改回待匯入','Back to pending'))+'</button>':'')+'</div></div>').join(''):'<div class="empty">'+esc(L('沒有已處理的檔','Nothing processed yet'))+'</div>';msg(L('已處理清單','Done list')+' '+done.length)}catch(e){msg('❌ '+e.message)}}
   function alsoSet(){return new Set((cfg&&cfg.alsoModules)||[])}
   /* 2026-12-25 Paul：同一頁也列「只看、不匯入」的相關檔（例：Final QC 頁列客戶驗貨文件 finalinsp），不另開分頁 */

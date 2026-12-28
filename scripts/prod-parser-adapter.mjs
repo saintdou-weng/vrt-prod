@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {webcrypto} from 'node:crypto';
+import zlib from 'node:zlib';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import {snapshotKind,parseSnapshot} from './prod-snapshot-modules.mjs';
@@ -67,6 +68,23 @@ export async function parseFile(module,bytes,name,sourceName=''){
  if(!rows?.length&&!held.length)throw Error('PARSE_ZERO_ROWS');
  if(result.sourceAccounting)for(const row of rows){row.sourceFormat=result.sourceAccounting.format;row.id='CUT-DT-'+await smart.hashText(contentPolicy.rowKey('cutting',row));}
  return JSON.parse(JSON.stringify({rows,held,sourceAccounting:result.sourceAccounting,dateFromName:/採檔名日期/.test(result.summary?._note||'')}));
+}
+// Text drawn on a PDF's pages (FlateDecode streams, (..) Tj / [..] TJ strings), bounded. Used only to recognise a document, never to read figures.
+export function pdfText(bytes,{maxStreams=40,maxBytes=4*1048576}={}){
+ const b=Buffer.from(bytes);if(b.subarray(0,5).toString('latin1')!=='%PDF-')return '';
+ const src=b.toString('latin1');let out='',n=0,at=0;
+ while(n<maxStreams&&out.length<200000){const i=src.indexOf('stream',at);if(i<0)break;let s=i+6;if(src[s]==='\r')s++;if(src[s]==='\n')s++;const e=src.indexOf('endstream',s);if(e<0)break;at=e+9;
+  if(src.slice(Math.max(0,i-300),i).indexOf('/FlateDecode')<0)continue;n++;
+  let d;try{d=zlib.inflateSync(b.subarray(s,e),{maxOutputLength:maxBytes}).toString('latin1')}catch{continue}
+  for(const m of d.matchAll(/\(((?:\\.|[^\\)])*)\)\s*(?:Tj|'|")|\[((?:[^\]])*)\]\s*TJ/g)){if(m[1]!=null)out+=m[1];else for(const p of m[2].matchAll(/\(((?:\\.|[^\\)])*)\)/g))out+=p[1];}
+  out+=' ';
+ }
+ return out.replace(/\\([()\\])/g,'$1');
+}
+// The first rows of every sheet (workbooks) or the page text (PDFs) — to recognise a document only.
+export function docText(bytes){
+ const t=pdfText(bytes);if(t)return t;
+ try{const c=context('sewing');c.peekBytes=Uint8Array.from(bytes);return String(vm.runInContext("(()=>{const wb=XLSX.read(peekBytes,{type:'array',sheetRows:20,raw:true,cellDates:false});return wb.SheetNames.map(n=>n+'\\n'+XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:false,defval:''}).map(r=>r.slice(0,32).join(' ')).join('\\n')).join('\\n')})()",c)||'')}catch{return ''}
 }
 export const isPeriodRow=r=>r.src==='ref'||r.reportKind==='weekly';
 export function businessDate(r){return smart.recordDate(r._vrtValue||r)}

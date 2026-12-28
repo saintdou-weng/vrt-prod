@@ -201,6 +201,6 @@ window.VRTCutPack={version:VER,importFiles,commit,autoCommit,get:()=>({PACK,CUT,
 (async()=>{wire();await load();const last=[...PACK,...CUT].map(r=>r.date).sort().pop();if(last){ANCHOR=last;$('#anchor').value=last}await render();if(window.VRTSmartSync&&(PACK.length+CUT.length)===0)pull();setTimeout(sewFill,1500)})();
 })();
 </script>
-<script src="vrt-inbox-v1.js?v=20261225.c"></script><script>try{VRTInbox.init({module:"cutpack",label:"✂️📦 裁剪用布＋裝箱",feed:f=>VRTCutPack.importFiles([f]),feedAll:fs=>VRTCutPack.importFiles(fs)})}catch(e){console.warn("VRTInbox init",e)}</script>
-<script src="vrt-smart-import-v1.js?v=20261226.f"></script>
+<script src="vrt-inbox-v1.js?v=20261228.a"></script><script>try{VRTInbox.init({module:"cutpack",label:"✂️📦 裁剪用布＋裝箱",feed:f=>VRTCutPack.importFiles([f]),feedAll:fs=>VRTCutPack.importFiles(fs)})}catch(e){console.warn("VRTInbox init",e)}</script>
+<script src="vrt-smart-import-v1.js?v=20261228.a"></script>
 </body></html>
