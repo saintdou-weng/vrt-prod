@@ -6,7 +6,7 @@ const H=s=>createHash('sha256').update(s).digest('hex').slice(0,24);
 function mock({failAt}={}){
  const t='item_photos',idx='idx_accessory',unrelated=[{id:'other',kind:'idx',domain:'fabric',itemKey:'OTHER'}],old={id:'prior',kind:'idx',domain:'accessory',itemKey:'EXISTING',slot:'ref',hash:H('old')};
  let rev=1,commits=0;
- const data={[idx]:[old],idx_fabric:unrelated},staged={},writes=[];
+ const data={[idx]:[old],idx_fabric:unrelated,idx_style:[]},staged={},writes=[];
  const get=()=>({exists:true,revision:String(rev),hashes:Object.fromEntries(Object.keys(data).map(k=>[k,H(JSON.stringify(data[k]))])),counts:Object.fromEntries(Object.entries(data).map(([k,v])=>[k,v.length])),recordCount:Object.values(data).flat().length,meta:{},summary:{}});
  return {data,writes,get commits(){return commits},call:async(a,p,w)=>{
   if(a==='smartManifest')return p.tool===t?get():{exists:true,revision:'master1',hashes:{},counts:{}};
@@ -23,6 +23,7 @@ test('candidate names only route material picture spreadsheets; not missing-phot
  assert.equal(photoCandidate('Fabric photo.xlsx'),'fabric');
  assert.equal(photoCandidate('VRT_Trim_Photo_Missing_List.xlsx'),'');
  assert.equal(photoCandidate('IE Weekly approved.xlsx'),'');
+ assert.equal(photoCandidate('Style Photos Example.xlsx'),'style');
 });
 test('stage originals before indexes, append only, reread and exact retry is zero write',async()=>{
  const c=mock(),a=args([p('NEW','data-one'),p('NEW2','data-two')]);
@@ -46,4 +47,14 @@ test('a different existing same-code image remains review, never appended',async
  const c=mock(),a=args([p('NEW','first')]);await importPhoto(c.call,a);
  const b=p('NEW','second');b.w=40;b.h=40;
  const r=await importPhoto(c.call,args([b]));assert.equal(r.added,0);assert.equal(r.held[0].reason,'EXISTING_PHOTO_DIFFERENT_REVIEW');assert.equal(c.commits,1);
+});
+
+test('style duplicate needs verified original, not new master; a new unknown style remains held',async()=>{
+ const c=mock(),a=args([p('NEW','style-data')]);a.domain='style';a.parsed.schema='style';
+ await importPhoto(c.call,a);assert.equal(c.commits,1);
+ const b=args([p('NEW','style-data'),p('UNKNOWN','unknown-data')]);b.domain='style';b.parsed.schema='style';b.master.keys=new Set();
+ const r=await importPhoto(c.call,b);assert.equal(r.skipped,1);assert.equal(r.held[0].reason,'NO_CURRENT_MASTER');assert.equal(c.commits,1);
+});
+test('style header is not imported into material index',async()=>{
+ const c=mock(),a=args([p('NEW','x')]);a.parsed.schema='style';await assert.rejects(importPhoto(c.call,a),/PHOTO_SCHEMA_DOMAIN_MISMATCH/);assert.equal(c.commits,0);
 });
