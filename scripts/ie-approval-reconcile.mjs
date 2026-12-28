@@ -29,6 +29,8 @@ export async function reconcileCloud(call,smart,{dryRun=true}={}){
  // A file name is not evidence. Require the original bytes to match the recorded SHA.
  const valid=[];
  for(const a of plan.attachments){
+  // Already verified/linked receipts do not need to download their PDFs every cycle.
+  if(a.receipts.every(r=>queue.find(q=>q.id===r.id)?.status==='done')&&R.verifyPlan(before.state,{changes:[],attachments:[a]}))continue;
   const verified=[];
   for(const r of a.receipts){
    const q=queue.find(x=>x.id===r.id);if(!q)continue;
@@ -58,7 +60,7 @@ export async function reconcileCloud(call,smart,{dryRun=true}={}){
  const fresh=await list(call);
  for(const r of receipts){const q=fresh.find(v=>v.id===r.id);if(!q||!['pending','review','done'].includes(q.status)||String(q.contentHash||q.importResult?.contentHash||'').toLowerCase()!==r.hash)throw Error('IE_RECEIPT_CHANGED');}
  for(const r of receipts){if(fresh.find(v=>v.id===r.id).status==='done')continue;
-  await call('inboxDone',{id:r.id,status:'done',module:'ie',by:'headless-v1',note:'Approved PDF attached to existing OBD; no added SMV or OBD',importResult:{module:'smv',kind:'ie-approval-attachment',contentHash:r.hash,added:0,overwritten:0,recordCount:Number(after.m.recordCount),revision:after.m.revision,verifiedCloud:true,verification:'ie-approval-link-readback-v1'}},true);
+  await call('inboxDone',{id:r.id,status:'done',module:'ie',by:'headless-v1',note:'Approved PDF attached to existing OBD; no added SMV or OBD',importResult:{module:'smv',kind:'ie-approval-attachment',contentHash:r.hash,added:0,overwritten:0,recordCount:Number(after.m.recordCount),revision:after.m.revision,verifiedCloud:true,verification:'cloud-readback-v2',verificationDetail:'ie-approval-link-readback-v1'}},true);
  }
  const end=await list(call);if(!receipts.every(r=>end.some(q=>q.id===r.id&&q.status==='done')))throw Error('IE_QUEUE_READBACK_MISMATCH');
  return {...result,verifiedCloud:true,completedReceipts:receipts.length};
