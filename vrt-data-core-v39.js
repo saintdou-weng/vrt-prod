@@ -25,6 +25,22 @@
       r.dataStatus=r.missingSmvCount||r.totalMismatch?'needs_confirmation':'ready';
     }
     const list=c.kind==='style'?s.styles:s.updates,fp=revision(r,c.kind==='style'?ops:undefined);
+    // Re-sent OBDs with identical measurement and operation sequence are not new versions.
+    // Only an explicitly parsed approval may upgrade a pending record; no date or value is inferred.
+    if(c.kind==='style'&&ops.length&&r.testDate&&number(r.currentSmv)!=null){
+      const operationKey=xs=>stable(xs.map(p=>({no:p.no,component:p.component||'',description:p.description||'',descriptionZh:p.descriptionZh||'',machine:p.machine||'',smv:number(p.smv),reference:p.reference||''})));
+      const matching=list.filter(x=>!x.deleted&&!x.approvalDuplicateOf&&family(x)===family(r)&&x.testDate===r.testDate&&String(x.sourceType||'')===String(r.sourceType||'')&&smvEq(x.currentSmv,r.currentSmv)&&((number(x.previousSmv)==null&&number(r.previousSmv)==null)||smvEq(x.previousSmv,r.previousSmv))&&operationKey(s.operations.filter(o=>o.detailId===x.id).sort((a,b)=>(a.sequence||0)-(b.sequence||0)))===operationKey(ops));
+      if(matching.length===1){
+        const old=matching[0],linked=s.updates.filter(x=>!x.deleted&&!x.approvalDuplicateOf&&x.detailId===old.id);
+        if(old.approval===r.approval||(old.approval==='approved'&&r.approval==='pending')||(old.approval==='pending'&&r.approval==='approved'&&r.approvalDate&&linked.length===1)){
+          if(old.approval==='pending'&&r.approval==='approved'){
+            for(const x of [old,...linked]){const prior=copy(x);delete prior.history;x.history=[...(x.history||[]),prior].slice(-10);x.approval='approved';x.approvalDate=r.approvalDate;if(r.effectiveDate)x.effectiveDate=r.effectiveDate;x.approvedFrom=c.file||'';}
+          }
+          for(const x of [old,...linked]){sources(x,r);x.updatedAt=new Date().toISOString();}
+          result.unchanged++;return result;
+        }
+      }
+    }
     const same=list.find(x=>x.fingerprint===fp||revision(x,c.kind==='style'?s.operations.filter(o=>o.detailId===x.id):undefined)===fp);
     if(same){sources(same,r);result.unchanged++;return result}
     const id=(c.kind==='style'?'OBD-':'IE-')+fp;
@@ -45,7 +61,7 @@
     s.importLog.push({id:'LOG-'+id,timestamp:r.createdAt,file:c.file||'',detectedType:c.detectedType||c.kind,result:r.style+' · '+(prior?'新增版本，保留舊版':'新增')+(ops.length?' · '+ops.length+' operations':'')});
     return result;
   }
-  function currentIE(s){const m=new Map();(s.updates||[]).forEach(r=>{if(r.deleted)return;const k=family(r),a=m.get(k);if(!a||String(r.testDate||'')>String(a.testDate||'')||(r.testDate===a.testDate&&String(r.createdAt||'')>=String(a.createdAt||'')))m.set(k,r)});return [...m.values()]}
+  function currentIE(s){const m=new Map();(s.updates||[]).forEach(r=>{if(r.deleted||r.approvalDuplicateOf)return;const k=family(r),a=m.get(k);if(!a||String(r.testDate||'')>String(a.testDate||'')||(r.testDate===a.testDate&&String(r.createdAt||'')>=String(a.createdAt||'')))m.set(k,r)});return [...m.values()]}
   function eligibleIE(s,day){initIE(s);const m=new Map();s.updates.forEach(r=>{const st=s.styles.find(x=>x.id===r.detailId),date=r.effectiveDate||r.approvalDate||'';if(r.approval!=='approved'||!date||date>day||number(r.currentSmv)==null||r.currentSmv<=0||!full(r.module)||st&&(st.sourceType==='partial_obd'||st.missingSmvCount>0||st.totalMismatch||st.dataStatus==='needs_confirmation'))return;const k=family(r),old=m.get(k);if(!old||date>(old.effectiveDate||old.approvalDate)||date===(old.effectiveDate||old.approvalDate)&&String(r.createdAt||'')>String(old.createdAt||''))m.set(k,r)});return [...m.values()].filter(r=>!r.publishedToSmvAt)}
   function mergeIE(a,b){a=initIE(copy(a||{}));b=initIE(copy(b||{}));const out={...a};for(const k of ['updates','styles','operations','importLog','sourceDocuments','tombstones','balancing']){const m=new Map();[...a[k],...b[k]].forEach(r=>{const id=r.id||hash(r),old=m.get(id);if(!old)m.set(id,copy(r));else if(stable(old)!==stable(r)){if(k==='balancing'){m.set(id,String(r.updatedAt||'')>=String(old.updatedAt||'')?copy(r):old);return}m.set(id,{...old,...r,sourceFiles:[...new Set([...(old.sourceFiles||[]),...(r.sourceFiles||[])])]})}});out[k]=[...m.values()]}
     const dead=new Set(out.tombstones.map(t=>t.id));out.updates=out.updates.filter(r=>!dead.has(r.id));out.styles=out.styles.filter(r=>!dead.has(r.id));out.operations=out.operations.filter(r=>!dead.has(r.id)&&!dead.has(r.detailId));out.settings={...a.settings,...b.settings};out.integration={...a.integration,...b.integration};out.schemaVersion=3;out.generatedAt=[a.generatedAt||'',b.generatedAt||''].sort().pop();return out}
@@ -111,11 +127,11 @@
   const SMV_EPS=0.0005;
   const smvEq=(a,b)=>number(a)!=null&&number(b)!=null&&Math.abs(number(a)-number(b))<=SMV_EPS;
   const PROGRESS_RANK={not_tested:0,testing:1,smv_missing:1,test_complete:2,effective:3};
-  function familyCurrent(s,r){const xs=(s.updates||[]).filter(x=>!x.deleted&&family(x)===family(r));if(!xs.length)return null;return xs.reduce((a,x)=>!a||String(x.testDate||'')>String(a.testDate||'')||(x.testDate===a.testDate&&String(x.createdAt||'')>=String(a.createdAt||''))?x:a,null)}
+  function familyCurrent(s,r){const xs=(s.updates||[]).filter(x=>!x.deleted&&!x.approvalDuplicateOf&&family(x)===family(r));if(!xs.length)return null;return xs.reduce((a,x)=>!a||String(x.testDate||'')>String(a.testDate||'')||(x.testDate===a.testDate&&String(x.createdAt||'')>=String(a.createdAt||''))?x:a,null)}
   function styleKeyOf(v){return norm(v).replace(/\s+/g,'')}
   function sameModule(a,b){return full(a)&&full(b)||(!full(a)&&!full(b)&&norm(a)===norm(b))}
   /* fallback when the customer is spelled differently (WPL vs WHITE PLAINS LINEN): one and only one family with this style + module */
-  function styleOnlyCurrent(s,r){const k=styleKeyOf(r.style),fams=new Set();(s.updates||[]).forEach(x=>{if(x.deleted||styleKeyOf(x.style)!==k||!sameModule(x.module,r.module))return;fams.add(family(x))});if(fams.size!==1)return null;const fam=[...fams][0];const xs=(s.updates||[]).filter(x=>!x.deleted&&family(x)===fam);return xs.reduce((a,x)=>!a||String(x.testDate||'')>String(a.testDate||'')||(x.testDate===a.testDate&&String(x.createdAt||'')>=String(a.createdAt||''))?x:a,null)}
+  function styleOnlyCurrent(s,r){const k=styleKeyOf(r.style),fams=new Set();(s.updates||[]).forEach(x=>{if(x.deleted||x.approvalDuplicateOf||styleKeyOf(x.style)!==k||!sameModule(x.module,r.module))return;fams.add(family(x))});if(fams.size!==1)return null;const fam=[...fams][0];const xs=(s.updates||[]).filter(x=>!x.deleted&&!x.approvalDuplicateOf&&family(x)===fam);return xs.reduce((a,x)=>!a||String(x.testDate||'')>String(a.testDate||'')||(x.testDate===a.testDate&&String(x.createdAt||'')>=String(a.createdAt||''))?x:a,null)}
   /* merge the report row's descriptive fields into a copy of the platform row; returns {next, changed} — SMV values and approval are NOT touched here */
   function mergeWeeklyMeta(cur,r){
     const next=copy(cur);let changed=false;const set=(k,v)=>{if(v!==undefined&&v!==null&&v!==''&&next[k]!==v){next[k]=v;changed=true}};
@@ -149,13 +165,15 @@
     return out;
   }
   function applyWeeklyDecisions(s,decisions,opts){
-    initIE(s);opts=opts||{};const file=opts.file||'',stamp=opts.stamp||new Date().toISOString();
+    initIE(s);opts=opts||{};const defaultFile=opts.file||'',stamp=opts.stamp||new Date().toISOString();
     const tot={added:0,approved:0,meta:0,versions:0,unchanged:0,older:0,skipped:0,styles:0,operations:0};
     const snap=x=>{const h=copy(x);delete h.history;return h};
-    for(const d of decisions){
-      if(d.skip||d.action==='skip'){tot.skipped++;continue}
+    for(const proposed of decisions){
+      const file=proposed.file||defaultFile;
+      if(proposed.skip||proposed.action==='skip'){tot.skipped++;continue}
+      const d=weeklyDecisions(s,[proposed.r])[0];if(!d||d.action==='skip'){tot.skipped++;continue}
       if(d.action==='new'||d.action==='version'){const rr=copy(d.r);rr.sourceFiles=[...new Set([...(rr.sourceFiles||[]),file].filter(Boolean))];const res=insertIE(s,{kind:'update',record:rr,file,detectedType:'ie_master'});tot.added+=res.added;tot.versions+=res.versions;tot.unchanged+=res.unchanged;continue}
-      const cur=(s.updates||[]).find(x=>x.id===d.cur.id);if(!cur){tot.skipped++;continue}
+      const cur=(s.updates||[]).find(x=>x.id===d.cur.id&&!x.approvalDuplicateOf);if(!cur){tot.skipped++;continue}
       if(d.action==='same'||d.action==='older'){sources(cur,{sourceFiles:[file]});if(d.action==='older')tot.older++;else tot.unchanged++;continue}
       const m=mergeWeeklyMeta(cur,d.r),before=snap(cur);Object.assign(cur,m.next);
       if(d.action==='approve'){cur.approval='approved';if(d.r.approvalDate)cur.approvalDate=d.r.approvalDate;if(!cur.effectiveDate&&d.r.effectiveDate)cur.effectiveDate=d.r.effectiveDate;cur.approvedFrom=file;tot.approved++}else tot.meta++;
@@ -166,7 +184,7 @@
       }
       s.importLog.push({id:'WK-'+hash([cur.id,stamp,d.action]),timestamp:stamp,file,detectedType:'ie_master',result:cur.style+' · '+(d.action==='approve'?'改為已簽核（原版本保留於 history）':'補齊欄位，不另開版本')});
     }
-    if(decisions.length)s.importLog.push({id:'WKS-'+hash([file,stamp]),timestamp:stamp,file,detectedType:'ie_master_summary',result:'核可 '+tot.approved+' · 新增 '+tot.added+' · 新版本 '+tot.versions+' · 補欄位 '+tot.meta+' · 不變 '+tot.unchanged+(tot.older?' · 舊檔不降級 '+tot.older:'')+(tot.skipped?' · 略過 '+tot.skipped:'')});
+    if(decisions.length)s.importLog.push({id:'WKS-'+hash([defaultFile,stamp]),timestamp:stamp,file:defaultFile,detectedType:'ie_master_summary',result:'核可 '+tot.approved+' · 新增 '+tot.added+' · 新版本 '+tot.versions+' · 補欄位 '+tot.meta+' · 不變 '+tot.unchanged+(tot.older?' · 舊檔不降級 '+tot.older:'')+(tot.skipped?' · 略過 '+tot.skipped:'')});
     return tot;
   }
   root.VRTData39={partUnit,copy,norm,number,stable,hash,ymd,family,revision,initIE,insertIE,currentIE,eligibleIE,mergeIE,officialRows,resolveOfficial,officialByStyle,snapshotFingerprint,parsePartsWorkbook,mergeReports,weeklyDecisions,applyWeeklyDecisions,mergeWeeklyMeta,smvEq};
