@@ -6,7 +6,7 @@
 (function(g){
 'use strict';
 if(g.VRTPhotos&&g.VRTPhotos.version)return;
-const VERSION='1.6.6',TOOL='item_photos',DBN='VRT_ItemPhotos';
+const VERSION='1.6.7',TOOL='item_photos',DBN='VRT_ItemPhotos';
 const DOMAINS=[
  ['fabric','🧶','布料','Fabric'],['accessory','🧷','輔料','Accessories'],['parts','🔩','零件','Spare parts'],['needle','🪡','針','Needles'],['defect','🔍','瑕疵','Defects'],
  ['customer','👥','客戶','Customers'],['style','📐','款式／BOM','Styles / BOM'],['ship','🚢','成品／出貨','FG / Shipping'],
@@ -324,6 +324,56 @@ async function verifiedPhotoBatch(pend,io){
  }
  return {after,changed,domains};
 }
+
+/* Large, explicitly matched material charts use a cloud-first path. The source
+   file stays in the preview until readback; no browser quota or IDB copy needed. */
+async function materialCloudBatch(inputs,io){
+ const results=inputs.map(()=>({added:0,dup:0,err:[]}));
+ for(let start=0;start<inputs.length;start+=PUSH_BATCH){
+  const chunk=inputs.slice(start,start+PUSH_BATCH),pending=[],images=new Map(),indexes=[];
+  let m,old;
+  try{
+   m=await io.manifest();const d=chunk[0].ctx.domain,k='idx_'+d;
+   if(!m.exists||!m.revision||!m.hashes[k])throw Error('正式照片目錄未就緒');
+   if(chunk.some(x=>x.ctx.domain!==d||!['accessory','fabric'].includes(d)||x.ctx.slot!=='ref'))throw Error('照片批次類別不一致');
+   old=await io.read(m,k);
+   if(old.some(r=>!r.id||r.domain!==d)||new Set(old.map(r=>r.id)).size!==old.length)throw Error('照片索引身份不符');
+   for(let j=0;j<chunk.length;j++){
+    const {file,ctx}=chunk[j],out=results[start+j];
+    try{
+     const K=normKey(ctx.key);if(!K)throw Error('沒有正式料號');
+     const p=await io.prepare(file),same=old.concat(pending).filter(r=>r.itemKey===K&&r.slot==='ref'&&!r.retired),exact=same.find(r=>r.hash===p.hash);
+     if(exact){
+      const stored=images.get(p.hash);if(stored){if(stored.data!==p.data)throw Error('照片內容指紋不一致');throw Error('本批同料號同圖重複，保留一張後重核')}
+      const rr=await io.read(m,'img_'+p.hash.slice(0,24));if(!rr.some(r=>r.hash===p.hash&&r.data===p.data))throw Error('既有照片原圖未能回讀');out.dup=1;continue;
+     }
+     if(same.some(r=>r.w===p.w&&r.h===p.h&&ham(r.ah,p.ah)<=4))throw Error('已有相似照片，請核對是否需要保留新版本');
+     const month=ymNow(),rec={id:'ix_'+p.hash.slice(0,16)+'_'+fnv(d+'|'+K+'|ref|'+month),kind:'idx',domain:d,itemKey:K,itemName:String(ctx.name||ctx.key||'').slice(0,120),slot:'ref',month,caption:String(ctx.caption||'').slice(0,200),hash:p.hash,ah:p.ah,thumb:p.thumb,w:p.w,h:p.h,bytes:p.bytes,file:String(file.name||'').slice(0,120),at:isoLocal(),by:'web',retired:false,stage:p.sk?'sketch':'photo',_smartBucket:k};
+     const im={hash:p.hash,id:'im_'+p.hash,kind:'img',data:p.data,_smartBucket:'img_'+p.hash.slice(0,24)};
+     pending.push(rec);images.set(p.hash,im);indexes.push(start+j);
+    }catch(e){out.err.push(String(e.message||e))}
+   }
+   if(pending.length){
+    const cloudIO={...io,local:async h=>images.get(h)};
+    await verifiedPhotoBatch(pending,cloudIO);
+    for(let i=0;i<pending.length;i++){results[indexes[i]].added=1;io.saved?.(pending[i]);}
+   }
+  }catch(e){
+   for(let j=start;j<inputs.length;j++){const out=results[j];if(!out.added&&!out.dup&&!out.err.length)out.err.push('雲端未確認，保留來源：'+(e.message||e));}
+   break;
+  }
+  io.progress?.(Math.min(start+PUSH_BATCH,inputs.length),inputs.length);
+ }
+ return results;
+}
+let materialBatchBusy=false;
+async function addMaterialBatch(inputs){
+ await ready;if(materialBatchBusy||pushing||[...IDX.values()].some(r=>r._pend&&inputs.some(x=>x.ctx.domain===r.domain)))throw Error('照片同步正在進行，保留原件並稍後再試');
+ materialBatchBusy=true;
+ try{return await materialCloudBatch(inputs,{manifest,read:verifiedPhotoBucket,prepare,post:jpost,saved:r=>IDX.set(r.id,clean(r)),status:(i,n)=>setStatus('☁↑ 雲端分批上傳 '+i+'/'+n+'…','busy'),progress:(i,n)=>setStatus('☁↑ 已處理 '+i+'/'+n+' 張，核對結果見匯入表','busy')});}
+ finally{materialBatchBusy=false;emit();}
+}
+
 async function pushOnce(){await ready;const allPend=[...IDX.values()].filter(r=>r._pend);if(!allPend.length)return;if(!gasUrl()){setStatus('⚠️ '+allPend.length+' 張只在這台（沒有雲端設定）','warn');throw Error('沒有雲端設定')}
  const pend=allPend.slice(0,PUSH_BATCH);
  setStatus('☁↑ 核對及上傳 '+pend.length+' 張照片…','busy');
@@ -499,5 +549,5 @@ function seed(url){return seeding[url]||(seeding[url]=(async()=>{await ready;if(
 /* v1.2 每一頁打開就比對一次雲端照片索引（只抓有變的類別，縮圖在索引裡），還沒上傳完的照片也會接著上傳 */
 ready.then(()=>setTimeout(()=>{if(gasUrl())pull().catch(()=>{})},1200));
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reloadIdx()});
-g.VRTPhotos={retire:id=>update(id,{retired:true,cover:false}),setCaption:(id,c)=>update(id,{caption:String(c||'').slice(0,200)}),rows:(d,k)=>itemRows(d,k).map(r=>({id:r.id,thumb:r.thumb,caption:r.caption||'',slot:r.slot,month:r.month,at:r.at,cover:!!r.cover,stage:r.stage||''})).sort((a,b)=>String(b.at).localeCompare(String(a.at))),version:VERSION,pending:()=>[...IDX.values()].filter(r=>r._pend).length,DOMAINS,ready,mount,library,viewer,summary,add,pull,push,seed,normKey,exportZip,styleAuditRead,styleAuditWrite,photoRekey,photoToAccessory,misfiled:r=>misfiled(r),prepareStylePhoto:prepare,readAuditPhoto:async(m,hash)=>(await verifiedPhotoBucket(m,'img_'+String(hash).slice(0,24))).find(x=>x.hash===hash&&x.data)?.data||'',styleAuditIndexId:(key,hash,month,domain='style')=>'ix_'+hash.slice(0,16)+'_'+fnv(domain+'|'+key+'|ref|'+month),styleIdentities:()=>[...IDX.values()].filter(x=>x.domain==='style'&&!x.retired&&x.verifiedStyleIdentity).map(x=>x.verifiedStyleIdentity),status:()=>st,on:f=>{listeners.add(f);return()=>listeners.delete(f)}};
+g.VRTPhotos={retire:id=>update(id,{retired:true,cover:false}),setCaption:(id,c)=>update(id,{caption:String(c||'').slice(0,200)}),rows:(d,k)=>itemRows(d,k).map(r=>({id:r.id,thumb:r.thumb,caption:r.caption||'',slot:r.slot,month:r.month,at:r.at,cover:!!r.cover,stage:r.stage||''})).sort((a,b)=>String(b.at).localeCompare(String(a.at))),version:VERSION,pending:()=>[...IDX.values()].filter(r=>r._pend).length,DOMAINS,ready,mount,library,viewer,summary,add,addMaterialBatch,pull,push,seed,normKey,exportZip,styleAuditRead,styleAuditWrite,photoRekey,photoToAccessory,misfiled:r=>misfiled(r),prepareStylePhoto:prepare,readAuditPhoto:async(m,hash)=>(await verifiedPhotoBucket(m,'img_'+String(hash).slice(0,24))).find(x=>x.hash===hash&&x.data)?.data||'',styleAuditIndexId:(key,hash,month,domain='style')=>'ix_'+hash.slice(0,16)+'_'+fnv(domain+'|'+key+'|ref|'+month),styleIdentities:()=>[...IDX.values()].filter(x=>x.domain==='style'&&!x.retired&&x.verifiedStyleIdentity).map(x=>x.verifiedStyleIdentity),status:()=>st,on:f=>{listeners.add(f);return()=>listeners.delete(f)}};
 })(window);
