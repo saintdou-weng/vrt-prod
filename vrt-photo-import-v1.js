@@ -335,17 +335,24 @@ function open(opt){opt=opt||{};const P=g.VRTPhotos;if(!P)return;const DOMS=P.DOM
       const taskDomain=dom,taskSlot=slot;
       log('⏳ 儲存照片及處理雲端同步中…');
       try{
-        const result=await importReviewed(rows,{domain:taskDomain,push:()=>P.push(),pending:()=>P.pending?.()||0,add:r=>{
+        const inputFor=r=>{
           const key=r.match?r.match.key:String(r.newName||'').trim();
           const name=r.match?(r.match.name&&ck(r.match.name)!==ck(key)?r.match.name:(r.p.name||key)):(r.p.code&&key===r.p.code&&r.p.name?r.p.name:key);
           const f=new File([r.blob],(key.replace(/[^\w.-]+/g,'_')||'photo')+'.jpg',{type:r.blob.type||'image/jpeg'});
-          return P.add([f],{domain:taskDomain,key,name,slot:taskSlot,deferPush:true,caption:[r.p.no?'#'+r.p.no:'',r.p.code,r.p.name,r.p.loc?'📍 '+r.p.loc:'',r.p.note?'🔎 '+r.p.note:''].filter(Boolean).join(' ').slice(0,200)});
-        }});
+          return {file:f,ctx:{domain:taskDomain,key,name,slot:taskSlot,deferPush:true,caption:[r.p.no?'#'+r.p.no:'',r.p.code,r.p.name,r.p.loc?'📍 '+r.p.loc:'',r.p.note?'🔎 '+r.p.note:''].filter(Boolean).join(' ').slice(0,200)}};
+        };
+        const direct=strictMaterial(taskDomain)&&taskSlot==='ref'&&typeof P.addMaterialBatch==='function';
+        const chosen=rows.filter(r=>r.on&&r.match),results=new Map();
+        if(direct){
+          try{const rr=await P.addMaterialBatch(chosen.map(inputFor));chosen.forEach((r,i)=>results.set(r,rr[i]));}
+          catch(e){chosen.forEach(r=>results.set(r,{added:0,dup:0,err:[String(e.message||e)]}));}
+        }
+        const result=await importReviewed(rows,{domain:taskDomain,push:()=>direct?Promise.resolve():P.push(),pending:()=>direct?0:P.pending?.()||0,add:r=>{if(direct)return results.get(r);const x=inputFor(r);return P.add([x.file],x.ctx);}});
         rows=result.keep;res.done.push(...result.done);res.dup.push(...result.dups);
-        logs=[`本機新增 ${result.added} 張 · 重複略過 ${result.duplicate} · 未選或待配對 ${result.held} · 儲存有錯 ${result.failed}`];
+        logs=[`${direct?'雲端已回讀':'本機新增'} ${result.added} 張 · 重複略過 ${result.duplicate} · 未選或待配對 ${result.held} · 儲存有錯 ${result.failed}`];
         if(result.syncError)logs.push('⚠️ 雲端同步未確認：'+result.syncError);
         else if(result.pending)logs.push(`⚠️ 照片庫尚有 ${result.pending} 張待同步；不要當成已上傳`);
-        else if(result.added)logs.push('同步佇列已清空；仍需重新讀取雲端逐張核對');
+        else if(result.added)logs.push(direct?'正式雲端索引及原圖已逐張回讀核對':'同步佇列已清空；仍需重新讀取雲端逐張核對');
         else logs.push('本批沒有新增照片，不代表雲端已驗證');
         if(result.added&&opt.onDone)try{opt.onDone()}catch(_){}
       }finally{importing=false;paint();}

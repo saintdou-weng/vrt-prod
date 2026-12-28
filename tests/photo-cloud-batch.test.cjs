@@ -30,3 +30,13 @@ test('cloud readback failure rejects and cannot clear pending',async()=>{
 test('batch displays add errors and uses bounded eight-image commit',()=>{
  assert.match(src,/const PUSH_BATCH=8;/);assert.match(src,/failed\.push\(\.\.\.r\.err\)/);assert.match(src,/await verifiedPhotoBatch\(pend/);assert.match(src,/await idbPutMany\('idx',done\)/);assert.match(src,/QuotaExceeded\|quota/);
 });
+test('cloud-first material preview verifies nine source photos in two commits and exact repeat is zero-write',async()=>{
+ const def=src.split('\n').filter(l=>/^const (normKey|ham|ymNow|isoLocal)=/.test(l)).join('\n');
+ const run=new Function('g','crypto','TextEncoder',`const TOOL='item_photos',VERSION='test',PUSH_BATCH=8;${rule}\n${def}\n${fn}\nreturn materialCloudBatch;`)({crypto:webcrypto,TextEncoder},webcrypto,TextEncoder);
+ const m=await mock(),saved=[],prep=async f=>{const data='data:image/jpeg;base64,'+Buffer.from(f.name).toString('base64');return {data,hash:await hashText(data),thumb:'thumb',w:100,h:100,bytes:100,ah:'10101010',sk:false}};
+ const inputs=Array.from({length:9},(_,i)=>({file:{name:'synthetic-'+i+'.jpg'},ctx:{domain:'accessory',key:'TRIM'+i,slot:'ref',name:'synthetic'}}));
+ const io={...m.io,prepare:prep,saved:r=>saved.push(r)};
+ const result=await run(inputs,io);assert.equal(result.filter(x=>x.added===1).length,9);assert.equal(saved.length,9);
+ assert.equal(m.posts.filter(x=>x.action==='smartCommit').length,2);assert.equal(m.live.idx_accessory.length,10);
+ const n=m.posts.length,repeat=await run(inputs,io);assert.equal(repeat.filter(x=>x.dup===1).length,9);assert.equal(m.posts.length,n);
+});
