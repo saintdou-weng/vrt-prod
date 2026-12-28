@@ -54,5 +54,19 @@ export async function maintainCollector({dir=path.resolve(fileURLToPath(new URL(
   if(r.changed){fs.writeFileSync(config+'.bak-20261226',text);fs.writeFileSync(config+'.tmp',r.text);fs.renameSync(config+'.tmp',config);if(patchFilePattern(fs.readFileSync(config,'utf8')).reason!=='UP_TO_DATE'){fs.writeFileSync(config,text);out.rules='REVERTED';}}
  }catch{out.rules='FAILED'}
  try{out.retry=await retryUploads(dir,{url:env.VRT_GAS_URL,key:env.VRT_INBOX_UPLOAD_KEY})}catch{out.retry='FAILED'}
+ // Use the exact same Windows-scheduled process, credentials and calendar.
+ // This hook is never active on GitHub or a generic dry-run.
+ if(env.VRT_GAS_URL&&env.VRT_INBOX_WRITER_KEY){
+  try{
+   const {collectionDay,makeClient}=await import('./prod-inbox-import.mjs');
+   const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok'}).format(new Date());
+   if(collectionDay(today)){
+    const call=makeClient(env.VRT_GAS_URL,env.VRT_INBOX_WRITER_KEY),setup=await call('inboxHeadlessStatus',{},true),v=setup.status;
+    if(v?.version!==1||v.gmailTriggers!==1||v.telegramTriggers!==1||!v.writerKeyConfigured||!v.notifyConfigured)throw Error('HEADLESS_INTAKE_SETUP_INCOMPLETE');
+    try{const {runPhotoQueue}=await import('./prod-photo-intake.mjs');out.photos=await runPhotoQueue(call,{dir,today,log})}catch(e){out.photos={review:'PHOTO_INTAKE_UNCONFIRMED'};}
+    try{const {reconcileCloud}=await import('./ie-approval-reconcile.mjs'),{smart}=await import('./prod-parser-adapter.mjs');out.ie=await reconcileCloud(call,smart,{dryRun:false})}catch(e){out.ie={review:'IE_RECONCILE_UNCONFIRMED'};}
+   }
+  }catch{out.special='SETUP_UNCONFIRMED'}
+ }
  log(JSON.stringify({collector:out}));return out;
 }
