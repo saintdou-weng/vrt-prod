@@ -69,6 +69,8 @@ export function parsePhoto(bytes,name){
  }finally{fs.rmSync(temp,{recursive:true,force:true})}
 }
 function localSource(dir,e){
+ const cacheRoot=path.join(dir,'data','photo-source-cache');
+ for(const ext of ['.xlsx','.xls']){try{if(!fs.existsSync(cacheRoot))break;const f=path.join(cacheRoot,e.contentHash+ext);if(!fs.existsSync(f))continue;const safe=fs.realpathSync(f),base=fs.realpathSync(cacheRoot)+path.sep;if(!safe.startsWith(base)||fs.statSync(safe).size>25*1048576)continue;const b=fs.readFileSync(safe);if(sha(b)===e.contentHash)return b;}catch{}}
  const ledger=path.join(dir,'data','ledger.json'),root=path.join(dir,'data','attachments');
  if(!fs.existsSync(ledger)||!fs.existsSync(root))return null;
  try{const base=fs.realpathSync(root)+path.sep,rows=JSON.parse(fs.readFileSync(ledger,'utf8').replace(/^\uFEFF/,''));
@@ -88,11 +90,15 @@ async function manifest(call,tool){
 }
 async function masters(call,domain){
  const t='fabricstock',m=await manifest(call,t),rows=[];
- // Same stockType/current-snapshot rule as the PROD hub; no historical
- // or fuzzy-code matching. Other master formats must be reviewed.
- for(const k of Object.keys(m.hashes)){
+ // The latest applicable snapshot may be older than the latest fabric
+ // month. Read newest month first and stop at a verified matching month;
+ // fallback to all buckets if an unfamiliar storage layout is detected.
+ const keys=Object.keys(m.hashes),monthly=keys.every(k=>/^m:\d{4}-\d{2}$/.test(k));
+ const ordered=[...keys].sort().reverse();
+ for(const k of ordered){
   const b=await bucket(call,t,m,k);
   for(const r of b){const v=r._vrtValue||r;if(!r.deleted&&!v.deleted&&v.stockType===(domain==='accessory'?'accessory':'current')&&v.itemCode&&v.snapshotDate)rows.push(v)}
+  if(monthly&&rows.some(v=>String(v.snapshotDate).startsWith(k.slice(2))))break;
  }
  if((await manifest(call,t)).revision!==m.revision)throw Error('PHOTO_MASTER_CHANGED');
  const last=rows.map(r=>r.snapshotDate).sort().at(-1);if(!last)throw Error('PHOTO_MASTER_EMPTY');
@@ -101,7 +107,7 @@ async function masters(call,domain){
 function stable(v){if(v==null)return 'null';if(typeof v==='object'){if(Array.isArray(v))return '['+v.map(stable).join(',')+']';return '{'+Object.keys(v).sort().filter(k=>!/^_smart/.test(k)&&!/^(updatedAt|createdAt|savedAt|timestamp|cloudUpdatedAt|lastCloudUpdatedAt|lastSync|lastSyncAt|syncedAt|syncAt|generatedAt|modifiedAt)$/i.test(k)).map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}'}return JSON.stringify(v)}
 const sort=rs=>[...rs].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
 function fnv(s){let h=2166136261>>>0;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return ('00000000'+(h>>>0).toString(16)).slice(-8)}
-const near=(a,b)=>Math.abs(a.w-b.w)<=1&&Math.abs(a.h-b.h)<=1&&/^[01]{64}$/.test(a.ah||'')&&/^[01]{64}$/.test(b.ah||'')&&[...a.ah].filter((c,i)=>c!==b.ah[i]).length<=4;
+const distance=(a,b)=>/^[01]{64}$/.test(a.ah||'')&&/^[01]{64}$/.test(b.ah||'')?[...a.ah].filter((c,i)=>c!==b.ah[i]).length:65;
 const tool='item_photos';
 async function original(call,m,h){
  const rows=await bucket(call,tool,m,'img_'+h);
@@ -111,8 +117,10 @@ export async function importPhoto(call,{domain,parsed,master,name,today,dryRun=f
  const out={added:0,skipped:0,held:[...parsed.held],parsed:parsed.extracted,mixed:parsed.mixed};
  const idx='idx_'+domain;if(!parsed.table||!parsed.items.length)throw Error('PHOTO_TABLE_UNVERIFIED');
  if(parsed.extracted!==parsed.items.length&&!out.held.length)throw Error('PHOTO_EXTRACTION_COUNT_MISMATCH');
+ let m=await manifest(call,tool),old=await bucket(call,tool,m,idx);
  for(let i=0;i<parsed.items.length;i+=6){
-  const m=await manifest(call,tool),old=await bucket(call,tool,m,idx),next=[...old],images=new Map(),verify=[];
+  const fresh=await manifest(call,tool);if(fresh.revision!==m.revision)throw Error('PHOTO_BASELINE_CHANGED');
+  const next=[...old],images=new Map(),verify=[];
   if(old.some(r=>r.domain!==domain||!r.id)||new Set(old.map(r=>r.id)).size!==old.length)throw Error('PHOTO_INDEX_SCHEMA');
   for(const p of parsed.items.slice(i,i+6)){
    const k=norm(p.key),h=hash(p.data);
@@ -120,10 +128,19 @@ export async function importPhoto(call,{domain,parsed,master,name,today,dryRun=f
    const same=next.filter(r=>r.itemKey===k&&r.slot==='ref'&&!r.retired);
    const exact=same.find(r=>r.hash===h);
    if(exact){if(images.has(h)||await original(call,m,h)===p.data){out.skipped++;continue}throw Error('PHOTO_EXACT_MISMATCH')}
-   // Cross-encoder near matches are not silently appended or asserted equal.
-   // Read the prior original and leave it for review unless byte-identical.
-   const similar=same.find(r=>near(r,p));
-   if(similar){const oldData=images.get(similar.hash)?.data||await original(call,m,similar.hash);if(python('compare',[],JSON.stringify({a:p.data,b:oldData})).match){out.skipped++;continue}out.held.push({key:k,row:p.row,reason:'SIMILAR_EXISTING_PHOTO'});continue}
+   // Different JPEG encoders can produce different hashes even for
+   // identical pixels. Compare verified originals for every same-code
+   // image of matching size; a perceptual hash is only a priority hint.
+   const possible=same.filter(r=>Math.abs(r.w-p.w)<=1&&Math.abs(r.h-p.h)<=1).sort((a,b)=>distance(a,p)-distance(b,p));
+   let sameImage=false;
+   for(const candidate of possible){
+    const oldData=images.get(candidate.hash)?.data||await original(call,m,candidate.hash);
+    if(python('compare',[],JSON.stringify({a:p.data,b:oldData})).match){sameImage=true;break}
+   }
+   if(sameImage){out.skipped++;continue}
+   // Existing code with genuinely different/uncertain photo stays review;
+   // no duplicate, replacement, or retirement without explicit review.
+   if(same.length){out.held.push({key:k,row:p.row,reason:'EXISTING_PHOTO_DIFFERENT_REVIEW'});continue}
    const rec={id:'ix_'+h.slice(0,16)+'_'+fnv(domain+'|'+k+'|ref|'+today.slice(0,7)),kind:'idx',domain,itemKey:k,itemName:String(p.name||k).slice(0,120),slot:'ref',month:today.slice(0,7),caption:'',hash:h,ah:p.ah,thumb:p.thumb,w:p.w,h:p.h,bytes:p.bytes,file:name.slice(0,120),at:new Date().toISOString(),by:'headless-v1',retired:false,stage:'photo',_smartBucket:idx};
    if(next.some(r=>r.id===rec.id))throw Error('PHOTO_ID_COLLISION');
    if(m.hashes['img_'+h]){if(await original(call,m,h)!==p.data)throw Error('PHOTO_HASH_COLLISION')}
@@ -144,7 +161,9 @@ export async function importPhoto(call,{domain,parsed,master,name,today,dryRun=f
   const after=await manifest(call,tool),back=await bucket(call,tool,after,idx),map=new Map(back.map(r=>[r.id,r]));
   if(next.some(r=>stable(r)!==stable(map.get(r.id))))throw Error('PHOTO_INDEX_READBACK_FAILED');
   for(const r of verify){await original(call,after,r.hash);out.added++}
+  m=after;old=back;
  }
+ if((await manifest(call,tool)).revision!==m.revision)throw Error('PHOTO_BASELINE_CHANGED');
  return out;
 }
 export async function runPhotoQueue(call,{dir,today,log=()=>{},dryRun=false}){
@@ -159,11 +178,11 @@ export async function runPhotoQueue(call,{dir,today,log=()=>{},dryRun=false}){
   // or explicit pending retry reopens it; failed transport can be retried.
   try{
    if(!/^[0-9a-f]{64}$/.test(e.contentHash||''))throw Error('PHOTO_SOURCE_HASH_MISSING');
-   if(!cache.has(domain))cache.set(domain,await masters(call,domain));
-   const master=cache.get(domain);
-   const photoRevision=(await manifest(call,tool)).revision;
-   if(e.status==='review'&&e.importResult?.photoIntakeVersion===1&&e.importResult?.masterRevision===master.revision&&e.importResult?.photoRevision===photoRevision){stats.bypassed++;continue}
+   const masterRevision=(await manifest(call,'fabricstock')).revision,photoRevision=(await manifest(call,tool)).revision;
+   if(e.status==='review'&&e.importResult?.photoIntakeVersion===1&&e.importResult?.masterRevision===masterRevision&&e.importResult?.photoRevision===photoRevision){stats.bypassed++;continue}
    attempted++;
+   if(!cache.has(domain)||cache.get(domain).revision!==masterRevision)cache.set(domain,await masters(call,domain));
+   const master=cache.get(domain);
    const bytes=localSource(dir,e)||Buffer.from((await call('inboxFile',{id:e.id})).base64||'','base64');
    if(sha(bytes)!==e.contentHash)throw Error('PHOTO_SOURCE_HASH_MISMATCH');
    const parsed=parsePhoto(bytes,e.fileName);
@@ -175,7 +194,7 @@ export async function runPhotoQueue(call,{dir,today,log=()=>{},dryRun=false}){
    stats[partial?'review':'done']++;
   }catch(err){
    // Preserve source. Don't permit generic stock parser to consume a likely photo file.
-   if(!dryRun&&e.status==='pending')await call('inboxDone',{id:e.id,status:'review',module:tool,by:'headless-v1',note:'PHOTO_SPECIAL_INTAKE_REVIEW',importResult:{partial:true,reason:/^[A-Z_]+$/.test(err.message)?err.message:'PHOTO_PROCESS_FAILED'}},true);
+   if(!dryRun&&['pending','error'].includes(e.status))await call('inboxDone',{id:e.id,status:'review',module:tool,by:'headless-v1',note:'PHOTO_SPECIAL_INTAKE_REVIEW',importResult:{partial:true,reason:/^[A-Z_]+$/.test(err.message)?err.message:'PHOTO_PROCESS_FAILED'}},true);
    stats.review++;
   }
  }
