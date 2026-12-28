@@ -6,7 +6,7 @@
 (function(g){
 'use strict';
 if(g.VRTPhotos&&g.VRTPhotos.version)return;
-const VERSION='1.6.5',TOOL='item_photos',DBN='VRT_ItemPhotos';
+const VERSION='1.6.6',TOOL='item_photos',DBN='VRT_ItemPhotos';
 const DOMAINS=[
  ['fabric','🧶','布料','Fabric'],['accessory','🧷','輔料','Accessories'],['parts','🔩','零件','Spare parts'],['needle','🪡','針','Needles'],['defect','🔍','瑕疵','Defects'],
  ['customer','👥','客戶','Customers'],['style','📐','款式／BOM','Styles / BOM'],['ship','🚢','成品／出貨','FG / Shipping'],
@@ -81,9 +81,22 @@ async function add(files,ctx){await ready;const out={added:0,dup:0,err:[]};const
     if(toolSmart){const match=itemRows(ctx.domain,K).find(r=>r.hash===p.hash);if(match){if(slot==='ref'&&(!match.cover||match.slot!=='ref')){await setCover(match.id);await update(match.id,{photoRole:'standard',caption:String(ctx.caption||match.caption||'').slice(0,200)});out.added++;}else out.dup++;continue;}}
     if(!toolSmart&&same.some(r=>r.hash===p.hash||(ham(r.ah,p.ah)===0&&r.w===p.w&&r.h===p.h&&Math.abs((r.bytes||0)-p.bytes)<p.bytes*.04)||(r.w===p.w&&r.h===p.h&&ham(r.ah,p.ah)<=4))){out.dup++;continue}
     const rec={id:'ix_'+p.hash.slice(0,16)+'_'+fnv(ctx.domain+'|'+K+'|'+slot+'|'+month),kind:'idx',domain:ctx.domain,itemKey:K,itemName:String(ctx.name||ctx.key||'').slice(0,120),slot,month,caption:String(ctx.caption||'').slice(0,200),hash:p.hash,ah:p.ah,thumb:p.thumb,w:p.w,h:p.h,bytes:p.bytes,file:String(f.name||'').slice(0,120),at:isoLocal(),by:String(ctx.by||'web').slice(0,60),retired:false,stage:ctx.stage&&STAGE[ctx.stage]?ctx.stage:(p.sk?'sketch':'photo'),_smartBucket:'idx_'+ctx.domain,_pend:1};
-    await idbPut('img',{hash:p.hash,id:'im_'+p.hash,kind:'img',data:p.data,_smartBucket:'img_'+p.hash.slice(0,24),_pend:1});
-    if(toolSmart)rec.photoRole=ctx.photoRole||'standard';await idbPut('idx',rec);IDX.set(rec.id,rec);out.added++;if(slot==='ref'){if(toolSmart)await setCover(rec.id);else await stageCover(rec)}}catch(e){out.err.push(e.message||String(e))}}
-  emit();tell();if(out.added)push().catch(()=>{});return out}
+    const imRec={hash:p.hash,id:'im_'+p.hash,kind:'img',data:p.data,_smartBucket:'img_'+p.hash.slice(0,24),_pend:1};
+    if(toolSmart)rec.photoRole=ctx.photoRole||'standard';
+    try{await idbPut('img',imRec);await idbPut('idx',rec);}
+    catch(storageError){
+      // Browser storage may be full although Drive can still accept a photograph.
+      // Use the existing domain-specific writer, with real readback, without deleting any cache or original.
+      if(!['accessory','fabric','style'].includes(ctx.domain)||slot!=='ref'||!(/QuotaExceeded|quota|storage.*full/i.test(String(storageError?.name)+' '+String(storageError?.message))))throw storageError;
+      if(pushing||[...IDX.values()].some(r=>r.domain===ctx.domain&&r._pend))await push();
+      const cloud=await styleAuditRead(ctx.domain);
+      const exact=cloud.rows.find(r=>!r.retired&&r.itemKey===K&&r.hash===p.hash);
+      if(exact){const rr=await verifiedPhotoBucket(cloud.m,'img_'+p.hash.slice(0,24));if(!rr.some(x=>x.hash===p.hash&&x.data===p.data))throw Error('既有照片原圖回讀不一致');out.dup++;continue}
+      await styleAuditWrite(cloud.m.revision,[{idx:clean(rec),im:clean(imRec)}],[],ctx.domain);
+      IDX.set(rec.id,clean(rec));out.added++;continue;
+    }
+    IDX.set(rec.id,rec);out.added++;if(slot==='ref'){if(toolSmart)await setCover(rec.id);else await stageCover(rec)}}catch(e){out.err.push([f.name,e?.name,e?.message||String(e)].filter(Boolean).join('：'))}}
+  emit();tell();if(out.added&&!ctx.deferPush)push().catch(()=>{});return out}
 async function update(id,patch){const r=IDX.get(id);if(!r)return;const n=Object.assign({},r,patch,{_pend:1});await idbPut('idx',n);IDX.set(id,n);emit();tell();push().catch(()=>{})}
 /* 新的實物／樣品／改款照片 → 當封面，舊的圖稿留在歷史；新進來的是圖稿而已經有實物照 → 封面維持實物照 */
 async function stageCover(rec){const ref=itemRows(rec.domain,rec.itemKey).filter(r=>r.slot==='ref'&&r.id!==rec.id).sort((x,y)=>String(y.at).localeCompare(String(x.at)));if(!ref.length)return;
@@ -96,7 +109,7 @@ async function setCover(id){const r=IDX.get(id);if(!r)return;for(const x of item
 let st={text:'',type:'idle'};
 function setStatus(text,type){st={text,type};emit()}
 async function jget(q){const u=gasUrl();if(!u)throw new Error('這台還沒設定雲端（GAS URL）');const r=await fetch(u+(u.includes('?')?'&':'?')+q+'&t='+Date.now(),{redirect:'follow',cache:'no-store'});const j=await r.json();if(j&&j.ok===false&&j.error)throw new Error(j.error);return j}
-async function jpost(body){const u=gasUrl();if(!u)throw new Error('這台還沒設定雲端（GAS URL）');const r=await fetch(u,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body),redirect:'follow'});const j=await r.json();if(!j||j.ok===false)throw new Error((j&&j.error)||'雲端沒有回應');return j}
+async function jpost(body){const u=gasUrl();if(!u)throw new Error('這台還沒設定雲端（GAS URL）');const r=await fetch(u,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body),redirect:'follow'});if(!r.ok)throw new Error('照片雲端 HTTP '+r.status+'（'+body.action+'）');let j;try{j=await r.json()}catch(_){throw new Error('照片雲端回應不是 JSON（'+body.action+'）')}if(!j||j.ok===false||j.data?.ok===false)throw new Error((j&&j.error)||j?.data?.error||'雲端沒有回應');return j}
 async function manifest(){const j=await jget('action=smartManifest&tool='+TOOL);const m=j.data||j;return {exists:!!m.exists,hashes:m.hashes||{},counts:m.counts||{},revision:m.revision||m.updatedAt||'',meta:m.meta||{},legacy:!!m.legacy}}
 async function bucket(k,h){const j=await jget('action=smartBucket&tool='+TOOL+'&bucket='+encodeURIComponent(k)+'&hash='+encodeURIComponent(h||''));const rows=(j.data&&j.data.records)||j.records||[];return rows.map(r=>r&&r._vrtValue?r._vrtValue:r)}
 // Read the style bucket from the server, independently of local image storage.
@@ -253,29 +266,86 @@ async function image(hash){const loc=await idbGet('img',hash);if(loc&&loc.data)r
 let pushing=null,again=false;
 function push(){if(pushing){again=true;return pushing}return pushing=(async()=>{try{do{again=false;await pushOnce()}while(again)}finally{pushing=null}})()}
 /* 2026-12-16：原本全部待傳照片傳完才一次登記，中途關頁／跳頁／斷線整批作廢 → 永遠「幾百張待上傳」。改成每批 40 張：傳完一批就登記一批、清掉待傳標記，下一批接著傳。 */
-const PUSH_BATCH=40;
-async function pushOnce(){await ready;const allPend=[...IDX.values()].filter(r=>r._pend);if(!allPend.length)return;if(!gasUrl()){setStatus(`⚠️ ${allPend.length} 張只在這台（沒有雲端設定）`,'warn');return}
-  const pend=allPend.slice(0,PUSH_BATCH),pendIds=new Set(pend.map(r=>r.id)),left=allPend.length-pend.length;
-  setStatus(`☁↑ 上傳照片 ${pend.length} 張…`+(left?`（之後還有 ${left} 張）`:''),'busy');
-  try{for(let attempt=0;attempt<2;attempt++){const m=await manifest();if(!m.exists&&m.legacy)throw new Error('雲端格式不符');
-      const buckets={};const domains=[...new Set(pend.map(r=>r.domain))];
-      for(const d of domains){const k='idx_'+d;let cloudRows=[];if(m.hashes[k])cloudRows=await bucket(k,m.hashes[k]);const map=new Map(cloudRows.filter(r=>r&&r.id).map(r=>[r.id,r]));
-        [...IDX.values()].filter(r=>r.domain===d).forEach(r=>{if(r._pend&&!pendIds.has(r.id))return;/* v1.2：這一輪沒帶到圖的新照片下一輪再上，索引不會比照片先上雲 */if(pendIds.has(r.id)||!map.has(r.id))map.set(r.id,clean(r))});buckets[k]=[...map.values()].map(clean)}
-      const hashes=[...new Set(pend.map(r=>r.hash))];
-      for(const h of hashes){const k='img_'+h.slice(0,24);if(m.hashes[k])continue;const im=await idbGet('img',h);if(!im||!im.data)continue;buckets[k]=[clean(im)]}
-      const uploadId=Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,8),newH={},newC={},content={};const changed=Object.keys(buckets).sort();let i=0;
-      for(const k of changed){const rows=sortRows(buckets[k]);newH[k]=await bucketHash(rows);newC[k]=rows.length;content[k]=await hashText(JSON.stringify(rows));
-        if(m.hashes[k]===newH[k])continue;i++;setStatus(`☁↑ 上傳照片 ${i}/${changed.length}…`,'busy');
-        await jpost({action:'smartBucket',tool:TOOL,uploadId,bucket:k,hash:newH[k],contentHash:content[k],count:rows.length,records:rows})}
-      const H=Object.assign({},m.hashes,newH),C=Object.assign({},m.counts,newC),total=Object.values(C).reduce((s,v)=>s+(+v||0),0);
-      try{await jpost({action:'smartCommit',tool:TOOL,uploadId,baseRevision:m.revision,contentHashes:content,allowShrink:false,hashes:H,counts:C,deleted:[],changedBuckets:changed,recordCount:total,meta:Object.assign({},m.meta,{kind:'VRT item photos',version:VERSION}),summary:{photos:Object.keys(H).filter(k=>/^img_/.test(k)).length}})}
-      catch(e){if(attempt===0&&/revision|stale|changed|conflict/i.test(String(e.message)))continue;throw e}
-      const done=[];for(const r of pend){const cur=IDX.get(r.id);if(cur&&cur._pend){const n=clean(cur);IDX.set(n.id,n);done.push(n)}}if(done.length)await idbPutMany('idx',done);
-      for(const h of hashes){const im=await idbGet('img',h);if(im&&im._pend)await idbPut('img',clean(im))}
-      const seen=(await idbGet('kv','bh'))||{};Object.keys(newH).filter(k=>/^idx_/.test(k)).forEach(k=>seen[k]=newH[k]);await idbPut('kv',seen,'bh');
-      if(left){again=true;setStatus(`☁↑ 已上傳 ${pend.length} 張，還有 ${left} 張…`,'busy');emit();return}
-      setStatus(`☁↑ 照片已上傳雲端（${pend.length} 筆）`,'ok');emit();return}}
-  catch(e){setStatus(`⚠️ ${pend.length} 張照片還沒上傳：${e.message||e}（會自動重試）`,'warn');setTimeout(()=>push().catch(()=>{}),60000)}}
+const PUSH_BATCH=8;
+let photoRetryTimer=null;
+// Scope only the existing photo domain/record IDs. Never resurrect stale local copies,
+// never publish an index before its original exists, and never shrink any cloud bucket.
+async function verifiedPhotoBatch(pend,io){
+ const m=await io.manifest();if(!m.exists&&m.legacy)throw Error('雲端格式不符');
+ const buckets={},expected=new Map(),domains=[...new Set(pend.map(r=>r.domain))];
+ for(const d of domains){
+  const k='idx_'+d,old=m.hashes[k]?await io.read(m,k):[];
+  if(old.some(r=>!r.id||r.domain!==d)||new Set(old.map(r=>r.id)).size!==old.length)throw Error('相片索引身份不符：'+d);
+  const map=new Map(old.map(r=>[r.id,r]));
+  for(const r of pend.filter(x=>x.domain===d)){
+   const previous=map.get(r.id);
+   if(previous&&(previous.hash!==r.hash||previous.itemKey!==r.itemKey))throw Error('照片記錄已在雲端變更：'+r.itemKey);
+   map.set(r.id,clean(r));
+  }
+  buckets[k]=[...map.values()].map(clean);
+ }
+ for(const h of [...new Set(pend.map(r=>r.hash))]){
+  if(!h)throw Error('照片原圖編號缺失');
+  const k='img_'+h.slice(0,24),local=await io.local(h);
+  if(local?.data&&await hashText(local.data)!==h)throw Error('本機照片內容指紋不符：'+h.slice(0,12));
+  if(m.hashes[k]){
+   const rows=await io.read(m,k),im=rows.find(r=>r.hash===h&&r.data);
+   if(!im||await hashText(im.data)!==h||local?.data&&local.data!==im.data)throw Error('雲端原圖不一致：'+h.slice(0,12));
+   expected.set(h,im.data);
+  }else{
+   if(!local?.data)throw Error('缺少照片原圖，未上傳索引：'+h.slice(0,12));
+   buckets[k]=[clean(local)];expected.set(h,local.data);
+  }
+ }
+ const H={...m.hashes},C={...m.counts},contentHashes={},changed=[],payload={};
+ for(const [k,v] of Object.entries(buckets)){
+  const rows=sortRows(v),hash=await bucketHash(rows);
+  if(rows.length<Number(m.counts[k]||0))throw Error('禁止縮減照片索引：'+k);
+  if(m.hashes[k]===hash)continue;
+  H[k]=hash;C[k]=rows.length;contentHashes[k]=await hashText(JSON.stringify(rows));changed.push(k);payload[k]=rows;
+ }
+ if(changed.length){
+  const uploadId=Date.now().toString(36)+'_photo_'+Math.random().toString(36).slice(2,9);
+  // Store originals first; commit index only after every staged image returns successfully.
+  changed.sort((x,y)=>Number(x.startsWith('idx_'))-Number(y.startsWith('idx_'))||x.localeCompare(y));
+  let i=0;for(const k of changed){io.status?.(++i,changed.length);await io.post({action:'smartBucket',tool:TOOL,uploadId,bucket:k,hash:H[k],contentHash:contentHashes[k],count:C[k],records:payload[k]})}
+  await io.post({action:'smartCommit',tool:TOOL,uploadId,baseRevision:m.revision,contentHashes,allowShrink:false,hashes:H,counts:C,deleted:[],changedBuckets:changed,recordCount:Object.values(C).reduce((n,v)=>n+Number(v),0),meta:{...m.meta,kind:'VRT item photos',version:VERSION},summary:{photos:Object.keys(H).filter(k=>/^img_/.test(k)).length}});
+ }
+ // A response/HTTP timeout can happen after commit. Re-read on next run; matching
+ // records become zero-write verification, and pending flags are only cleared here.
+ const after=await io.manifest();
+ for(const d of domains){
+  const k='idx_'+d,rows=await io.read(after,k),by=new Map(rows.map(r=>[r.id,r]));
+  if(rows.length<Number(m.counts[k]||0)||buckets[k].some(r=>!by.has(r.id)||stable(clean(r))!==stable(clean(by.get(r.id)))))throw Error('照片索引雲端回讀不一致：'+d);
+ }
+ for(const [h,data] of expected){
+  const k='img_'+h.slice(0,24),rr=await io.read(after,k);
+  if(!rr.some(r=>r.hash===h&&r.data===data))throw Error('原圖雲端回讀失敗：'+h.slice(0,12));
+ }
+ return {after,changed,domains};
+}
+async function pushOnce(){await ready;const allPend=[...IDX.values()].filter(r=>r._pend);if(!allPend.length)return;if(!gasUrl()){setStatus('⚠️ '+allPend.length+' 張只在這台（沒有雲端設定）','warn');throw Error('沒有雲端設定')}
+ const pend=allPend.slice(0,PUSH_BATCH);
+ setStatus('☁↑ 核對及上傳 '+pend.length+' 張照片…','busy');
+ try{
+  let result;
+  for(let attempt=0;attempt<2;attempt++){try{result=await verifiedPhotoBatch(pend,{manifest,read:verifiedPhotoBucket,local:h=>idbGet('img',h),post:jpost,status:(i,n)=>setStatus('☁↑ 上傳照片 '+i+'/'+n+'…','busy')});break}catch(e){if(attempt===0&&/revision|stale|changed|conflict/i.test(String(e.message)))continue;throw e}}
+  const done=[];
+  for(const r of pend){const cur=IDX.get(r.id);if(cur?._pend&&stable(clean(cur))===stable(clean(r)))done.push(clean(cur))}
+  if(done.length)await idbPutMany('idx',done);
+  for(const r of done)IDX.set(r.id,r);
+  for(const h of [...new Set(done.map(r=>r.hash))]){const im=await idbGet('img',h);if(im?._pend)await idbPut('img',clean(im))}
+  const seen=(await idbGet('kv','bh'))||{};for(const d of result.domains)seen['idx_'+d]=result.after.hashes['idx_'+d];await idbPut('kv',seen,'bh');
+  const left=[...IDX.values()].filter(r=>r._pend).length;
+  if(left){again=true;setStatus('☁↑ 正式回讀 '+done.length+' 張，尚有 '+left+' 張待同步…','busy');return}
+  if(photoRetryTimer){clearTimeout(photoRetryTimer);photoRetryTimer=null}
+  setStatus('☁↑ 照片雲端回讀完成（'+done.length+' 筆）','ok');emit();return
+ }catch(e){
+  again=false;setStatus('⚠️ '+pend.length+' 張尚未確認雲端：'+(e.message||e)+'（保留原件，稍後重試）','warn');
+  if(!photoRetryTimer)photoRetryTimer=setTimeout(()=>{photoRetryTimer=null;push().catch(()=>{})},120000);
+  throw e
+ }
+}
 
 /* ── 樣式 ── */
 function css(){if(document.getElementById('vrtPhotoCss'))return;const s=document.createElement('style');s.id='vrtPhotoCss';s.textContent=`
@@ -397,9 +467,15 @@ function library(opt){css();opt=opt||{};let dom=opt.domain&&DOM[opt.domain]?opt.
       ${list.length?`<div class="vp-cards">${list.map(x=>`<div class="vp-card" data-key="${E(x.key)}"><div class="ph" style="${x.cover?`background-image:url('${x.cover}')`:''}">${x.cover?'':d[1]}</div><div class="tx"><b>${E(x.name)}</b><span>${E(x.key!==normKey(x.name)?x.key:'')}</span><div style="margin-top:4px">${x.ref?`<span class="vp-chip ref" style="margin-left:0">⭐ ${x.ref}</span>`:''}${x.month?`<span class="vp-chip">⚠️ ${x.month}${x.lastMonth?' · '+E(x.lastMonth.slice(2)):''}</span>`:''}</div></div></div>`).join('')}</div>`
         :`<div class="vp-empty">${d[1]} ${E(d[2])}還沒有照片。<br>在物品頁的「📷 照片」分頁上傳，或用上面的「批次上傳」：檔名就是料號／瑕疵名稱（例如 TCF0487.jpg）。</div>`}</div>`;
     const qi=el.querySelector('[data-k=q]');let tm;qi.oninput=()=>{clearTimeout(tm);tm=setTimeout(()=>{q=qi.value.trim().toUpperCase();paint();const n=el.querySelector('[data-k=q]');n.focus();n.setSelectionRange(n.value.length,n.value.length)},250)};
-    el.querySelectorAll('[data-b]').forEach(inp=>inp.onchange=async()=>{const files=[...inp.files];let add2=0,dup=0;setStatus(`⏳ 批次處理 ${files.length} 張…`,'busy');
-      for(const f of files){const key=String(f.name).replace(/\.[^.]+$/,'').replace(/[\s_-]*(\(\d+\)|[_-]\d{1,2})$/,'').trim();if(!key)continue;try{const r=await add([f],{domain:dom,key,name:key,slot:inp.dataset.b,month:ymNow()});add2+=r.added;dup+=r.dup}catch(_){}}
-      setStatus(`✅ 批次新增 ${add2} 張${dup?` · 重複略過 ${dup}`:''}`,'ok')});
+    el.querySelectorAll('[data-b]').forEach(inp=>inp.onchange=async()=>{const files=[...inp.files];let add2=0,dup=0,failed=[];setStatus('⏳ 批次處理 '+files.length+' 張…','busy');
+      for(const f of files){const key=String(f.name).replace(/\.[^.]+$/,'').replace(/[\s_-]*(\(\d+\)|[_-]\d{1,2})$/,'').trim();if(!key){failed.push(f.name+'：缺少料號');continue}
+        try{const r=await add([f],{domain:dom,key,name:key,slot:inp.dataset.b,month:ymNow(),deferPush:true});add2+=r.added;dup+=r.dup;if(r.err?.length)failed.push(...r.err);else if(!r.added&&!r.dup)failed.push(f.name+'：未儲存')}catch(e){failed.push(f.name+'：'+(e.message||e))}
+      }
+      let syncError='';try{if(add2||[...IDX.values()].some(r=>r._pend))await push()}catch(e){syncError=e.message||String(e)}
+      const left=[...IDX.values()].filter(r=>r._pend).length;
+      const result='批次新增 '+add2+' 張 · 重複 '+dup+' · 失敗 '+failed.length+(left?' · 尚待同步 '+left:'');
+      if(failed.length||syncError||left){setStatus('⚠️ '+result+(syncError?'；'+syncError:'')+(failed.length?'；'+failed.slice(0,3).join('；'):'') ,'warn');}
+      else setStatus('✅ '+result+(add2?' · 新增原圖及索引已回讀':' · 無新增；相同照片已略過'),'ok')});
     const xb=el.querySelector('[data-exp]');xb&&(xb.onclick=async()=>{xb.disabled=true;setStatus('⏳ 打包照片…','busy');try{const r=await exportZip(dom,n=>setStatus(`⏳ 打包照片 ${n}…`,'busy'));setStatus(`✅ 已匯出 ${r.files} 張${r.miss?`（${r.miss} 張雲端暫時讀不到）`:''}`,'ok')}catch(e){setStatus('⚠️ 匯出失敗：'+(e.message||e),'warn')}xb.disabled=false});
     const ib=el.querySelector('[data-imp]');ib&&(ib.onclick=()=>{if(g.VRTPhotoImport)g.VRTPhotoImport.open({domain:dom,items:opt.items,onDone:paint});else setStatus('⚠️ 這一頁沒有載入匯入元件','warn')});
     el.querySelectorAll('[data-now]').forEach(t=>t.onclick=()=>viewer(now,+t.dataset.now,{edit:true}));

@@ -339,7 +339,7 @@ function open(opt){opt=opt||{};const P=g.VRTPhotos;if(!P)return;const DOMS=P.DOM
           const key=r.match?r.match.key:String(r.newName||'').trim();
           const name=r.match?(r.match.name&&ck(r.match.name)!==ck(key)?r.match.name:(r.p.name||key)):(r.p.code&&key===r.p.code&&r.p.name?r.p.name:key);
           const f=new File([r.blob],(key.replace(/[^\w.-]+/g,'_')||'photo')+'.jpg',{type:r.blob.type||'image/jpeg'});
-          return P.add([f],{domain:taskDomain,key,name,slot:taskSlot,caption:[r.p.no?'#'+r.p.no:'',r.p.code,r.p.name,r.p.loc?'📍 '+r.p.loc:'',r.p.note?'🔎 '+r.p.note:''].filter(Boolean).join(' ').slice(0,200)});
+          return P.add([f],{domain:taskDomain,key,name,slot:taskSlot,deferPush:true,caption:[r.p.no?'#'+r.p.no:'',r.p.code,r.p.name,r.p.loc?'📍 '+r.p.loc:'',r.p.note?'🔎 '+r.p.note:''].filter(Boolean).join(' ').slice(0,200)});
         }});
         rows=result.keep;res.done.push(...result.done);res.dup.push(...result.dups);
         logs=[`本機新增 ${result.added} 張 · 重複略過 ${result.duplicate} · 未選或待配對 ${result.held} · 儲存有錯 ${result.failed}`];
@@ -372,5 +372,5 @@ function open(opt){opt=opt||{};const P=g.VRTPhotos;if(!P)return;const DOMS=P.DOM
       rows.forEach(r=>{const k=r.match?r.match.key:r.newName;if(r.render&&k&&P.summary&&P.summary(dom,k).ref>0){r.on=false;r.hadRef=true}});
       {const seen=new Map();rows.forEach(r=>{const k=r.match?r.match.key:r.newName;if(!k)return;if(seen.has(k)){r.dupRow=seen.get(k)}else seen.set(k,r.src)});}log('✅ 共 '+rows.length+' 列，自動對到 '+rows.filter(r=>r.match).length+' 列，請核對後按匯入');paint()}
   paint();loadItems().then(()=>{if(opt.files&&opt.files.length)handle(opt.files)})}
-g.VRTPhotoImport={version:'1.13.0',codeDomainOf,exactItem,importReviewed,legacyPictures,readLegacyXls,unzip,codeOfName,open,readXlsx,readPdf,readDocx,expandFiles,gridCut,parseRow,score};
+g.VRTPhotoImport={version:'1.13.1',codeDomainOf,exactItem,importReviewed,legacyPictures,readLegacyXls,unzip,codeOfName,open,readXlsx,readPdf,readDocx,expandFiles,gridCut,parseRow,score};
 })(window);
