@@ -24,8 +24,9 @@
 2026-11-23 | Water Festival
 2026-11-24 | Water Festival
 2026-11-25 | Water Festival
-2026-12-29 | Peace Day
+# 2026-12-29 Peace Day: factory works this day (Paul 2026-12-28); the day off moves to 2027-01-02
 2027-01-01 | International New Year Day
+2027-01-02 | Factory day off (Peace Day moved from 2026-12-29)
 2027-01-07 | Victory Day over Genocide
 2027-03-08 | International Women's Day
 2027-04-14 | Khmer New Year
