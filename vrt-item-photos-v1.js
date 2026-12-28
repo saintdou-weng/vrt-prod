@@ -6,7 +6,7 @@
 (function(g){
 'use strict';
 if(g.VRTPhotos&&g.VRTPhotos.version)return;
-const VERSION='1.6.7',TOOL='item_photos',DBN='VRT_ItemPhotos';
+const VERSION='1.6.8',TOOL='item_photos',DBN='VRT_ItemPhotos';
 const DOMAINS=[
  ['fabric','🧶','布料','Fabric'],['accessory','🧷','輔料','Accessories'],['parts','🔩','零件','Spare parts'],['needle','🪡','針','Needles'],['defect','🔍','瑕疵','Defects'],
  ['customer','👥','客戶','Customers'],['style','📐','款式／BOM','Styles / BOM'],['ship','🚢','成品／出貨','FG / Shipping'],
@@ -51,8 +51,16 @@ function emit(){listeners.forEach(f=>{try{f()}catch(_){}})}
 /* v1.2（Paul 11/18 匯入了卻看不到）：同一支手機／電腦的其他分頁、入口頁裡的子頁面也馬上看到新照片 */
 let BC=null;try{BC=new BroadcastChannel('vrt-item-photos')}catch(_){}
 function tell(){try{BC&&BC.postMessage('changed')}catch(_){}}
-async function reloadIdx(){try{const a=await idbAll('idx');const m=new Map();a.forEach(r=>m.set(r.id,r));IDX=m;emit()}catch(_){}}
-if(BC)BC.onmessage=()=>{reloadIdx()};
+// IDB can contain only part of the cloud index when the browser quota is full.
+ // A cross-tab notification must not discard verified in-memory cloud entries.
+function mergePhotoCache(current,rows){
+ for(const r of rows){if(!r?.id)continue;const old=current.get(r.id);
+  if(!old||r._pend||old._pend&&stable(clean(old))===stable(clean(r)))current.set(r.id,r);
+ }
+ return current;
+}
+async function reloadIdx(){try{mergePhotoCache(IDX,await idbAll('idx'));emit()}catch(_){}}
+if(BC)BC.onmessage=()=>{reloadIdx().then(()=>pull()).catch(()=>{})};
 const ready=(async()=>{try{(await idbAll('idx')).forEach(r=>IDX.set(r.id,r))}catch(e){console.warn('[VRTPhotos] IDB',e)}})();
 /* v1.6.4（Paul 12/24：款式卡變成輔料標籤圖）：12/16 一次照片表匯入把 190 張「#編號 DLBC料號 款號」的輔料標籤照放進了「款式」。
    這些料號在「輔料」都已有自己的照片，所以款式頁、款式卡、照片庫的款式分頁都不顯示它們（只是不顯示，雲端原圖與索引都不動、不刪）。 */
@@ -253,14 +261,36 @@ async function photoToAccessory(rev,moves){
   for(const r of next.rows)if(!IDX.get(r.id)?._pend)IDX.set(r.id,r);try{await idbPutMany('idx',next.rows)}catch(_){}}
  emit();tell();return {moved:ids.size,copied,same};
 }
-let pulling=null;
+let pulling=null;const memoryPhotoHashes=new Map();
+async function cachedPhotoBucketMatches(k,m,seen){
+ if(memoryPhotoHashes.get(k)===m.hashes[k])return true;
+ if(seen[k]!==m.hashes[k])return false;
+ const rows=[...IDX.values()].filter(r=>r.domain===k.slice(4)&&!r._pend);
+ if(rows.length!==Number(m.counts[k])||await bucketHash(rows)!==m.hashes[k])return false;
+ memoryPhotoHashes.set(k,m.hashes[k]);return true;
+}
 function pull(){return pulling||(pulling=(async()=>{await ready;if(!gasUrl())return;setStatus('☁↓ 比對雲端照片…','busy');
   try{const m=await manifest();if(!m.exists){setStatus('☁ 雲端還沒有照片','ok');return}
-    const seen=(await idbGet('kv','bh'))||{};let n=0;
-    for(const k of Object.keys(m.hashes).filter(k=>/^idx_/.test(k))){if(seen[k]===m.hashes[k])continue;const rows=await bucket(k,m.hashes[k]);
-      const put=[];rows.forEach(r=>{if(!r||!r.id)return;const old=IDX.get(r.id);if(old&&old._pend)return;put.push(r);IDX.set(r.id,r);n++});if(put.length)try{await idbPutMany('idx',put);seen[k]=m.hashes[k]}catch(err){if(err?.name!=='QuotaExceededError')throw err;}else seen[k]=m.hashes[k]}
-    try{await idbPut('kv',seen,'bh')}catch(err){if(err?.name!=='QuotaExceededError')throw err;}setStatus(n?`☁↓ 已下載 ${n} 筆照片資料`:'☁ 照片已是最新','ok');emit();if(n)tell();push().catch(()=>{})}
-  catch(e){setStatus('☁↓ 照片雲端暫時讀不到：'+(e.message||e),'warn')}finally{pulling=null}})())}
+    let seen={};try{seen=(await idbGet('kv','bh'))||{}}catch(_){}
+    let n=0,cacheLimited=false;const failed=[];
+    for(const k of Object.keys(m.hashes).filter(k=>/^idx_/.test(k))){
+      try{
+       if(await cachedPhotoBucketMatches(k,m,seen))continue;
+       const rows=await verifiedPhotoBucket(m,k);
+       if(rows.some(r=>!r?.id||r.domain!==k.slice(4))||new Set(rows.map(r=>r.id)).size!==rows.length)throw Error('雲端照片索引身份不符：'+k);
+       const put=[];for(const r of rows){const old=IDX.get(r.id);if(old?._pend)continue;put.push(r);IDX.set(r.id,r);n++}
+       memoryPhotoHashes.set(k,m.hashes[k]);
+       // Readback is authoritative even if persistence fails; do not mark incomplete IDB as cached.
+       try{if(put.length)await idbPutMany('idx',put);if(put.length===rows.length)seen[k]=m.hashes[k];else delete seen[k]}catch(err){delete seen[k];cacheLimited=true;}
+       emit();
+      }catch(err){failed.push(k+': '+(err.message||err));}
+    }
+    try{await idbPut('kv',seen,'bh')}catch(_){cacheLimited=true}
+    if(failed.length)setStatus('☁↓ 部分照片未能回讀：'+failed.join('；')+'（已讀回 '+n+' 筆）','warn');
+    else setStatus((n?'☁↓ 已核對 '+n+' 筆雲端照片':'☁ 照片已是最新')+(cacheLimited?' · 本機容量不足，直接顯示雲端資料':''),'ok');
+    emit(); // A read-only pull never broadcasts changes to other tabs; prevents reload loops.
+    push().catch(()=>{})
+  }catch(e){setStatus('☁↓ 照片雲端暫時讀不到：'+(e.message||e),'warn')}finally{pulling=null}})())}
 async function image(hash){const loc=await idbGet('img',hash);if(loc&&loc.data)return loc.data;
   const m=await manifest();const k='img_'+hash.slice(0,24);if(!m.hashes[k])return '';const rows=await bucket(k,m.hashes[k]);const r=rows.find(x=>x.hash===hash);if(r&&r.data){try{await idbPut('img',{hash,id:r.id,kind:'img',data:r.data,_smartBucket:k})}catch(err){if(err?.name!=='QuotaExceededError')throw err;}return r.data}return ''}
 let pushing=null,again=false;
@@ -548,6 +578,6 @@ function seed(url){return seeding[url]||(seeding[url]=(async()=>{await ready;if(
 
 /* v1.2 每一頁打開就比對一次雲端照片索引（只抓有變的類別，縮圖在索引裡），還沒上傳完的照片也會接著上傳 */
 ready.then(()=>setTimeout(()=>{if(gasUrl())pull().catch(()=>{})},1200));
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reloadIdx()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reloadIdx().then(()=>pull()).catch(()=>{})});
 g.VRTPhotos={retire:id=>update(id,{retired:true,cover:false}),setCaption:(id,c)=>update(id,{caption:String(c||'').slice(0,200)}),rows:(d,k)=>itemRows(d,k).map(r=>({id:r.id,thumb:r.thumb,caption:r.caption||'',slot:r.slot,month:r.month,at:r.at,cover:!!r.cover,stage:r.stage||''})).sort((a,b)=>String(b.at).localeCompare(String(a.at))),version:VERSION,pending:()=>[...IDX.values()].filter(r=>r._pend).length,DOMAINS,ready,mount,library,viewer,summary,add,addMaterialBatch,pull,push,seed,normKey,exportZip,styleAuditRead,styleAuditWrite,photoRekey,photoToAccessory,misfiled:r=>misfiled(r),prepareStylePhoto:prepare,readAuditPhoto:async(m,hash)=>(await verifiedPhotoBucket(m,'img_'+String(hash).slice(0,24))).find(x=>x.hash===hash&&x.data)?.data||'',styleAuditIndexId:(key,hash,month,domain='style')=>'ix_'+hash.slice(0,16)+'_'+fnv(domain+'|'+key+'|ref|'+month),styleIdentities:()=>[...IDX.values()].filter(x=>x.domain==='style'&&!x.retired&&x.verifiedStyleIdentity).map(x=>x.verifiedStyleIdentity),status:()=>st,on:f=>{listeners.add(f);return()=>listeners.delete(f)}};
 })(window);
