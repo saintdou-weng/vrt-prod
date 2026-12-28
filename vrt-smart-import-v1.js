@@ -256,6 +256,9 @@
     if(/^(jpe?g|png|webp|heic|heif|gif|bmp)$/.test(e))return {module:'photos',reason:L('圖片檔：先核對物品編號及類別','Image file: match item code and category')};
     if(named==='sample'&&accepts('sample',name))return {module:'sample',reason:L('樣品原始報表檔名','Sample report name')};
     if(e==='json'&&u8){try{const v=JSON.parse(new TextDecoder().decode(u8));if(v.format==='VRT sample source staging v1')return {module:'sample',reason:L('樣品歷史資料包','Sample history package')}}catch(_){}}
+    // A dedicated material photo chart must never be treated as a stock movement workbook.
+    // Keep mixed stock + photo spreadsheets on their normal business route.
+    if(/^(xlsx|xlsm|xls|pdf)$/.test(e)&&(/\bphoto\s*only\b|\b(?:accessor(?:y|ies)|acessor(?:y|ies)|accessary|fabric|trim)\s+(?:pics?|pictures?|photos?)\b|\b(?:pics?|pictures?|photos?)\s+(?:accessor(?:y|ies)|acessor(?:y|ies)|fabric|trim)\b|(?:輔料|布料)(?:照片|圖片|對照表)/i.test(normName(name)))&&!/(?:stock|movement|receipt|issue|進出|庫存)/i.test(normName(name)))return {module:'photos',reason:L('材料專用照片表：使用照片匯入，不變更庫存','Material photo chart: photo import only')};
     if(/^(xlsx|xlsm|xls|xlsb|csv)$/.test(e)&&u8){try{const X=await needX();const k=workbookKind(X,u8);if(k&&accepts(k,name)&&(!named||named===k||named==='sample'))return {module:k,reason:L('實際報表結構','Actual workbook structure')};}catch(_){}}
     if(named==='photos')return {module:'photos',reason:L('照片對照表；舊 XLS 圖片須保留轉檔','Photo chart; legacy XLS requires image-preserving conversion')};
     if(named==='fabricstock'&&accepts(named,name)&&/fabric\s*(?:in\s*(?:and|&|\/)\s*out|movement)|布料進出庫|布倉進出庫/i.test(normName(name)))return {module:named,reason:L('布料進出庫報表','Fabric movement report')};
@@ -434,7 +437,7 @@
     upload(P.sel)}
   /* v4.37 照片對照表：在這一頁直接開「匯入照片對照表」（需要的元件自動載入） */
   function loadJs(src){return new Promise((res,rej)=>{if(document.querySelector('script[src^="'+src.split('?')[0]+'"]')){res();return}const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error(L('元件載入失敗：','failed to load: ')+src));document.head.appendChild(s)})}
-  async function openPhotos(files){if(!g.VRTPhotos)await loadJs('vrt-item-photos-v1.js?v=20261226.a');if(!g.VRTPhotoImport)await loadJs('vrt-photo-import-v1.js?v=20261224.a');
+  async function openPhotos(files){if(!g.VRTPhotos)await loadJs('vrt-item-photos-v1.js?v=20261228.photo1');if(!g.VRTPhotoImport)await loadJs('vrt-photo-import-v1.js?v=20261228.photo1');
     if(!g.VRTPhotoImport)throw new Error(L('照片匯入元件沒有載入','photo importer not loaded'));g.VRTPhotoImport.open({files,onDone:()=>{try{g.dispatchEvent(new CustomEvent('vrt-photos-imported'))}catch(_){}}})}
   const toFile=r=>new File([r.u8||r.data],r.name,{type:r.type||'',lastModified:r.lastModified||Date.now()});
   async function record(r,m,status){const at=new Date().toISOString();const base={module:m,at,status,name:r.name,page:pageFile(),inboxId:r.inboxId||''};if(r.paper)Object.assign(base,{paper:r.paper.form,photo:r.paper.from});
