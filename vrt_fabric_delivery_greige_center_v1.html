@@ -818,6 +818,7 @@ function renderTC(){
    +'<div class="tblwrap"><table><thead><tr><th>Content</th><th class="num">Weight</th><th>Compose</th><th class="num">Width</th><th class="num">MCQ</th><th class="num">Greige Ready</th><th class="num">No Safety Stock</th><th class="num">Transit</th></tr></thead><tbody>';
   rows.forEach(r=>{h+='<tr><td>100% Spun Polyester</td><td class="num">'+r.weightOz+' oz</td><td>'+esc(r.compose)+'</td><td class="num">'+r.width+'"</td><td class="num">'+fmtN(r.mcq)+'</td><td class="num okc">'+r.greigeReadyDays+' d</td><td class="num" style="color:#b45309">'+r.noSafetyStockDays+' d</td><td class="num">'+r.normalTransitDays+' d</td></tr>'});
   h+='</tbody></table></div><div class="hint">PS: 1. New color add 7 days.　2. GRS 客製版本交期需依紗廠生產狀況另行回覆。</div></div>';
+  h+='<div id="supdocHostTC">'+(window.VRTSupDocs?VRTSupDocs.html():'')+'</div>';
   $("pg-tachiang").innerHTML=h;
 }
 function renderOS(){
@@ -1434,6 +1435,8 @@ window.cycleLang=cycleLang;
 /* PROD v3.4 HRA-style automatic reconcile; manual cloud buttons and original business logic remain unchanged. */
 window.addEventListener('load',function(){setTimeout(function(){try{if(window.VRTProdAutoSync)VRTProdAutoSync.install({key:'fabricdelivery',lockKey:'fabricdelivery',pull:async function(){return await (window.gasDownload&&window.gasDownload(true));},push:async function(){return await (window.gasUpload&&window.gasUpload(true));},canSync:function(){return !!((window.S&&S.cfg&&S.cfg.gasEndpoint)||VRTPlatform.getGasUrl());},startDelay:1200});}catch(e){console.warn('[VRT Auto fabricdelivery]',e)}},0)},{once:true});
 </script>
+<!-- 2026-12-29 Paul「加參考區」：大江交期頁看供應商出貨／品質文件（唯讀參考；收件由 PO 交期頁做） -->
+<script src="vrt-supplier-docs-v1.js?v=20261229.a"></script><script>try{VRTSupDocs.install({host:"supdocHostTC",readOnly:true,delay:2500})}catch(e){console.warn("[VRTSupDocs]",e)}</script>
 <script src="vrt-inbox-v1.js?v=20261228.a"></script><script>/* v4.16 (修改指令 C) ☁ 待匯入 */try{VRTInbox.init({module:"fabricdelivery",label:"🧶 胚布中心",input:'#impFile'})}catch(e){console.warn("VRTInbox init",e)}</script>
 <!-- v4.19 ⇧ 智慧匯入（每頁同一顆，固定在最上面） -->
 <script src="vrt-smart-import-v1.js?v=20261228.a"></script>
