@@ -455,7 +455,7 @@ const SEED_ALIASES=[
 /* ================= 狀態 ================= */
 const LS_KEY="vrt_fabric_center_v1";
 const FAB_IDB="VRT_FabricDelivery",FAB_STORE="app_state";
-let S={orders:[],tachiang:[],outsource:[],greige:[],aliases:[],versions:[],tombstones:[],cfg:{gasEndpoint:"",gasToken:"",tgToken:"",tgChat:"",year:2026,lang:"zh"}};
+let S={orders:[],tachiang:[],outsource:[],greige:[],aliases:[],versions:[],tombstones:[],greigeSnapshot:null,cfg:{gasEndpoint:"",gasToken:"",tgToken:"",tgChat:"",year:2026,lang:"zh"}};
 let FAB=[],SHIP=[],curTab="dash",charts={},sortState={},previewData=null,editCtx=null;
 
 /* ================= 小工具 ================= */
@@ -807,7 +807,7 @@ function renderGreige(){
    +'<div class="tblwrap"><table><thead><tr>'+thSort("sourceSheet","Sheet")+thSort("spec","規格 SPEC")+thSort("finishedWidth","Finished Width")+thSort("yarn","紗種 Yarn")+thSort("weightOz","重量 OZ",1)+thSort("stockQty","Stock",1)+thSort("dillardRecommendationQty","建議數量",1)+'<th>備註 Remark</th><th></th></tr></thead><tbody>';
   rows.forEach(g=>{h+='<tr><td>'+esc(g.sourceSheet)+'</td><td>'+esc(g.spec)+'</td><td>'+esc(g.finishedWidth||"")+'</td><td>'+esc(g.yarn)+'</td><td class="num">'+g.weightOz+'</td><td class="num"><b>'+fmtN(g.stockQty)+'</b></td><td class="num">'+(g.dillardRecommendationQty?fmtN(g.dillardRecommendationQty):"")+'</td><td style="white-space:normal;max-width:300px;font-size:11px">'+esc(g.remark||"")+'</td><td><button class="btn line" style="padding:3px 8px" onclick="editRow(\'greige\',\''+g.id+'\')">✏️</button></td></tr>'});
   h+='</tbody></table></div></div>';
-  $("pg-greige").innerHTML=h;
+  $("pg-greige").innerHTML=(S.greigeSnapshot?.asOf?'<div class="hint">報表日期 / As of <b>'+esc(S.greigeSnapshot.asOf)+'</b> · '+S.greigeSnapshot.rowCount+' 筆 · '+fmtN(S.greigeSnapshot.totalStock)+' yds · 原表合計核對成功</div>':'<div class="hint">歷史資料日期尚未核對 / Unverified legacy stock</div>')+h;
 }
 
 /* ---------- 大江 / 外購交期 ---------- */
@@ -858,7 +858,7 @@ function snapshot(files){
     delayRiskItems:m.delayItems,
     dataSnapshot:{orders:JSON.parse(JSON.stringify(S.orders.map(o=>({poNo:o.poNo,weightOz:o.weightOz,width:o.width,yarn:o.yarn,color:o.color,qty:o.qty,estiShipDay:o.estiShipDay})))),
       greige:JSON.parse(JSON.stringify(S.greige.map(g=>({spec:g.spec,yarn:g.yarn,weightOz:g.weightOz,stockQty:g.stockQty}))))}});
-  if(S.versions.length>20)S.versions.shift();
+  while(S.versions.filter(v=>!v.greigeReportDate).length>20){const i=S.versions.findIndex(v=>!v.greigeReportDate);S.versions.splice(i,1)}
   saveLocal();
 }
 function okey(o){return [o.poNo,o.weightOz,o.width,o.yarn,o.color].join("|")}
@@ -951,6 +951,7 @@ window.saveCfg=saveCfg;window.resetAll=resetAll;
 const ORDER_FIELDS=[["orderDate","Order Date (M/D)"],["poNo","PO No."],["weightOz","OZ",1],["width","Width",1],["gy","G/Y",1],["yarn","Yarn"],["color","Color"],["qty","Q'ty",1],["estiShipDay","Esti Ship Day (M/D)"],["remark","Remark"]];
 const GREIGE_FIELDS=[["sourceSheet","Sheet (VRT/YD)"],["spec","規格 SPEC"],["finishedWidth","Finished Width"],["yarn","紗種 Yarn"],["weightOz","重量 OZ",1],["stockQty","Stock",1],["dillardRecommendationQty","建議數量",1],["vrtSafetyStock","Safety Stock",1],["remark","備註"]];
 function editRow(type,id){
+  if(type==='greige'&&S.greigeSnapshot?.asOf){toast('已核對的胚布庫存請用新一期完整 Excel 更新');return}
   editCtx={type,id};
   const fields=type==="orders"?ORDER_FIELDS:GREIGE_FIELDS;
   const row=id?(type==="orders"?S.orders:S.greige).find(r=>r.id===id)||{}:{};
@@ -960,6 +961,7 @@ function editRow(type,id){
   $("mEdit").classList.add("on");
 }
 function editSave(){
+  if(editCtx?.type==='greige'&&S.greigeSnapshot?.asOf){toast('請以完整報表更新胚布');return}
   const type=editCtx.type,id=editCtx.id,fields=type==="orders"?ORDER_FIELDS:GREIGE_FIELDS;
   const arr=type==="orders"?S.orders:S.greige;
   let row=id?arr.find(r=>r.id===id):null;
@@ -968,6 +970,7 @@ function editSave(){
   saveLocal();closeModal("mEdit");toast(t("saved"));renderTab();
 }
 async function editDelete(){
+  if(editCtx?.type==='greige'&&S.greigeSnapshot?.asOf){toast('請以完整報表更新胚布');return}
   const type=editCtx.type,id=editCtx.id;if(!id||!await VRTDialog.confirm('確定刪除所選這 1 筆？刪除會同步到雲端。'))return;
   const arr=type==="orders"?S.orders:S.greige,row=arr.find(r=>r.id===id),ts=new Date().toISOString();
   S.tombstones=S.tombstones||[];const prior=S.tombstones.find(x=>x.id===id);if(!prior||String(prior.deletedAt||'')<ts)S.tombstones=S.tombstones.filter(x=>x.id!==id).concat([{id,deletedAt:ts,updatedAt:ts,deletedBy:(S.cfg&&S.cfg.user)||'local-user',syncType:'tombstone',entityType:type}]);
@@ -1032,7 +1035,7 @@ function reparseRaw(){
   else if(type==="outsource")res=parseOSText(raw);
   else if(type==="greige")res=parseGreigeText(raw);
   if(!res.rows.length){toast("解析不到資料，請檢查文字或資料類型");$("impErrs").textContent=res.errs.slice(0,10).join(" | ");$("impPrevWrap").style.display="";$("impPrevTbl").innerHTML="";return}
-  previewData={type,rows:res.rows};
+  previewData={type,rows:res.rows,extra:res,source:excelWB?'excel':'text'};
   showPreview(type,res.rows,res.errs);
 }
 window.reparseRaw=reparseRaw;
@@ -1100,19 +1103,65 @@ function parseOSText(raw){
   return{rows,errs};
 }
 function parseGreigeWB(wb){
-  const rows=[],errs=[];
+  const rows=[],errs=[],dates=[],sheets=[];
+  const dateOf=v=>{if(typeof v==="number"&&v>45000&&v<60000)return new Date(Date.UTC(1899,11,30)+Math.round(v)*864e5).toISOString().slice(0,10);if(typeof v==="string"){const q=v.trim().match(/^(20\d{2})[-\/.](\d{1,2})[-\/.](\d{1,2})$/);if(q){const d=q[1]+"-"+q[2].padStart(2,"0")+"-"+q[3].padStart(2,"0");if(!isNaN(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d)return d}}return ""};
   wb.SheetNames.forEach(sn=>{
     const aoa=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null});
-    aoa.forEach(r=>{
-      if(!r||!r[0]||typeof r[0]!=="string")return;
-      const spec=String(r[0]).trim();
-      if(!/\d+\*\d+/.test(spec))return;
-      const oz=widthNum(r[3]);
+    const head=aoa.findIndex(r=>/(規格|spec)/i.test(String(r[0]||""))&&/紗種|yarn/i.test(String(r[2]||""))&&/stock/i.test(String(r[4]||"")));
+    if(head<0){if(aoa.some(r=>/\d+\s*[*＊×]\s*\d+/.test(String(r[0]||""))))errs.push(sn+": missing header");return}
+    const ds=[...new Set(aoa.slice(0,head).flat().map(dateOf).filter(Boolean))];if(ds.length!==1)errs.push(sn+": report date missing or inconsistent");else dates.push(ds[0]);
+    let total=0,count=0,blank=0,lastDetail=-1,lastTotal=-1,reported=null;
+    aoa.slice(head+1).forEach((r,i)=>{
+      const spec=String(r[0]||"").trim().replace(/[＊×]/g,"*");
+      if(!/\d+\s*\*\s*\d+/.test(spec)){
+        if(!spec&&typeof r[4]==="number"&&Number.isFinite(r[4])){reported=r[4];lastTotal=i}
+        return;
+      }
+      const raw=r[4],missing=raw==null||String(raw).trim()==="";
+      const stock=missing?0:Number(String(raw).replace(/,/g,"")),oz=widthNum(r[3]),yarn=String(r[2]||"").trim();
+      if(!Number.isFinite(stock)||stock<0||!yarn||oz==null){errs.push(sn+": invalid row "+(head+i+2));return}
       const rmk=[r[6],r[7]].filter(x=>typeof x==="string"&&x.trim()).map(x=>x.trim().replace(/\s+/g," ")).join("; ");
-      rows.push({id:uid(),sourceSheet:sn,spec,finishedWidth:r[1]?String(r[1]).trim():"",yarn:r[2]?String(r[2]).trim():"",weightOz:oz,stockQty:typeof r[4]==="number"?r[4]:(+String(r[4]||"").replace(/,/g,"")||0),dillardRecommendationQty:typeof r[5]==="number"?r[5]:0,vrtSafetyStock:typeof r[5]==="number"?r[5]:0,minInventory:typeof r[6]==="number"?r[6]:null,remark:rmk});
+      rows.push({id:uid(),sourceSheet:sn,spec,finishedWidth:r[1]?String(r[1]).trim():"",yarn,weightOz:oz,stockQty:stock,stockUnreported:missing,dillardRecommendationQty:typeof r[5]==="number"?r[5]:0,vrtSafetyStock:typeof r[5]==="number"?r[5]:0,minInventory:typeof r[6]==="number"?r[6]:null,remark:rmk});
+      total+=stock;count++;blank+=Number(missing);lastDetail=i;
     });
+    if(!count||lastTotal<=lastDetail||Math.abs(total-reported)>.001)errs.push(sn+": stock total mismatch / missing final total");
+    sheets.push({sheet:sn,rows:count,total,reported,blank});
   });
-  return{rows,errs};
+  const ds=[...new Set(dates)],asOf=ds.length===1?ds[0]:"";
+  if(!asOf)errs.push("Report dates must agree");
+  return{rows,errs,asOf,sheets,totalStock:rows.reduce((n,r)=>n+r.stockQty,0),rowCount:rows.length};
+}
+function mergeGreigeSnapshot(cloud,incoming,extra,meta,now){
+  const held=reason=>({records:cloud,added:0,overwritten:0,held:[{reason}],meta});
+  const asOf=String(extra.asOf||""),total=incoming.reduce((n,r)=>n+Number(r.stockQty),0);
+  if(!/^20\d{2}-\d{2}-\d{2}$/.test(asOf)||isNaN(Date.parse(asOf))||!incoming.length||incoming.some(r=>!r.spec||!r.yarn||!Number.isFinite(r.stockQty)||r.stockQty<0)||extra.rowCount!==incoming.length||!Number.isFinite(total)||Math.abs(total-extra.totalStock)>.001||!Array.isArray(extra.sheets)||!extra.sheets.length||extra.sheets.some(s=>!s.rows||!Number.isFinite(s.reported)||Math.abs(s.total-s.reported)>.001)||extra.sheets.reduce((n,s)=>n+s.rows,0)!==incoming.length||Math.abs(extra.sheets.reduce((n,s)=>n+s.total,0)-total)>.001)return held("GREIGE_REPORT_NOT_RECONCILED");
+  const norm=v=>String(v??"").trim().replace(/\s+/g," ").toUpperCase();
+  const key=(r,seen)=>{const k=[r.sourceSheet,r.spec,r.finishedWidth,r.yarn,r.weightOz].map(norm).join("|"),n=(seen.get(k)||0)+1;seen.set(k,n);return k+"#"+n};
+  const dead=new Map();for(const r of cloud.filter(r=>r.syncType==="tombstone")){const d=String(r.deletedAt||r.updatedAt||"");if(d>(dead.get(r.id)||""))dead.set(r.id,d)}
+  const live=cloud.filter(r=>r.syncType==="greige"&&!(dead.has(r.id)&&dead.get(r.id)>=String(r.updatedAt||"")));
+  const latest=[meta.greigeSnapshot?.asOf,...live.map(r=>r.greigeAsOf)].filter(Boolean).sort().pop()||"";
+  if(latest&&asOf<latest)return held("GREIGE_OLDER_REPORT: "+asOf+" < "+latest);
+  const fields=["sourceSheet","spec","finishedWidth","yarn","weightOz","stockQty","stockUnreported","dillardRecommendationQty","vrtSafetyStock","minInventory","remark"];
+  const content=r=>JSON.stringify(fields.map(k=>r[k]??null)),signature=rs=>rs.map(content).sort().join("\n");
+  if(asOf===latest){if(signature(live)===signature(incoming))return {records:cloud,added:0,overwritten:0,held:[],meta};return held("GREIGE_SAME_DATE_DIFFERENT_CONTENT: review corrected source")}
+  const sn=new Set(incoming.map(r=>norm(r.sourceSheet)));
+  if(live.some(r=>r.sourceSheet&&norm(r.sourceSheet)!=="PASTE"&&!sn.has(norm(r.sourceSheet))))return held("GREIGE_REQUIRED_SHEET_MISSING");
+  if(live.length&&incoming.length<live.length*.5)return held("GREIGE_UNUSUAL_ROW_REDUCTION: review");
+  const matched=new Map(),seen=new Map();for(const r of live)matched.set(key(r,seen),r);
+  const rest=cloud.filter(r=>!live.includes(r)),out=[...rest],s2=new Map();let added=0,overwritten=0;
+  for(const r of incoming){const k=key(r,s2),o=matched.get(k);matched.delete(k);
+    if(!o){added++;out.push({...r,syncType:"greige",greigeAsOf:asOf,updatedAt:now});continue}
+    overwritten++;out.push({...o,...r,id:o.id,syncType:"greige",greigeAsOf:asOf,updatedAt:now});
+  }
+  // Archive a disappeared row in its ORIGINAL smart bucket. Moving it to a special
+  // tombstone bucket would empty an existing bucket and trigger safe-shrink protection.
+  for(const o of matched.values())out.push({...o,syncType:"tombstone",entityType:"greige",greigeRetired:true,deleted:true,deletedAt:now,updatedAt:now});
+  const versions=[...(meta.versionHistory||[])],orders=cloud.filter(r=>r.syncType==="order").map(r=>({poNo:r.poNo,weightOz:r.weightOz,width:r.width,yarn:r.yarn,color:r.color,qty:r.qty,estiShipDay:r.estiShipDay}));
+  const version=(rows,date,label)=>({id:"greige-"+(date||"legacy")+"-"+now,versionId:"greige-"+(date||"legacy")+"-"+now,greigeReportDate:date||null,uploadDateTime:now,sourceFiles:label,totalOrderQty:orders.reduce((n,r)=>n+(+r.qty||0),0),totalGreigeStock:rows.reduce((n,r)=>n+(+r.stockQty||0),0),shortageItems:[],delayRiskItems:[],dataSnapshot:{orders,greige:rows.map(r=>Object.fromEntries(fields.map(k=>[k,r[k]??null])))}});
+  if(live.length&&!versions.some(v=>latest&&v.greigeReportDate===latest))versions.push(version(live,latest,"Greige • previous inventory (legacy date unverified)"));
+  versions.push(version(incoming,asOf,"Greige inventory "+asOf));
+  const nextMeta={...meta,versionHistory:versions,greigeSnapshot:{asOf,rowCount:incoming.length,totalStock:total,sheets:extra.sheets},summary:{...meta.summary,greige:incoming.length,greigeStock:total,greigeAsOf:asOf}};
+  return {records:out,added,overwritten,held:[],meta:nextMeta};
 }
 function parseGreigeText(raw){
   const rows=[],errs=[];
@@ -1147,6 +1196,13 @@ function prevEdit(td){
 window.prevEdit=prevEdit;
 function confirmMerge(){
   if(!previewData){toast("請先解析");return}
+  if(previewData.type==="greige"){
+    const p=previewData;if(p.source!=="excel"||p.extra.errs.length){toast("胚布須使用有日期及總碼數核對的完整 Excel");return}
+    const parsed=parseGreigeWB(excelWB);if(parsed.errs.length){toast(parsed.errs[0]);return}
+    const m=mergeGreigeSnapshot(fdCloudRecords(),parsed.rows,parsed,{versionHistory:S.versions,greigeSnapshot:S.greigeSnapshot},new Date().toISOString());
+    if(m.held.length){toast(m.held[0].reason);return}
+    fdApplyRecords(m.records,m.meta);calcAll();saveLocal();closeModal("mImport");renderTab();toast("胚布版本已核對："+parsed.asOf+" · "+parsed.rowCount+" 筆 · "+fmtN(parsed.totalStock)+" yds");return
+  }
   snapshot("before import "+previewData.type); /* 先留舊版快照 */
   const mode=$("mergeMode").value,type=previewData.type,rows=previewData.rows;
   const target={orders:"orders",tachiang:"tachiang",outsource:"outsource",greige:"greige"}[type];
@@ -1257,20 +1313,27 @@ function fdCloudRecords(){
   (S.greige||[]).forEach(x=>rows.push({...x,syncType:'greige'}));
   (S.tachiang||[]).forEach(x=>rows.push({...x,syncType:'tachiang'}));
   (S.outsource||[]).forEach(x=>rows.push({...x,syncType:'outsource'}));
-  (S.tombstones||[]).forEach(x=>rows.push({...x,syncType:'tombstone',deleted:true,_smartBucket:'00-tombstones'}));
+  (S.tombstones||[]).forEach(x=>rows.push({...x,syncType:'tombstone',deleted:true,...(x.greigeRetired?{}:{_smartBucket:'00-tombstones'})}));
   return rows;
 }
 function fdApplyRecords(rows,meta){
   const incoming=rows||[],remoteT=incoming.filter(x=>x.syncType==='tombstone'||x.deleted),localT=S.tombstones||[],tmap=new Map();for(const t of localT.concat(remoteT)){const old=tmap.get(t.id);if(!old||String(t.deletedAt||t.updatedAt||'')>String(old.deletedAt||old.updatedAt||''))tmap.set(t.id,t)}S.tombstones=[...tmap.values()];
   const dead=new Map(S.tombstones.map(t=>[t.id,String(t.deletedAt||t.updatedAt||'')]));const choose=(type,local)=>{const map=new Map((local||[]).map(x=>[x.id,x]));for(const x of incoming.filter(r=>r.syncType===type)){const d=dead.get(x.id);if(d&&d>=String(x.updatedAt||'')){map.delete(x.id);continue}const old=map.get(x.id);if(!old||String(x.updatedAt||'')>=String(old.updatedAt||''))map.set(x.id,x)}for(const [id,d] of dead)if(map.has(id)&&d>=String(map.get(id).updatedAt||''))map.delete(id);return [...map.values()].map(({syncType,...x})=>x)};
-  S.orders=choose('order',S.orders);S.greige=choose('greige',S.greige);S.tachiang=choose('tachiang',S.tachiang);S.outsource=choose('outsource',S.outsource);
-  if(meta&&meta.aliases)S.aliases=meta.aliases;if(meta&&Array.isArray(meta.versionHistory))S.versions=meta.versionHistory;
+  S.orders=choose('order',S.orders);
+  const snap=meta?.greigeSnapshot,localSnap=S.greigeSnapshot;
+  if(snap?.asOf&&(!localSnap?.asOf||snap.asOf>=localSnap.asOf)){
+    const active=choose('greige',[]).filter(r=>r.greigeAsOf===snap.asOf);
+    if(active.length!==snap.rowCount||Math.abs(active.reduce((n,r)=>n+(+r.stockQty||0),0)-snap.totalStock)>.001)throw Error("GREIGE_READBACK_MISMATCH — 庫存未更新");
+    S.greige=active;S.greigeSnapshot=snap;
+  }else if(!localSnap?.asOf)S.greige=choose('greige',S.greige);
+  S.tachiang=choose('tachiang',S.tachiang);S.outsource=choose('outsource',S.outsource);
+  if(meta&&meta.aliases)S.aliases=meta.aliases;if(meta&&Array.isArray(meta.versionHistory)){const ids=new Map();for(const v of [...S.versions,...meta.versionHistory])ids.set(v.versionId||v.id,v);S.versions=[...ids.values()]}
 }
 async function gasUpload(silent){
   if(!S.cfg.gasEndpoint)S.cfg.gasEndpoint=(VRTPlatform.getGasUrl()||'').trim();
   if(!S.cfg.gasEndpoint){if(!silent){toast(t('needCfg'));showTab('settings')}return false}
   try{
-    calcAll();const rows=fdCloudRecords(),meta={aliases:S.aliases,versionHistory:S.versions,summary:{orders:S.orders.length,greige:S.greige.length,tachiang:S.tachiang.length,outsource:S.outsource.length}};
+    calcAll();const rows=fdCloudRecords(),meta={aliases:S.aliases,versionHistory:S.versions,greigeSnapshot:S.greigeSnapshot,summary:{orders:S.orders.length,greige:S.greige.length,tachiang:S.tachiang.length,outsource:S.outsource.length}};
     const network={vrtTimeoutMs:90000,vrtRetryDelays:[5000,15000,45000],vrtOnRetry:(attempt,delay)=>{const sec=Math.round(delay/1000);toast('☁↑ 雲端忙碌，'+sec+' 秒後自動重試（'+attempt+'/3）')}};
     const res=await VRTSmartSync.push({url:S.cfg.gasEndpoint,tool:'fabricdelivery',records:rows,meta,resumeBuckets:true,priorityBuckets:['p:00-tombstones'],network,onStatus:m=>toast('☁↑ '+m)});
     if(res&&res.needsPull){if(!silent)toast('⚠ 雲端有新資料，請先拉取差異');return false}
@@ -1288,7 +1351,7 @@ window.gasUpload=gasUpload;
 async function gasDownload(silent){
   if(!S.cfg.gasEndpoint)S.cfg.gasEndpoint=(VRTPlatform.getGasUrl()||'').trim();
   if(!S.cfg.gasEndpoint){if(!silent){toast(t('needCfg'));showTab('settings')}return false}
-  try{const rows=fdCloudRecords();const res=await VRTSmartSync.pull({url:S.cfg.gasEndpoint,tool:'fabricdelivery',localRecords:rows,meta:{aliases:S.aliases,versionHistory:S.versions,summary:{orders:S.orders.length,greige:S.greige.length,tachiang:S.tachiang.length,outsource:S.outsource.length}},onStatus:m=>toast('☁↓ '+m),apply:async(recs,meta)=>{fdApplyRecords(recs,meta);await saveLocal();calcAll();renderTab()}});if(!res.ok){if(!silent)toast(t('gasFail'));return false}if(!silent)toast(res.noChange?'☁↓ 已是最新':'☁↓ 智慧下載完成 · '+(res.downloaded||0)+' 筆');return res}
+  try{const rows=fdCloudRecords();const res=await VRTSmartSync.pull({url:S.cfg.gasEndpoint,tool:'fabricdelivery',localRecords:rows,meta:{aliases:S.aliases,versionHistory:S.versions,greigeSnapshot:S.greigeSnapshot,summary:{orders:S.orders.length,greige:S.greige.length,tachiang:S.tachiang.length,outsource:S.outsource.length}},mergeMeta:(local,remote)=>({...local,...remote,greigeSnapshot:[local?.greigeSnapshot,remote?.greigeSnapshot].filter(Boolean).sort((a,b)=>String(a.asOf).localeCompare(String(b.asOf))).pop()||null}),onStatus:m=>toast('☁↓ '+m),apply:async(recs,meta)=>{fdApplyRecords(recs,meta);await saveLocal();calcAll();renderTab();return fdCloudRecords()}});if(!res.ok){if(!silent)toast(t('gasFail'));return false}if(!silent)toast(res.noChange?'☁↓ 已是最新':'☁↓ 智慧下載完成 · '+(res.downloaded||0)+' 筆');return res}
   catch(e){if(!silent)toast(t('gasFail')+'：'+e.message);return false}
 }
 window.gasDownload=gasDownload;
