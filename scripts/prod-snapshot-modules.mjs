@@ -24,7 +24,7 @@ function context(){
  const cp=read('vrt_cut_pack_v1.html');
  vm.runInContext('var CP=(function(){'+between(cp,'const ymd=d=>','let PACK=[]')+between(cp,'function cellDate(','function parseMsgAtts(')+';return{parsePacking,parseCutting}})()',c);
  const fd=read('vrt_fabric_delivery_greige_center_v1.html');
- vm.runInContext('var GR=(function(){'+['uid','widthNum','parseGreigeWB'].map(n=>fnSource(fd,n)).join('\n')+';return{parseGreigeWB}})()',c);
+ vm.runInContext('var GR=(function(){'+['uid','widthNum','parseGreigeWB','mergeGreigeSnapshot'].map(n=>fnSource(fd,n)).join('\n')+';return{parseGreigeWB,mergeGreigeSnapshot}})()',c);
  for(const f of ['vrt-data-core-v39.js','vrt-import-core-v40.js','vrt-domain-sync-v39.js'])vm.runInContext(read(f),c);
  const mt=read('vrt-maintenance-v39.js');
  vm.runInContext('var ND=(function(g){const C=g.VRTData39,D=g.VRTDomain39,L=(z,e)=>z;let PARTS=[],TXNS=[],M;const ensurePurchasePartMaster=()=>{};'+between(mt,'  const txKey=x=>','\n  const b64=buf=>')+fnSource(mt,'validateChange')
@@ -69,10 +69,9 @@ export function parseSnapshot(kind,bytes,name,check=null){
   c.wb=vm.runInContext("XLSX.read(input,{type:'array',cellDates:false,raw:true})",c);
   const r=plain(vm.runInContext('GR.parseGreigeWB(wb)',c));if(!r.rows.length)throw Error('PARSE_ZERO_ROWS');
   if(r.errs.length||r.rows.some(x=>!x.spec||!x.yarn||!(x.stockQty>=0)))throw Error('GREIGE_ROWS_UNREADABLE');
-  const cells=c.wb.SheetNames.flatMap(n=>(vm.runInContext('XLSX.utils.sheet_to_json(wb.Sheets['+JSON.stringify(n)+'],{header:1,raw:true,defval:null})',c)[0]||[])).filter(v=>typeof v==='number'&&v>45000&&v<60000);
-  const f=c.filename.match(/(20\d{2})[-_.]?(\d{2})[-_.]?(\d{2})/),dates=[...new Set(cells.map(iso))];
-  const asOf=dates.length===1?dates[0]:f?f[1]+'-'+f[2]+'-'+f[3]:'';if(!asOf)throw Error('GREIGE_DATE_MISSING');
-  return {rows:r.rows,extra:{asOf}};
+  if(!r.asOf)throw Error('GREIGE_DATE_MISSING');
+  if(r.errs.length)throw Error('GREIGE_ROWS_UNREADABLE');
+  return {rows:r.rows,extra:{asOf:r.asOf,sheets:r.sheets,rowCount:r.rowCount,totalStock:r.totalStock}};
  }
  if(kind!=='spareparts')throw Error('NEW_FORMAT_REQUIRES_APPROVAL');
  const p=plain(vm.runInContext("VRTImport40.dailyChanges(XLSX.read(input,{type:'array',raw:true,cellDates:false}),filename)||{}",c));
@@ -97,17 +96,10 @@ export function mergeSnapshot(kind,cloud,incoming,extra,meta,smart,now=new Date(
   return {records:out,added,overwritten,held,meta:m2};
  }
  if(kind==='fabricdelivery'){
-  const key=(r,seen)=>{const k=[r.sourceSheet,r.spec,r.finishedWidth,r.yarn,r.weightOz].map(v=>norm(v).toUpperCase()).join('|'),n=(seen.get(k)||0)+1;seen.set(k,n);return k+'#'+n};
-  const dead=new Map(cloud.filter(r=>r.syncType==='tombstone').map(r=>[r.id,String(r.deletedAt||'')])),alive=r=>!(dead.has(r.id)&&dead.get(r.id)>=String(r.updatedAt||''));
-  const live=cloud.filter(r=>r.syncType==='greige'&&alive(r)),rest=cloud.filter(r=>r.syncType!=='greige'||!alive(r));
-  if(live.length&&incoming.length<live.length*0.5)return {records:cloud,added:0,overwritten:0,held:[{reason:'新檔只有 '+incoming.length+' 種布，雲端 '+live.length+' 種，少一半以上'}],meta};
-  const s1=new Map(),byKey=new Map(live.map(r=>[key(r,s1),r])),s2=new Map(),out=[...rest];
-  for(const r of incoming){const k=key(r,s2),o=byKey.get(k);byKey.delete(k);
-   if(!o){added++;out.push({...r,syncType:'greige',updatedAt:now});continue}
-   const next={...o,...strip(r,['id'])};if(smart.stable(next)===smart.stable(o)){out.push(o);continue}
-   overwritten++;out.push({...next,updatedAt:now})}
-  for(const o of byKey.values())out.push({id:o.id,deletedAt:now,updatedAt:now,deletedBy:'headless-v1',syncType:'tombstone',entityType:'greige',deleted:true,_smartBucket:'00-tombstones'});
-  return {records:out,added,overwritten,held,meta};
+  const c=context();c.greigeMergeArgs=plain([cloud,incoming,extra,meta,now]);
+  const r=plain(vm.runInContext('GR.mergeGreigeSnapshot(...greigeMergeArgs)',c));
+  if(r.held.length)return {...r,records:cloud,meta};
+  return r;
  }
  const c=context(),kinds=['stockReports','needleChanges','tombstones','editHistory'],ent=new Set(kinds.map(k=>'maintenance.'+k));
  if(cloud.some(r=>!ent.has(r._vrtEntity)))throw Error('NEEDLE_CLOUD_LAYOUT');

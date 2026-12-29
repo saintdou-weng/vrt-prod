@@ -19,15 +19,27 @@ test('packing: new days added, same file again changes nothing, a day with fewer
  assert.throws(()=>parseSnapshot('packing',write([pk('12-1',[line(1,10)])]),'packing.xlsx'),/FILE_YEAR_MISSING/);
 });
 const GH=['SPEC.','Finished width','YARN','WEIGHT','STOCK','VRT SAFETY STOCK','MIN.INVENTORY'],g=(s,q)=>[s,'60"','Y1','5OZ',q,null,null];
-test('greige: latest stock replaces, ids kept, missing fabric leaves a tombstone, total never drops',()=>{
- const p=rows=>parseSnapshot('fabricdelivery',write([['VRT',[['X',null,46377],GH,...rows]]]),'greige inventory 20261221.xlsx');
- const a=p([g('10*20*30"',100),g('11*21*31"',200),g('12*22*32"',5)]);assert.equal(a.extra.asOf,'2026-12-21');
- const other={id:'o1',syncType:'order',qty:1},m=mergeSnapshot('fabricdelivery',[other],a.rows,a.extra,{},smart,'2026-12-21T00:00:00Z');assert.equal(m.records.length,4);
- const b=p([g('10*20*30"',150),g('11*21*31"',200)]),n=mergeSnapshot('fabricdelivery',m.records,b.rows,b.extra,{},smart,'2026-12-28T00:00:00Z');
+test('greige: validated latest snapshot replaces, preserves old bucket and prior history, rejects old and inconsistent reports',async()=>{
+ const p=(date,rows,total=rows.reduce((n,r)=>n+r[4],0))=>parseSnapshot('fabricdelivery',write([['VRT',[['X',null,date],GH,...rows,[null,null,'SUBTOTAL',null,total]]]]),'greige inventory.xlsx');
+ const a=p(46377,[g('10*20*30"',100),g('11*21*31"',200),g('12*22*32"',5)]);
+ assert.equal(a.extra.asOf,'2026-12-21');assert.equal(a.extra.totalStock,305);
+ const other={id:'o1',syncType:'order',qty:1},m=mergeSnapshot('fabricdelivery',[other],a.rows,a.extra,{},smart,'2026-12-21T00:00:00Z');
+ assert.equal(m.records.length,4);assert.equal(m.meta.greigeSnapshot.rowCount,3);
+ const b=p(46384,[g('10*20*30"',150),g('11*21*31"',200)]),n=mergeSnapshot('fabricdelivery',m.records,b.rows,b.extra,m.meta,smart,'2026-12-28T00:00:00Z');
  const id=s=>m.records.find(r=>r.spec===s).id,now=n.records.find(r=>r.spec==='10*20*30"');
- assert.equal(now.stockQty,150);assert.equal(now.id,id('10*20*30"'));assert.deepEqual([n.added,n.overwritten],[0,1]);
- assert.ok(n.records.some(r=>r.syncType==='tombstone'&&r.id===id('12*22*32"')));assert.ok(n.records.length>=m.records.length);assert.ok(n.records.includes(other));
- const few=mergeSnapshot('fabricdelivery',m.records,b.rows.slice(0,1),b.extra,{},smart);assert.equal(few.held.length,1);assert.equal(few.records,m.records);
+ assert.equal(now.stockQty,150);assert.equal(now.id,id('10*20*30"'));
+ const retired=n.records.find(r=>r.syncType==='tombstone'&&r.id===id('12*22*32"'));assert.ok(retired);
+ assert.equal(smart.bucketKey(retired),smart.bucketKey(m.records.find(r=>r.id===retired.id)));
+ assert.ok(n.records.length>=m.records.length);assert.deepEqual(n.records.find(r=>r.id==='o1'),other);
+ assert.equal(n.meta.greigeSnapshot.totalStock,350);assert.equal(n.meta.versionHistory.length,2);
+ const bucketsBefore=await smart.buildBuckets(m.records),bucketsAfter=await smart.buildBuckets(n.records);
+ assert.ok(Object.keys(bucketsBefore).every(k=>bucketsAfter[k]));
+ const old=mergeSnapshot('fabricdelivery',n.records,a.rows,a.extra,n.meta,smart);assert.match(old.held[0].reason,/OLDER_REPORT/);assert.equal(old.records,n.records);
+ const again=mergeSnapshot('fabricdelivery',n.records,b.rows,b.extra,n.meta,smart);assert.deepEqual([again.added,again.overwritten,again.held.length],[0,0,0]);
+ const changed=p(46384,[g('10*20*30"',200),g('11*21*31"',200)]);assert.match(mergeSnapshot('fabricdelivery',n.records,changed.rows,changed.extra,n.meta,smart).held[0].reason,/SAME_DATE/);
+ const few=mergeSnapshot('fabricdelivery',m.records,b.rows.slice(0,1),b.extra,m.meta,smart);assert.equal(few.held.length,1);assert.equal(few.records,m.records);
+ assert.throws(()=>p(46384,[g('10*20*30"',150)],149),/GREIGE_ROWS_UNREADABLE/);
+ assert.throws(()=>p(null,[g('10*20*30"',150)]),/GREIGE_(ROWS_UNREADABLE|DATE_MISSING)/);
 });
 test('queue: newest cumulative file is written once, older one counts as included, second run writes nothing, closed module never writes',async()=>{
  const {runQueue}=await import('./prod-inbox-import.mjs');
