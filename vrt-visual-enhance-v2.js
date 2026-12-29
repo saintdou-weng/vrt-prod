@@ -159,9 +159,9 @@ function kick(){if(!raf&&html.dataset.vxSettled!=='1'&&enabled()&&!d.hidden&&[..
 function frame(t){raf=0;if(d.hidden||!enabled()||html.dataset.vxSettled==='1')return;const dt=last?Math.min(.08,(t-last)/1000):0;last=t;phase+=dt*speed();if(t-drawAt>=35){drawAt=t;for(const [s,list] of runners){if(!s.isConnected||!visible.has(s))continue;for(const x of list){try{const p=x.path.getPointAtLength(x.len*((phase/x.period+x.offset)%1));x.dot.setAttribute('cx',p.x);x.dot.setAttribute('cy',p.y)}catch(_){}}}}
 kick()}
 const io=typeof IntersectionObserver==='function'?new IntersectionObserver(es=>{for(const e of es){const x=e.target;if(e.isIntersecting&&e.intersectionRatio>0){visible.add(x);x.classList.add('vx-seen','vx-inview')}else{visible.delete(x);x.classList.remove('vx-inview')}}kick()},{threshold:[0,.01]}):null;
-function watch(x){if(watched.has(x))return;watched.add(x);if(io)io.observe(x);else{x.classList.add('vx-seen','vx-inview');visible.add(x)}}
+function watch(x){if(x.closest('#kn-mask,.pkn-mask,.gip-ov,.modal,dialog,[aria-modal="true"],[data-fx="off"]')||watched.has(x))return;watched.add(x);if(io)io.observe(x);else{x.classList.add('vx-seen','vx-inview');visible.add(x)}}
 function decorateSvg(s){
- if(s.dataset.vxSvg)return;s.dataset.vxSvg='1';watch(s);
+ if(s.closest('#kn-mask,.pkn-mask,.gip-ov,.modal,dialog,[aria-modal="true"],[data-fx="off"]')||s.dataset.vxSvg)return;s.dataset.vxSvg='1';watch(s);
  if(s.matches('svg.chart,svg.spark'))s.querySelectorAll('rect').forEach((r,i)=>{if(Number(r.getAttribute('height'))>0){r.classList.add('vx-svg-bar');r.style.setProperty('--vx-delay',((i%10)*.06)+'s')}});
  const list=[];const group=svg('g',{'pointer-events':'none','aria-hidden':'true','class':'vx-geometry'});
  const series=[...s.querySelectorAll(s.classList.contains('vv-trend')?'.vv-series':'polyline')].slice(0,4);
