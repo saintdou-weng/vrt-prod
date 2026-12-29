@@ -156,8 +156,9 @@
             const p = parseTcInvoice(g.XLSX, g.XLSX.read(bytes(await fileB64(x.id)), { type: 'array' }));
             add = Object.assign(add, p, { warn: p.warn });
           } else if (type === 'invoice' && /\.pdf$/i.test(x.fileName)) {
-            const d = await post({ action: 'inboxOcrText', id: x.id }); if (!d || d.ok === false) throw new Error((d && d.error) || 'OCR failed');
-            const p = parseMoritoText(d.text); add = Object.assign(add, p, { warn: p.warn });
+            const d = await post({ action: 'inboxOcrText', id: x.id });
+            if (d && d.ok !== false && d.text) { const p = parseMoritoText(d.text); add = Object.assign(add, p, { warn: p.warn }); }
+            else add.warn = ['發票文字讀不到，品項待人工核']; // 雲端只給 PO 參考檔做文字辨識；發票照樣掛原件，不留在機修零件
           }
           if (add.invoiceDate) add.month = add.invoiceDate.slice(0, 7);
           upsert(key, add); done.push(x);
@@ -167,7 +168,7 @@
         save();
         if (await cloudPush()) {
           for (const x of done) {
-            try { const d = await post({ action: 'inboxDone', id: x.id, status: 'done', note: '已收為供應商文件參考（不寫正式採購／入庫／庫存／QC）' }); if (d && d.ok === false) throw new Error(d.error); n++; }
+            try { const body = { action: 'inboxDone', id: x.id, status: 'done', note: '已收為供應商文件參考（不寫正式採購／入庫／庫存／QC）' }; let d = await post(body).catch(() => null); if (!d || d.ok === false) { await new Promise(r => setTimeout(r, 2500)); d = await post(body); } if (!d || d.ok === false) throw new Error((d && d.error) || 'inboxDone failed'); n++; }
             catch (e) { console.warn('[supdocs done]', x.fileName, e); }
           }
           MSG = '✓ 收進 ' + n + ' 個供應商文件' + (bad ? '｜⚠ ' + bad + ' 個沒讀懂，留在收件匣' : '');
