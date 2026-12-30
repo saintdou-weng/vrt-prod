@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
+import {installMailDigest} from './collector-mail-digest.mjs';
 export const REQUIRED=[
  {re:'sample ?loading',sample:'Sample loading Plan.xlsx'},
  {re:'input ?to ?sample',sample:'Production Input to sample line-Dec-26.xls'},
@@ -54,6 +55,7 @@ export async function maintainCollector({dir=path.resolve(fileURLToPath(new URL(
   if(r.changed){fs.writeFileSync(config+'.bak-20261226',text);fs.writeFileSync(config+'.tmp',r.text);fs.renameSync(config+'.tmp',config);if(patchFilePattern(fs.readFileSync(config,'utf8')).reason!=='UP_TO_DATE'){fs.writeFileSync(config,text);out.rules='REVERTED';}}
  }catch{out.rules='FAILED'}
  try{out.retry=await retryUploads(dir,{url:env.VRT_GAS_URL,key:env.VRT_INBOX_UPLOAD_KEY})}catch{out.retry='FAILED'}
+ try{out.mailDigest=installMailDigest(dir)}catch{out.mailDigest='FAILED'}
  // Use the exact same Windows-scheduled process, credentials and calendar.
  // This hook is never active on GitHub or a generic dry-run.
  if(env.VRT_GAS_URL&&env.VRT_INBOX_WRITER_KEY){

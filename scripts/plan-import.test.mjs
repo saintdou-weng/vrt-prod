@@ -89,3 +89,13 @@ test('collector rules: additive, idempotent, backed up; failed uploads are re-se
  assert.equal(patchFilePattern('{"filePattern":"weird"}').changed,false);
 });
 
+
+test('mail digest patch: every insertion point must match once, idempotent, reverted when PowerShell rejects it',async()=>{
+ const {patchMailDigest,installMailDigest}=await import('./collector-mail-digest.mjs');
+ const src='\uFEFF'+["  foreach ($f in $folders) {","    $isProd = Is-ProductionFolder $f.FolderPath","        if ($it.ReceivedTime -lt $sinceLocal) { break }","  Write-Json $LedgerPath $Ledger","  if (-not $DryRun) { Set-State 'lastScanUtc' 1 }","  if ($big.Count -gt 0) { [void]$lines.Add('x') }","  $worth = $collectMissed -or $x","      foreach ($e in $failed) { $e.reported = $true }",""].join('\r\n');
+ const r=patchMailDigest(src);assert.equal(r.changed,true);assert.ok(r.text.startsWith('\uFEFF'));assert.equal(r.text.replace(/\r\n/g,'').includes('\n'),false);assert.equal(patchMailDigest(r.text).reason,'UP_TO_DATE');
+ assert.match(patchMailDigest(src.replace('$collectMissed','$other')).reason,/^ANCHOR_/);
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'md-')),f=path.join(dir,'vrtpc-prod-mail.ps1');fs.writeFileSync(f,src);
+ assert.equal(installMailDigest(dir,()=>false),'SYNTAX');assert.equal(fs.readFileSync(f,'utf8'),src);
+ assert.equal(installMailDigest(dir,()=>true),'ADDED');assert.equal(fs.readFileSync(f+'.bak-20261230','utf8'),src);assert.equal(installMailDigest(dir,()=>true),'UP_TO_DATE');
+});
