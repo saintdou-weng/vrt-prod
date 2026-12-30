@@ -4,7 +4,7 @@
 <script src="vrt-platform-v40.js?v=4.60.8"></script>
 <script src="vrt-theme-v1.js?v=20261216.5"></script>
 <script src="vrt-smart-sync-v3.js?v=20261226.e"></script>
-<script src="vrt-people-v1.js?v=20261216"></script>
+<script src="vrt-people-v1.js?v=20261230"></script>
 <style>
 :root{--bg:#f4f6fb;--card:#fff;--ink:#0f172a;--mut:#5b6678;--line:#e2e8f0;--acc:#4f46e5;--acc2:#eef2ff;--ok:#047857;--warn:#b45309;--crit:#b91c1c;--chip:#f1f5f9}
 [data-theme=dark]{--bg:#0f1626;--card:#16213a;--ink:#f1f5f9;--mut:#a3adbd;--line:#25324f;--acc:#818cf8;--acc2:#1e2a4a;--ok:#34d399;--warn:#fbbf24;--crit:#f87171;--chip:#1e2a45}
@@ -141,11 +141,14 @@ function ehSeries(p,H,att){const A=P.assignOf(p),mv=P.moves().filter(m=>P.pid(m.
     const tr=mv.filter(m=>m.type==='transfer'&&m.date<=d).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];if(tr){const l=P.lineOf({grp:tr.toGrp});if(l)return [l,'']}
     const nx=mv.filter(m=>m.type==='transfer'&&m.date>d).sort((a,b)=>String(a.date).localeCompare(String(b.date)))[0];if(nx&&nx.fromGrp){const l=P.lineOf({grp:nx.fromGrp});if(l)return [l,'']}return [p.line,'']};
   /* 12/03 Paul：大組長管 3 組，歷史也用那幾組合計 */const lines=A.lines&&A.lines.length&&(!(p.d==='sew'&&p.line&&!qcJob&&A.job!=='mechanic')||A.lines.length>1||(p.role&&p.role!=='member'&&p.role!=='組員'))?A.lines:null;
+  /* 2026-12-30：車工當天有支援或已過調動生效日，以紀錄的組為準（同 vrt-people-v1.js） */
+  const ownMv=p.d==='sew'&&!!p.line&&!qcJob&&A.job!=='mechanic'&&P.roleOf(p)==='member',hasL=m=>!!m&&!!P.lineOf({grp:m.toGrp});
+  const moved=d=>ownMv&&(mv.some(m=>m.type==='support'&&m.date===d&&hasL(m))||hasL(mv.filter(m=>m.type==='transfer'&&m.date<=d).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0]));
   const days=[...new Set([...H.fac.keys(),...H.cut.keys()])].sort();
   const stop=new Set(mv.filter(m=>m.type==='stop').map(m=>m.date));
   return days.filter(d=>P.employedDuring(p,d,d)||(!p.exit&&(!p.join||d>=p.join)&&att?.has(d))).map(d=>{let eff=null,src='',ln='',rate=null;
     if(cutJob){const c=H.cut.get(d);eff=c?c.eff:null;src=T('裁剪日報','Cutting report','')}
-    else if(lines){let a=0,b=0;lines.forEach(l=>{const x=H.sew.get(l)&&H.sew.get(l).get(d);if(x&&x.eff!=null){const w=x.workers||1;a+=x.eff*w;b+=w}});eff=b?a/b:null;ln=lines.join(',');src=T('負責線','Assigned lines','');
+    else if(lines&&!moved(d)){let a=0,b=0;lines.forEach(l=>{const x=H.sew.get(l)&&H.sew.get(l).get(d);if(x&&x.eff!=null){const w=x.workers||1;a+=x.eff*w;b+=w}});eff=b?a/b:null;ln=lines.join(',');src=T('負責線','Assigned lines','');
       if(qcJob){let i=0,r=0;lines.forEach(l=>{const x=H.qc.get(l)&&H.qc.get(l).get(d);if(x){i+=x.ins;r+=x.rej}});rate=i?r/i:null}}
     else{const [l,tag]=lineOn(d);ln=l?(l+(tag?' '+tag:'')):'';const x=l&&H.sew.get(l)&&H.sew.get(l).get(d);if(x){eff=x.eff;src=T('所在線','Own line','')}else if(!l){const f=H.fac.get(d);eff=f?f.eff:null;src=T('全廠平均','Factory avg','')}}
     const pr=att&&att.cov(d)?att.has(d):null;return {d,eff:eff==null?null:(eff>1.5?eff:eff*100),rate,ln,src,present:pr,stop:stop.has(d)}}).filter(r=>r.eff!=null||r.rate!=null)}
