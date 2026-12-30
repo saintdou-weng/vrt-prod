@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import {createHash,randomUUID} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {mergeFile,mergePlan,smart,businessDate,contentPolicy,docText} from './prod-parser-adapter.mjs';
+import {onBreak} from './collector-mail-digest.mjs';
 import {maintainCollector} from './collector-maintenance.mjs';
 import {parseBounded} from './prod-bounded-parser.mjs';
 import {SNAPSHOT_MODULES,bucketsNeeded,mergeSnapshot,latestOf} from './prod-snapshot-modules.mjs';
@@ -222,6 +223,7 @@ async function main(){
  // accepted = all routed modules; daily-modules-only = policy.daily.modules only (others become review MODULE_NOT_ENABLED_YET)
  const writableModules=policy.status==='accepted'?null:policy.status==='daily-modules-only'&&Array.isArray(policy.daily?.modules)&&policy.daily.modules.length?new Set(policy.daily.modules.concat(policy.approvedPlans?.modules||[],policy.approvedSnapshots?.modules||[])):undefined;
  if(!dryRun&&writableModules===undefined)throw Error('CONTENT_POLICY_ADAPTERS_INCOMPLETE');
+ if(onBreak()){console.log('SKIP_FACTORY_BREAK');return;}
  if(!dryRun)await maintainCollector();
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok'}).format(new Date());
  if(!collectionDay(today)){console.log('SKIP_NON_WORKING_DAY');return;}

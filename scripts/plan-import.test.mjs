@@ -99,3 +99,11 @@ test('mail digest patch: every insertion point must match once, idempotent, reve
  assert.equal(installMailDigest(dir,()=>false),'SYNTAX');assert.equal(fs.readFileSync(f,'utf8'),src);
  assert.equal(installMailDigest(dir,()=>true),'ADDED');assert.equal(fs.readFileSync(f+'.bak-20261230','utf8'),src);assert.equal(installMailDigest(dir,()=>true),'UP_TO_DATE');
 });
+
+test('factory break: starts and ends at the exact Cambodia time, pause file written for the PC, patch idempotent',async()=>{
+ const {onBreak,writePause,patchBreak,installBreak}=await import('./collector-mail-digest.mjs');
+ const at=s=>onBreak(new Date(s+':00+07:00'));
+ assert.equal(at('2026-12-31T10:30'),false);assert.equal(at('2026-12-31T12:59'),false);assert.equal(at('2026-12-31T13:00'),true);assert.equal(at('2027-01-01T10:30'),true);assert.equal(at('2027-01-03T23:59'),true);assert.equal(at('2027-01-04T00:00'),false);
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'br-'));fs.mkdirSync(dir+'/data');writePause(dir);assert.deepEqual(JSON.parse(fs.readFileSync(dir+'/data/pause.json','utf8')).breaks[0],{from:'202612311300',to:'202701040000'});
+ fs.writeFileSync(dir+'/vrtpc-prod-mail.ps1','\uFEFFa\r\n$Holidays = @()\r\nb');assert.equal(installBreak(dir,()=>true),'ADDED');assert.equal(installBreak(dir,()=>true),'UP_TO_DATE');assert.equal(patchBreak('x').reason,'ANCHOR_BREAK');
+});

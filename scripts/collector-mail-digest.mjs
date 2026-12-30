@@ -42,6 +42,24 @@ const STEPS=[
  {at:"  $worth = $collectMissed -or",replace:"  $worth = ($otherMail.Count -gt 0) -or $collectMissed -or"},
  {at:"      foreach ($e in $failed) { $e.reported = $true }\n",after:"      if ($mailUnsent.Count -gt 0) { foreach ($e in $mailUnsent) { $e.reported = $true }; try { Write-Json $MailListPath @($mailAll) } catch { } }\n"},
 ];
+// 工廠連假：讀 data\\pause.json（匯入程式依 factory-breaks.json 寫入），期間收信和通知都不跑；恢復後從上次收信的時間接著收
+const BREAK_MARK='# factory-break v1',BREAK_AT="$Holidays = @()\n";
+const BREAK_CODE=`${BREAK_MARK}
+if ($Mode -ne 'Check') {
+  $pause = $null
+  try { $pause = Read-Json (Join-Path $DataDir 'pause.json') $null } catch { }
+  $nowS = (Now-Cam).ToString('yyyyMMddHHmm')
+  foreach ($b in @($pause.breaks | Where-Object { $_ })) { if ([string]$b.from -le $nowS -and $nowS -lt [string]$b.to) { Log 'factory break, skipped'; exit 0 } }
+}
+`;
+export function patchBreak(text){
+ if(text.includes(BREAK_MARK))return {changed:false,reason:'UP_TO_DATE'};
+ const crlf=text.includes('\r\n'),t=text.replace(/\r\n/g,'\n');if(t.split(BREAK_AT).length!==2)return {changed:false,reason:'ANCHOR_BREAK'};
+ const n=t.replace(BREAK_AT,()=>BREAK_CODE+BREAK_AT);return {changed:true,text:crlf?n.replace(/\n/g,'\r\n'):n};
+}
+const BREAKS=()=>JSON.parse(fs.readFileSync(new URL('./factory-breaks.json',import.meta.url),'utf8')).breaks;
+export function onBreak(now=new Date(),breaks=BREAKS()){const s=new Date(now.getTime()+7*36e5).toISOString().slice(0,16);return breaks.some(b=>b.from<=s&&s<b.to)}
+export function writePause(dir,breaks=BREAKS()){const c=s=>s.replace(/\D/g,'');fs.writeFileSync(path.join(dir,'data','pause.json'),JSON.stringify({breaks:breaks.map(b=>({from:c(b.from),to:c(b.to)}))}));return breaks.length}
 export function patchMailDigest(text){
  if(text.includes(MARK))return {changed:false,reason:'UP_TO_DATE'};
  const crlf=text.includes('\r\n');let t=text.replace(/\r\n/g,'\n');
@@ -55,10 +73,12 @@ export function checkPowerShell(file,exe='powershell.exe'){
  const cmd="$e=$null;$t=$null;[void][Management.Automation.Language.Parser]::ParseFile($env:VRT_PS_CHECK,[ref]$t,[ref]$e);if($e.Count){exit 3};exit 0";
  return spawnSync(exe,['-NoProfile','-NonInteractive','-Command',cmd],{env:{...process.env,VRT_PS_CHECK:file},timeout:60000,windowsHide:true}).status===0;
 }
-export function installMailDigest(dir,check=checkPowerShell){
- const file=path.join(dir,'vrtpc-prod-mail.ps1'),old=fs.readFileSync(file,'utf8'),r=patchMailDigest(old);
+export const installMailDigest=(dir,check)=>installPatch(dir,patchMailDigest,'.bak-20261230',check);
+export const installBreak=(dir,check)=>installPatch(dir,patchBreak,'.bak-break-20261230',check);
+function installPatch(dir,patch,bak,check=checkPowerShell){
+ const file=path.join(dir,'vrtpc-prod-mail.ps1'),old=fs.readFileSync(file,'utf8'),r=patch(old);
  if(!r.changed)return r.reason;
  const tmp=file.replace(/\.ps1$/,'.new.ps1');fs.writeFileSync(tmp,r.text);
  if(!check(tmp)){fs.unlinkSync(tmp);return 'SYNTAX';}
- fs.writeFileSync(file+'.bak-20261230',old);fs.renameSync(tmp,file);return 'ADDED';
+ fs.writeFileSync(file+bak,old);fs.renameSync(tmp,file);return 'ADDED';
 }
