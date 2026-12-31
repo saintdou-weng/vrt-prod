@@ -12,7 +12,7 @@
    Pure helpers (route / sniff / msg / eml / zip) are exported for the tests (Node: require this file, pass XLSX). */
 (function(g){'use strict';
   if(g.VRTSmartImport&&g.VRTSmartImport.version)return;
-  const VERSION='1.5.1';
+  const VERSION='1.5.2';
   /* ── modules: page + file types each page's own importer takes; msgWhole = the page reads .msg/.eml itself (keeps the mail name / date) ── */
   const MODULES={
     fabricarrival:{zh:'🚢 布料到廠行程／周報來源',en:'Fabric delivery detail / report source',page:'vrt_fabric_arrival_source.html',ext:'xlsx xls xlsb xlsm'},
@@ -39,7 +39,7 @@
     podelivery:{zh:'🚚 採購單交期',en:'🚚 PO delivery',page:'VRT_PO_Delivery_Control_Center.html',ext:'xlsx xls csv'},
     bom:{zh:'🧵 BOM',en:'🧵 BOM',page:'VRT_BOM_Management_v2_AI.html',ext:'pdf xlsx xls csv'},
     erplink:{zh:'🔗 ERP 對照（手動 ERP 檔）',en:'🔗 ERP link (manual ERP file)',page:'vrt_erp_link_v1.html',ext:'csv txt tsv xlsx xls json'},
-    photos:{zh:'📷 照片對照表（布料／零件／針／瑕疵／款式／機台的照片）',en:'📷 Photo chart (fabric / parts / defects / styles / machines)',page:'vrt_hub_v1.html',ext:'xlsx xlsm pdf jpg jpeg png webp heic heif gif bmp'},   /* v4.37 Paul 11/18：瑕疵／零件／針／輔料／布料的「編號＋照片＋名稱」Excel → 直接變成各物品的標準照，在哪一頁丟都可以 */
+    photos:{zh:'📷 照片對照表（布料／零件／針／瑕疵／款式／機台的照片）',en:'📷 Photo chart (fabric / parts / defects / styles / machines)',page:'vrt_hub_v1.html',ext:'xlsx xls xlsm pdf jpg jpeg png webp heic heif gif bmp'},   /* v4.37 Paul 11/18：瑕疵／零件／針／輔料／布料的「編號＋照片＋名稱」Excel → 直接變成各物品的標準照，在哪一頁丟都可以 */
     /* 2026-12-16（總規格 B2）紙本表單：照片／PDF 先在這裡逐列核對 → 轉成該頁原本讀得懂的 Excel → 交給該頁自己的匯入（預覽、重複檢查、確認） */
     paper:{zh:'📝 紙本表單（拍照→逐列核對→交給該頁）',en:'📝 Paper form (photo → check rows → that page)',page:'',ext:'jpg jpeg png webp heic heif pdf'},
   };
@@ -263,7 +263,7 @@
     // Keep mixed stock + photo spreadsheets on their normal business route.
     if(/^(xlsx|xlsm|xls|pdf)$/.test(e)&&(/\bphoto\s*only\b|\b(?:accessor(?:y|ies)|acessor(?:y|ies)|accessary|fabric|trim)\s+(?:pics?|pictures?|photos?)\b|\b(?:pics?|pictures?|photos?)\s+(?:accessor(?:y|ies)|acessor(?:y|ies)|fabric|trim)\b|(?:輔料|布料)(?:照片|圖片|對照表)/i.test(normName(name)))&&!/(?:stock|movement|receipt|issue|進出|庫存)/i.test(normName(name)))return {module:'photos',reason:L('材料專用照片表：使用照片匯入，不變更庫存','Material photo chart: photo import only')};
     if(/^(xlsx|xlsm|xls|xlsb|csv)$/.test(e)&&u8){try{const X=await needX();const k=workbookKind(X,u8);if(k&&accepts(k,name)&&(!named||named===k||named==='sample'))return {module:k,reason:L('實際報表結構','Actual workbook structure')};}catch(_){}}
-    if(named==='photos')return {module:'photos',reason:L('照片對照表；舊 XLS 圖片須保留轉檔','Photo chart; legacy XLS requires image-preserving conversion')};
+    if(named==='photos')return {module:'photos',reason:L('照片對照表：匯入前逐一核對料號與照片','Photo chart: verify item codes and images before import')};
     if(named==='fabricstock'&&accepts(named,name)&&/fabric\s*(?:in\s*(?:and|&|\/)\s*out|movement)|布料進出庫|布倉進出庫/i.test(normName(name)))return {module:named,reason:L('布料進出庫報表','Fabric movement report')};
     if(await photoChart(name,u8))return {module:'photos',reason:L('Excel 裡有照片＋照片欄','photos inside the Excel')};
     /* v4.41（Paul 11/20 布倉的 Picture fabric1.pdf）：PDF 照片對照表（檔名有 Picture／Photo／照片／對照表…）→ 照片對照表 */
@@ -298,7 +298,7 @@
   /* ledger: local first, then the GAS inbox ledger (files the bots collected count too) */
   async function check(){const hs=[...new Set(rows.flatMap(r=>[r.hash].concat((r.kids||[]).map(k=>k.hash))))];const loc={};for(const h of hs){try{const x=await idb.get('ledger',h);if(x)loc[h]=x}catch(_){}}
     let remote={};if(gasUrl()&&hs.length){try{const d=await gas({action:'inboxLedger',hashes:hs});remote=d.found||{}}catch(_){remote={}}}
-    const seenH={};rows.forEach(r=>{if(r.status==='bad')return;if(r.review){r.module='';r.status='review';r.include=false;return}if(r.module==='photos'&&!accepts('photos',r.name)){r.status='type';r.include=false;r.note=L('舊 XLS／其他格式照片表：需先保留圖片轉為 XLSX 或匯出原圖，不可只轉數據','Legacy photo workbook: convert to XLSX retaining images or extract original images');return}if(r.module==='photos'){/* v4.38 照片對照表可重複匯入（同一張照片本來就不會重複存），不標「已匯入過」 */if(seenH[r.hash]){r.status='dup';r.include=false;return}seenH[r.hash]=1;r.status='new';r.include=true;return}const own=[r.hash].concat((r.kids||[]).map(k=>k.hash));
+    const seenH={};rows.forEach(r=>{if(r.status==='bad')return;if(r.review){r.module='';r.status='review';r.include=false;return}if(r.module==='photos'&&!accepts('photos',r.name)){r.status='type';r.include=false;r.note=L('不支援此照片表格式：請保留圖片轉為 XLSX 或匯出原圖，不可只轉數據','Unsupported photo workbook format: convert to XLSX retaining images or extract original images');return}if(r.module==='photos'){/* v4.38 照片對照表可重複匯入（同一張照片本來就不會重複存），不標「已匯入過」 */if(seenH[r.hash]){r.status='dup';r.include=false;return}seenH[r.hash]=1;r.status='new';r.include=true;return}const own=[r.hash].concat((r.kids||[]).map(k=>k.hash));
       if(seenH[r.hash]){r.status='dup';r.include=false;r.note=L('同一個檔這次已經有了','same file already in this drop');return}seenH[r.hash]=1;
       const l=own.map(h=>loc[h]).find(v=>v&&(r.module!=='sample'||v.module==='sample')),x=own.map(h=>remote[h]).find(v=>v&&r.module!=='sample');
       if(l&&l.status==='queued'){r.status='queued';r.include=false;r.note=L('已交給 ','already handed to ')+mz(l.module)+L('，等著匯入（上面「前往匯入」）',', waiting (Go and import above)');return}
