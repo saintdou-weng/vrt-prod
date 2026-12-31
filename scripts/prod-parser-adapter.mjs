@@ -98,6 +98,7 @@ export async function parseClassifiedFile(bytes,receivedAt,sourceName=''){
  if(snap){const {rows,extra}=parseSnapshot(snap,bytes,sourceName,dateTabs?{held:JSON.parse(JSON.stringify(dateTabs.held||[]))}:null);return {module:snap,kind:'snapshot',rows,extra,dateSource:'content'};}
  if(!classification.module)throw Error(classification.reason);
  if(classification.module==='cuttingplan'||classification.module==='sample')return {...classification,...parsePlanFile(classification.module,bytes,sourceName),dateSource:'content'};
+ if(classification.module==='prodplan')return {...classification,...parseProdPlan(bytes),dateSource:'content'};
  if(classification.kind==='snapshot')throw Error('SNAPSHOT_HISTORY_ADAPTER_PENDING');
  // A neutral name prevents all existing filename-date fallbacks and filename routing.
  // One exception (Paul 2026-12-24): the cutting day-shift reader also gets the attachment name, because its
@@ -140,10 +141,22 @@ function planContext(module){
  const c=vm.createContext({console:{log(){},warn(){},error(){}},Date,Uint8Array,ArrayBuffer,TextDecoder,TextEncoder,crypto:webcrypto});
  c.window=c;c.globalThis=c;c.self=c;
  vm.runInContext(read('vendor/xlsx.full.min.js'),c);
- vm.runInContext(read(module==='sample'?'vrt-sample-workflow-v2.js':'shared/cuttingplan-parsers.js'),c);
+ if(module==='prodplan')vm.runInContext("const num=v=>{const n=Number(String(v??'').replace(/,/g,''));return Number.isFinite(n)?n:0}",c);/* 同排單頁 */
+ vm.runInContext(read({sample:'vrt-sample-workflow-v2.js',prodplan:'shared/prodplan-parsers.js'}[module]||'shared/cuttingplan-parsers.js'),c);
  contexts.set(id,c);return c;
 }
 const plain=x=>JSON.parse(JSON.stringify(x));
+/* 排單：整份計畫。每個月「原表合計＝讀進來的＋原表自己資料不全／Line 12 略過的」才算讀對，否則整份停下來。 */
+export function parseProdPlan(bytes){
+ const c=planContext('prodplan');c.input=Uint8Array.from(bytes);
+ const r=plain(vm.runInContext("(()=>{const raw=parseWorkbook(XLSX.read(input,{type:'array',cellDates:false,raw:true}),'');const x=sanitizePlanRecords(sumSplitRows(raw));return {rows:x.records,dropped:x.dropped,skipped:raw._skippedRows||[],totals:raw._sourceMonthTotals||{}}})()",c));
+ if(!r.rows.length)throw Error('PARSE_ZERO_ROWS');
+ const got={};for(const x of r.rows)got[x.month]=(got[x.month]||0)+x.sewingQty;for(const x of r.skipped)got[x.month]=(got[x.month]||0)+(Number(x.qty)||0);
+ for(const m of new Set([...Object.keys(r.totals),...Object.keys(got)]))if(!/^\d{4}-\d{2}$/.test(m)||Math.abs((got[m]||0)-(r.totals[m]||0))>0.5)throw Error('PLAN_TOTAL_MISMATCH');
+ return {rows:r.rows,holds:[],notes:r.skipped.filter(x=>x.qty>0&&!/Line 12/.test(x.reason)).map(x=>x.sheet+' 第 '+x.row+' 列 '+x.qty+' 件：'+x.reason),extra:{totals:r.totals}};
+}
+export function planSnapshot(records,source){const c=planContext('prodplan');c.rs=plain(records);c.src=source;return plain(vm.runInContext('snapshot(rs,src)',c));}
+export function planSame(a,b){const c=planContext('prodplan');const s=rs=>{c.rs=plain(rs).sort((x,y)=>x.id<y.id?-1:x.id>y.id?1:0);return vm.runInContext('sig(rs)',c)};return s(a)===s(b);}
 export function parsePlanFile(module,bytes,name){
  const c=planContext(module);c.input=Uint8Array.from(bytes);c.filename=String(name||'');
  if(module==='cuttingplan'){

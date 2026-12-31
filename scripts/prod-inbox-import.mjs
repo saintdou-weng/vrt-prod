@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import {createHash,randomUUID} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
-import {mergeFile,mergePlan,smart,businessDate,contentPolicy,docText} from './prod-parser-adapter.mjs';
+import {planSnapshot,planSame,mergeFile,mergePlan,smart,businessDate,contentPolicy,docText} from './prod-parser-adapter.mjs';
 import {onBreak} from './collector-mail-digest.mjs';
 import {maintainCollector} from './collector-maintenance.mjs';
 import {parseBounded} from './prod-bounded-parser.mjs';
@@ -39,7 +39,7 @@ const clean=x=>JSON.parse(JSON.stringify(x));
 const latest=rows=>rows.map(businessDate).filter(Boolean).sort().pop()||'';
 /* ── 裁剪計畫、樣品（Paul 2026-12-26 同意開放）──
    只新增／更新，不刪；寫入前後都讀雲端核對；比這份更新的同一份報表已經進去時，舊檔不會蓋掉新資料。 */
-export const PLAN_MODULES=new Set(['cuttingplan','sample']);
+export const PLAN_MODULES=new Set(['cuttingplan','sample','prodplan']);
 const MONTH_RE=/JANUARY|FEBRUARY|MARCH|APRIL|MAY|JUNE|JULY|AUGUST|SEPTEMBER|OCTOBER|NOVEMBER|DECEMBER/;
 export function reportFamily(name){
  const n=String(name||'').toUpperCase().replace(/\.[A-Z0-9]{1,5}$/,'').replace(/[_\-]+/g,' ');
@@ -49,6 +49,7 @@ export function reportFamily(name){
  if(/DAILY\s*CUTTING\s*REPORT\s*FOR/.test(n))return 'cutdetail:'+month;
  if(/GREIGE\s*INVENTORY/.test(n))return 'fabricdelivery:greige';
  if(/DAILY\s*NEEDLES?\s*CHANGE/.test(n))return 'spareparts:'+month;
+ if(/PRODUCTION\s*PLAN/.test(n))return 'prodplan:all';
  if(/SAMPLE\s*LOADING\s*PLAN/.test(n))return 'sample:loading';
  if(/PRODUCTION\s*INPUT\s*TO\s*SAMPLE/.test(n))return 'sample:input';
  return '';
@@ -86,6 +87,41 @@ async function importPlan(call,entry,all,{module,kind,incoming,holds,notes,conte
  const after=await call('smartManifest',{tool:module});if(Number(after.recordCount)!==recordCount)throw new Review('POST_COMMIT_COUNT_MISMATCH');
  const back=await readAll(call,module,after,new Set(changed.length?changed:Object.keys(old)));
  for(const k of Object.keys(back))if((await smart.buildBuckets(back[k]))[k]?.hash!==(built[k]||{}).hash)throw new Review('POST_COMMIT_READBACK_CONTENT_MISMATCH');
+ return {...result,revision:after.revision,verifiedCloud:true,verification:'cloud-readback-v2'};
+}
+/* ── 排單（Paul 2026-12-31 同意開放）── 每份檔都是整個計畫：檔裡有的月份換成新檔，檔裡沒有的月份保留；換之前把舊排單存進版本紀錄。
+   件數和原表不同、總筆數比現在少、或雲端在這份檔之後又更新過 → 不寫，停下來通知。 */
+async function importProdPlan(call,entry,all,{incoming,notes,contentHash,name,today,dryRun}){
+ const module='prodplan',at=e=>contentPolicy.receivedTimestamp(e.receivedAt)||0,stamp=at(entry);
+ const lim=n=>{const d=new Date(today.slice(0,7)+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);return d.toISOString().slice(0,7)};
+ for(const r of incoming)if(r.month<lim(-14)||r.month>lim(8))throw new Review('DATE_OUTSIDE_PLAN_WINDOW');
+ const manifest=await call('smartManifest',{tool:module});if(!manifest.exists)throw new Review('CLOUD_BASELINE_MISSING');
+ const total=Number(manifest.recordCount||0),meta=manifest.meta||{},pieces=incoming.reduce((n,r)=>n+r.sewingQty,0),lastDay=incoming.map(r=>r.endDate||r.startDate||'').sort().pop();
+ const base={fileName:name,module,kind:'snapshot',dateSource:'content',parsed:incoming.length,contentHash,version:contentHash,pieces,latestDate:lastDay,notes:notes.slice(0,8)};
+ // 同一批裡有更新的一份（不管輪到沒有）→ 這份是舊計畫，不寫
+ const newer=all.find(e=>e.id!==entry.id&&reportFamily(e.fileName)==='prodplan:all'&&at(e)>stamp&&(e.status==='pending'||e.status==='review'&&/MODULE_NOT_ENABLED_YET|SNAPSHOT_HISTORY_ADAPTER_PENDING|NEW_FORMAT/.test(e.note||'')||e.status==='done'));
+ if(newer)return {...base,added:0,overwritten:0,skipped:incoming.length,uploaded:0,recordCount:total,revision:manifest.revision,superseded:true,supersededBy:newer.id,verifiedCloud:true,verification:'cloud-readback-v2',held:[],partial:false};
+ const old=await readAll(call,module,manifest),cloud=Object.values(old).flat(),months=new Set(incoming.map(r=>r.month));
+ if(cloud.length!==total)throw new Review('CLOUD_BUCKET_COUNT_MISMATCH');
+ const records=cloud.filter(r=>!months.has(r.month)).concat(incoming),was=new Map(cloud.map(r=>[r.id,r])),ids=new Set(records.map(r=>r.id));
+ if(ids.size!==records.length)throw new Review('MERGE_VALIDATION_FAILED');
+ const same=planSame(cloud,records);
+ if(!same&&stamp&&(Date.parse(meta.savedAt)||0)>stamp)throw new Review('CLOUD_NEWER_THAN_FILE');
+ if(records.length<total)throw new Review('SHRINK_BLOCKED');
+ const added=records.filter(r=>!was.has(r.id)).length,overwritten=records.filter(r=>was.has(r.id)&&smart.stable(was.get(r.id))!==smart.stable(r)).length,removed=cloud.filter(r=>!ids.has(r.id)).length;
+ const built=same?await smart.buildBuckets(cloud):await smart.buildBuckets(records),changed=[],deleted=[];
+ if(!same){for(const k of Object.keys(built))if(!old[k]||(await smart.buildBuckets(old[k]))[k]?.hash!==built[k].hash)changed.push(k);for(const k of Object.keys(old))if(!built[k])deleted.push(k);}
+ const result={...base,added:same?0:added,overwritten:same?0:overwritten,removed:same?0:removed,skipped:same?incoming.length:Math.max(0,incoming.length-added-overwritten),uploaded:changed.reduce((n,k)=>n+built[k].count,0),recordCount:records.length,held:[],partial:false};
+ if(dryRun)return {...result,dryRun:true,changedBuckets:changed.length,deletedBuckets:deleted.length};
+ if(changed.length||deleted.length){
+  const counts={},hashes={},contentHashes={},uploadId=randomUUID();for(const k of Object.keys(built)){const w=changed.includes(k);counts[k]=built[k].count;hashes[k]=w?built[k].hash:manifest.hashes[k];if(w)contentHashes[k]=await smart.hashText(JSON.stringify(built[k].records));}
+  const summary={months:[...new Set(records.map(r=>r.month))].sort(),pieces:records.reduce((n,r)=>n+(Number(r.sewingQty)||0),0)};
+  const versions=[planSnapshot(cloud,meta.source||'Cloud')].concat(Array.isArray(meta.planVersions)?meta.planVersions:[]).slice(0,12);
+  for(const k of changed)await call('smartBucket',{tool:module,uploadId,bucket:k,hash:built[k].hash,contentHash:contentHashes[k],count:built[k].count,records:built[k].records},true);
+  await call('smartCommit',{tool:module,uploadId,baseRevision:manifest.revision||'',hashes,counts,contentHashes,deleted,changedBuckets:changed,recordCount:records.length,allowShrink:false,meta:{...meta,source:name,savedAt:new Date().toISOString(),planVersions:versions,summary},summary},true);
+ }
+ const after=await call('smartManifest',{tool:module});if(Number(after.recordCount)!==records.length)throw new Review('POST_COMMIT_COUNT_MISMATCH');
+ const back=Object.values(await readAll(call,module,after)).flat();if(!planSame(back,records))throw new Review('POST_COMMIT_READBACK_CONTENT_MISMATCH');
  return {...result,revision:after.revision,verifiedCloud:true,verification:'cloud-readback-v2'};
 }
 const isSnapshotEntry=e=>SNAPSHOT_MODULES.has(reportFamily(e.fileName).split(':')[0]);
@@ -139,6 +175,7 @@ export async function importEntry(call,entry,all,{today,dryRun=false,writableMod
  if(!PLAN_MODULES.has(module)&&!SNAPSHOT_MODULES.has(module)&&!routes.routes.some(r=>r.module===module))throw new Review('CONTENT_ROUTE_NOT_REGISTERED');
  // Paul 2026-12-21: only the daily modules (sewing, cutting, QC) are opened for production writes; others stay review-only.
  if(!dryRun&&writableModules&&!writableModules.has(module))throw new Review('MODULE_NOT_ENABLED_YET');
+ if(module==='prodplan')return importProdPlan(call,entry,all,{incoming,notes:parsed.notes||[],contentHash,name,today,dryRun});
  if(PLAN_MODULES.has(module))return importPlan(call,entry,all,{module,kind,incoming,holds:parsed.holds||[],notes:parsed.notes||[],contentHash,name,today,dryRun});
  if(SNAPSHOT_MODULES.has(module))return importSnapshot(call,entry,all,{module,incoming,extra:parsed.extra||{},contentHash,name,today,dryRun});
  guardRows(incoming,today);

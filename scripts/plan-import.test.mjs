@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';import os from 'node:os';import path from 'node:path';
 import {createRequire} from 'node:module';import {createHash} from 'node:crypto';
 import {runQueue,reportFamily,importEntry} from './prod-inbox-import.mjs';
-import {smart,parsePlanFile,contentPolicy} from './prod-parser-adapter.mjs';
+import {smart,parsePlanFile,parseProdPlan,contentPolicy} from './prod-parser-adapter.mjs';
 import {patchFilePattern,retryUploads,maintainCollector} from './collector-maintenance.mjs';
 const X=createRequire(import.meta.url)('../vendor/xlsx.full.min.js');
 const write=sheets=>{const wb=X.utils.book_new();for(const [n,a]of sheets)X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(a),n);return Buffer.from(X.write(wb,{type:'buffer',bookType:'xlsx'}))};
@@ -65,7 +65,7 @@ test('sample file: complete rows imported, incomplete row held by name, finish d
 test('modules Paul has not opened stay review-only, sample/cutting plan closed means no write',async()=>{
  const c=cloud(base,{a:plan(3)},[{id:'a',fileName:'12-CUTTING PLAN DECEMBER.xlsx',status:'pending',receivedAt:'2026-12-17T10:00:00Z'}]);
  await runQueue(c.call,{...opt,writableModules:new Set(['sewing'])});assert.equal(c.commits,0);assert.match(c.done[0].note,/MODULE_NOT_ENABLED_YET/);
- const policy=JSON.parse(fs.readFileSync(new URL('./inbox-content-policy.json',import.meta.url),'utf8'));assert.deepEqual(policy.approvedPlans.modules,['cuttingplan','sample']);assert.deepEqual(policy.daily.modules,['sewing','cutting','qc']);
+ const policy=JSON.parse(fs.readFileSync(new URL('./inbox-content-policy.json',import.meta.url),'utf8'));assert.deepEqual(policy.approvedPlans.modules,['cuttingplan','sample','prodplan']);assert.deepEqual(policy.daily.modules,['sewing','cutting','qc']);
 });
 test('a lost cloud read-back is never reported as done',async()=>{
  const c=cloud(base,{a:plan(3)},[{id:'a',fileName:'12-CUTTING PLAN DECEMBER.xlsx',status:'pending',receivedAt:'2026-12-17T10:00:00Z'}]);
@@ -106,4 +106,39 @@ test('factory break: starts and ends at the exact Cambodia time, pause file writ
  assert.equal(at('2026-12-31T10:30'),false);assert.equal(at('2026-12-31T12:59'),false);assert.equal(at('2026-12-31T13:00'),true);assert.equal(at('2027-01-01T10:30'),true);assert.equal(at('2027-01-03T23:59'),true);assert.equal(at('2027-01-04T00:00'),false);
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'br-'));fs.mkdirSync(dir+'/data');writePause(dir);assert.deepEqual(JSON.parse(fs.readFileSync(dir+'/data/pause.json','utf8')).breaks[0],{from:'202612311300',to:'202701040000'});
  fs.writeFileSync(dir+'/vrtpc-prod-mail.ps1','\uFEFFa\r\n$Holidays = @()\r\nb');assert.equal(installBreak(dir,()=>true),'ADDED');assert.equal(installBreak(dir,()=>true),'UP_TO_DATE');assert.equal(patchBreak('x').reason,'ANCHOR_BREAK');
+});
+
+/* ── 排單（synthetic）── */
+const PH=['Products Tyle','x','Customer','Shipment Date','Order#','Style/Article','Color','Size','PIECES','LINE#','PIECES','ACTUAL CUT','Daily Output','SMV','Manpower','Working Hours','Start Date','Finished Cut Pcs','Finish Date','Remark'];
+const pr=(style,q,start,line='1',po='P1')=>['SHIRT','','ACME','',po,style,'WHITE','M',q,line,q,0,0,5,20,8,start,start,start,''];
+const pplan=o=>write(Object.entries(o).map(([m,rows])=>['PRODUCTION PLAN '+m,[PH,...rows]]));
+function planCloud(recs,files,entries,savedAt='2026-12-20T00:00:00Z'){
+ let meta={source:'old.xlsx',savedAt,planVersions:[]},rev='r0',staged={},commits=0;const done=[];
+ const call=async(a,p={},w=false)=>{
+  if(a==='inboxRoutes')return {routes:[{re:'x',module:'sewing'}]};if(a==='inboxList')return {rows:entries,total:entries.length};
+  if(a==='inboxFile')return {base64:files[p.id].toString('base64')};
+  if(a==='inboxDone'){done.push(p);Object.assign(entries.find(x=>x.id===p.id),{status:p.status,note:p.note});return {ok:true}}
+  const b=await smart.buildBuckets(recs);
+  if(a==='smartManifest')return {exists:true,revision:rev,recordCount:recs.length,hashes:Object.fromEntries(Object.entries(b).map(([k,v])=>[k,v.hash])),counts:Object.fromEntries(Object.entries(b).map(([k,v])=>[k,v.count])),meta};
+  if(a==='smartBucket'){if(w){staged[p.bucket]=p.records;return {ok:true}}return {records:JSON.parse(JSON.stringify(b[p.bucket]?.records||[]))}}
+  if(a==='smartCommit'){assert.equal(p.allowShrink,false);const m=Object.fromEntries(Object.entries(b).map(([k,v])=>[k,v.records]));Object.assign(m,staged);for(const k of p.deleted)delete m[k];recs=Object.values(m).flat();assert.equal(recs.length,p.recordCount);meta=p.meta;staged={};rev='r'+(++commits);return {ok:true}}
+  throw Error(a);};
+ return {call,done,get recs(){return recs},get meta(){return meta},get commits(){return commits}};
+}
+const popt={today:'2026-12-31',writableModules:new Set(['prodplan'])},ent=(id,at,status='pending',note='')=>({id,fileName:'Production  Plan From July_2026 Until_2027.xlsx',status,receivedAt:at,driveId:'d',note});
+const seedPlan=()=>parseProdPlan(pplan({'NOV-2026':[pr('N1',10,'2026-11-05')],'DEC-2026':[pr('A',5,'2026-12-10'),pr('B',7,'2026-12-11')]})).rows;
+test('production plan: months in the file are replaced, other months kept, previous plan saved as a version, rerun writes nothing',async()=>{
+ const f=pplan({'DEC-2026':[pr('A',5,'2026-12-10'),pr('C',9,'2026-12-12'),pr('C',1,'2026-12-12'),pr('D',4,'2018-12-15')],'JAN-2027':[pr('E',3,'2026-01-05')]});
+ const e=ent('n','2026-12-30T03:00:00Z','review','待人工:MODULE_NOT_ENABLED_YET'),c=planCloud(seedPlan(),{n:f,o:pplan({'DEC-2026':[pr('Z',1,'2026-12-01')]})},[e,ent('o','2026-12-23T03:00:00Z','review','待人工:MODULE_NOT_ENABLED_YET')]);
+ await runQueue(c.call,popt);assert.deepEqual(c.recs.map(r=>r.style+':'+r.sewingQty+':'+r.startDate).sort(),['A:5:2026-12-10','C:10:2026-12-12','D:4:2026-12-15','E:3:2027-01-05','N1:10:2026-11-05']);
+ assert.equal(c.commits,1);assert.ok(c.done.every(d=>d.status==='done'));assert.equal(c.done.find(d=>d.id==='o').importResult.supersededBy,'n');
+ assert.equal(c.meta.planVersions[0].source,'old.xlsx');assert.equal(c.meta.planVersions[0].records.length,3);assert.equal(c.meta.source,e.fileName);
+ e.status='pending';await runQueue(c.call,popt);assert.equal(c.commits,1);assert.equal(c.done.at(-1).status,'done');
+});
+test('production plan: fewer rows, a newer cloud plan, or a quantity without a line stop for review and never write',async()=>{
+ const run=async(f,saved)=>{const c=planCloud(seedPlan(),{n:f},[ent('n','2026-12-30T03:00:00Z')],saved);await runQueue(c.call,popt);assert.equal(c.commits,0);assert.equal(c.done.at(-1).status,'review');return c.done.at(-1).note};
+ assert.match(await run(pplan({'DEC-2026':[pr('A',5,'2026-12-10')]})),/SHRINK_BLOCKED/);
+ assert.match(await run(pplan({'DEC-2026':[pr('A',5,'2026-12-10'),pr('B',7,'2026-12-11'),pr('Q',7,'2026-12-11')]}),'2026-12-30T09:00:00Z'),/CLOUD_NEWER_THAN_FILE/);
+ assert.match(await run(pplan({'DEC-2027':[pr('A',5,'2027-12-10')]})),/DATE_OUTSIDE_PLAN_WINDOW/);
+ const closed=planCloud(seedPlan(),{n:pplan({'DEC-2026':[pr('A',5,'2026-12-10')]})},[ent('n','2026-12-30T03:00:00Z')]);await runQueue(closed.call,{...popt,writableModules:new Set(['sewing'])});assert.equal(closed.commits,0);assert.match(closed.done[0].note,/MODULE_NOT_ENABLED_YET/);
 });
