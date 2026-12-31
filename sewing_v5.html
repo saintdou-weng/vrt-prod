@@ -1889,7 +1889,7 @@ function renderDbHealth(){
         <div style="font-size:10px;color:#6b7a9e;margin-top:2px">${k.l}</div></div>`).join("")}
     </div>`;
   const curYear=new Date().getFullYear();
-  const chk=['2020','2021','2022','2023','2024','2025','2026','2027'].filter(y=>parseInt(y)<=curYear);
+  const chk=Array.from({length:Math.max(1,curYear-2019)},(_,i)=>String(2020+i));
   document.getElementById("dbHealthCoverage").innerHTML=
     `<div style="font-size:11px;font-weight:700;color:#374151;margin-bottom:6px">${t('hcCoverage')}</div>
      <div style="display:flex;flex-wrap:wrap;gap:10px">` +
@@ -2776,7 +2776,7 @@ function renderDashboard(){
   // Year Coverage (Bug #7 style display)
   if(covEl){
     const curYear=new Date().getFullYear();
-    const checkYears=['2020','2021','2022','2023','2024','2025','2026','2027'].filter(y=>parseInt(y)<=curYear);
+    const checkYears=Array.from({length:Math.max(1,curYear-2019)},(_,i)=>String(2020+i));
     covEl.innerHTML=`<div style="font-size:11px;font-weight:700;color:#374151;margin-bottom:6px">${t("hcCoverage")||"歷史資料覆蓋"}</div>
       <div style="display:flex;flex-wrap:wrap;gap:8px">`+
       checkYears.map(y=>{

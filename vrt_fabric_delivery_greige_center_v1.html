@@ -467,7 +467,10 @@ function pad2(n){return String(n).padStart(2,"0")}
 function fmtD(d){return d?d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate()):"-"}
 function todayD(){const n=new Date();return new Date(n.getFullYear(),n.getMonth(),n.getDate())}
 function nowStr(){const n=new Date();return fmtD(n)+" "+pad2(n.getHours())+":"+pad2(n.getMinutes())}
-function parseMD(s){if(!s)return null;const m=String(s).trim().match(/^(\d{1,2})\/(\d{1,2})$/);if(!m)return null;return new Date(S.cfg.year||2026,+m[1]-1,+m[2])}
+function parseMD(s){if(!s)return null;const m=String(s).trim().match(/^(\d{1,2})\/(\d{1,2})$/);if(!m)return null;
+  /* PDF 只有月/日：設定有填年份就照填的；沒填就取離今天最近的那一年（12 月看到 1/15 = 明年） */
+  if(+S.cfg.shipYear)return new Date(+S.cfg.shipYear,+m[1]-1,+m[2]);
+  const n=new Date(),y=n.getFullYear();return [y,y-1,y+1].map(k=>new Date(k,+m[1]-1,+m[2])).sort((a,b)=>Math.abs(a-n)-Math.abs(b-n))[0]}
 function addDays(d,n){const r=new Date(d);r.setDate(r.getDate()+n);return r}
 function widthNum(s){if(s==null||s==="")return null;const m=String(s).match(/[\d.]+/);return m?parseFloat(m[0]):null}
 function near(a,b,tol){return a!=null&&b!=null&&Math.abs(a-b)<=tol}
@@ -937,14 +940,14 @@ function renderSettings(){
    +'<div><label>GAS Token（選填）</label><input type="text" id="cfgTok" value="'+esc(c.gasToken)+'"></div></div>'
    +'<div class="mrow"><div><label>Telegram Bot Token</label><input type="password" id="cfgTg" value="'+esc(c.tgToken)+'" placeholder="123456:ABC…"></div>'
    +'<div><label>Telegram Chat ID</label><input type="text" id="cfgChat" value="'+esc(c.tgChat)+'" placeholder="5026942575"></div></div>'
-   +'<div class="mrow"><div><label>交期年份 Ship Date Year（PDF 只有月/日）</label><input type="number" id="cfgYear" value="'+(c.year||2026)+'"></div><div></div></div>'
+   +'<div class="mrow"><div><label>交期年份 Ship Date Year（PDF 只有月/日；空白＝自動判斷 blank = auto）</label><input type="number" id="cfgYear" placeholder="Auto" value="'+(c.shipYear||'')+'"></div><div></div></div>'
    +'<div class="mfoot" style="justify-content:flex-start"><button class="btn green" onclick="saveCfg()">💾 儲存設定</button>'
    +'<button class="btn line" onclick="exportJSON()">🧾 匯出 JSON 備份</button>'
    +'<button class="btn line" onclick="exportCSVAll()">📑 匯出 CSV（訂單）</button>'
    +'<button class="btn red" onclick="resetAll()">♻️ 清除資料並還原範例</button></div>'
    +'<div class="hint">資料自動存於瀏覽器 localStorage；版本快照最多 20 版。Telegram 使用 parse_mode:HTML + escapeHtml；GAS 上傳使用 Content-Type: text/plain;charset=utf-8；日期一律本地時區。</div></div>';
 }
-function saveCfg(){S.cfg.gasEndpoint=$("cfgGas").value.trim();S.cfg.gasToken=$("cfgTok").value.trim();S.cfg.tgToken=$("cfgTg").value.trim();S.cfg.tgChat=$("cfgChat").value.trim();S.cfg.year=+$("cfgYear").value||2026;saveLocal();toast(t("saved"));renderTab()}
+function saveCfg(){S.cfg.gasEndpoint=$("cfgGas").value.trim();S.cfg.gasToken=$("cfgTok").value.trim();S.cfg.tgToken=$("cfgTg").value.trim();S.cfg.tgChat=$("cfgChat").value.trim();S.cfg.shipYear=+$("cfgYear").value||'';saveLocal();toast(t("saved"));renderTab()}
 async function resetAll(){if(!await VRTDialog.confirm("確定清除全部資料並還原內建範例？"))return;localStorage.removeItem(LS_KEY);location.reload()}
 window.saveCfg=saveCfg;window.resetAll=resetAll;
 
