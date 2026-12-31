@@ -106,7 +106,11 @@ async function importProdPlan(call,entry,all,{incoming,notes,contentHash,name,to
  const records=cloud.filter(r=>!months.has(r.month)).concat(incoming),was=new Map(cloud.map(r=>[r.id,r])),ids=new Set(records.map(r=>r.id));
  if(ids.size!==records.length)throw new Review('MERGE_VALIDATION_FAILED');
  const same=planSame(cloud,records);
- if(!same&&stamp&&(Date.parse(meta.savedAt)||0)>stamp)throw new Review('CLOUD_NEWER_THAN_FILE');
+ if(!same&&stamp&&(Date.parse(meta.savedAt)||0)>stamp){
+  // 這份檔已經在網頁匯入過（來源同名、每一筆都已在雲端）→ 不重寫，只結案；其他情況一律停下來
+  if(meta.source===name&&planSame(incoming.map(r=>was.get(r.id)).filter(Boolean),incoming))return {...base,added:0,overwritten:0,skipped:incoming.length,uploaded:0,recordCount:total,revision:manifest.revision,verifiedCloud:true,verification:'cloud-readback-v2',held:[],partial:false};
+  throw new Review('CLOUD_NEWER_THAN_FILE');
+ }
  if(records.length<total)throw new Review('SHRINK_BLOCKED');
  const added=records.filter(r=>!was.has(r.id)).length,overwritten=records.filter(r=>was.has(r.id)&&smart.stable(was.get(r.id))!==smart.stable(r)).length,removed=cloud.filter(r=>!ids.has(r.id)).length;
  const built=same?await smart.buildBuckets(cloud):await smart.buildBuckets(records),changed=[],deleted=[];

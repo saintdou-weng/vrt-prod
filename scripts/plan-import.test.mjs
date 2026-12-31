@@ -142,3 +142,8 @@ test('production plan: fewer rows, a newer cloud plan, or a quantity without a l
  assert.match(await run(pplan({'DEC-2027':[pr('A',5,'2027-12-10')]})),/DATE_OUTSIDE_PLAN_WINDOW/);
  const closed=planCloud(seedPlan(),{n:pplan({'DEC-2026':[pr('A',5,'2026-12-10')]})},[ent('n','2026-12-30T03:00:00Z')]);await runQueue(closed.call,{...popt,writableModules:new Set(['sewing'])});assert.equal(closed.commits,0);assert.match(closed.done[0].note,/MODULE_NOT_ENABLED_YET/);
 });
+test('production plan: a file already imported on the page is closed without writing',async()=>{
+ const f=pplan({'DEC-2026':[pr('A',5,'2026-12-10'),pr('C',9,'2026-12-12')]}),e=ent('n','2026-12-30T03:00:00Z');
+ const c=planCloud([...parseProdPlan(f).rows,...seedPlan().filter(r=>r.style==='B')],{n:f},[e],'2026-12-31T01:55:00Z');c.meta.source=e.fileName;
+ await runQueue(c.call,popt);assert.equal(c.commits,0);assert.equal(c.done.at(-1).status,'done');
+});
