@@ -104,8 +104,12 @@ async function loadCloud0(c,G){
     await Promise.all(Object.keys(H).map(async k=>{if(ch[k]===H[k]&&cb[k]){b[k]=cb[k];h[k]=H[k];return}const j=await fetch(G+'?action=smartBucket&tool='+TOOL+'&bucket='+encodeURIComponent(k)+'&hash='+encodeURIComponent(H[k])+'&t='+Date.now(),{redirect:'follow',cache:'no-store'}).then(r=>r.json());const x=j.data||j;b[k]=x.records||x.rows||[];h[k]=H[k]}));
     ROWS=Object.values(b).flat();await iset('rows',{rows:ROWS,h,b,at:Date.now()})}catch(e){console.warn('[VRTPeople] cloud',e)}LIS.forEach(f=>{try{f()}catch(_){}});return ROWS}
 function smartSync(){return new Promise((res,rej)=>{if(g.VRTSmartSync)return res(g.VRTSmartSync);const s=document.createElement('script');s.src='vrt-smart-sync-v3.js?v=4.19.0';s.onload=()=>g.VRTSmartSync?res(g.VRTSmartSync):rej(new Error('Smart Sync'));s.onerror=()=>rej(new Error('Smart Sync'));document.head.appendChild(s)})}
-async function save(rows){rows=rows.map(r=>Object.assign({},r,{_smartBucket:r.kind==='map'?'people_map':'people_'+String(r.date||'0000').slice(0,4)}));const S=await smartSync();
-  const res=await S.push({tool:TOOL,records:rows,meta:{kind:'people',count:rows.length},onStatus:()=>{}});if(res&&res.ok===false)throw new Error(res.error||res.message||'上傳失敗');ROWS=rows;await iset('rows',{rows,h:{},b:{}});LIS.forEach(f=>{try{f()}catch(_){}});return res}
+const bucketed=rows=>rows.map(r=>Object.assign({},r,{_smartBucket:r.kind==='map'?'people_map':'people_'+String(r.date||'0000').slice(0,4)}));
+async function save(rows){rows=bucketed(rows);const S=await smartSync();
+  const up=()=>S.push({tool:TOOL,records:rows,meta:{kind:'people',count:rows.length},onStatus:()=>{}});let res=await up();
+  /* 2026-12-31：別台電腦（或公司電腦的自動匯入）改過雲端後，這台一存就「上傳失敗」→ 先拉回來逐筆合併（同一筆以較新的為準），再存一次；拉不完整就不存 */
+  for(let i=0;i<2&&res&&res.ok===false&&res.needsPull;i++){const got=await S.pull({tool:TOOL,localRecords:rows,onStatus:()=>{}});if(!got||got.ok===false||!Array.isArray(got.records)||(got.missingBuckets||[]).length)break;const ids=new Set(got.records.map(r=>r.id));if(rows.some(r=>!ids.has(r.id)))break;rows=bucketed(got.records);res=await up()}
+  if(res&&res.ok===false)throw new Error(res.error||res.message||'上傳失敗');ROWS=rows;await iset('rows',{rows,h:{},b:{}});LIS.forEach(f=>{try{f()}catch(_){}});return res}
 const groupMap=()=>{const o={};ROWS.filter(r=>r.kind==='map'&&!r.deleted).forEach(r=>o[r.grp]=r.dept);return o};
 /* v1.2（Paul 11/29）負責工作＋負責線別：品管、機修要連車組；驗布、驗裁片等也要連。
    先依 PSJHR 職位／組別自動判斷（標「自動」），可在人員頁手動指定（存雲端，標「手動」，手動優先）。 */
@@ -233,5 +237,5 @@ let SKP=null;function skills(){return SKP||(SKP=(async()=>{const G=gas();if(!G)r
 /* 2026-12-02 Paul：部門主管（例：車間主任管裁剪／車縫／機修／品管；倉庫主管管倉庫＋包裝成品倉；廠協理＝全廠）——人名不寫進程式，存在雲端 head 列，可隨時換人 */
 function heads(){return ROWS.filter(r=>r.kind==='head'&&!r.deleted).sort((a,b)=>String(a.order||9).localeCompare(String(b.order||9))||String(a.from||'').localeCompare(String(b.from||'')))}
 function headsFor(dept){return heads().filter(h=>(h.depts||[]).indexOf('*')>=0||(h.depts||[]).indexOf(dept)>=0)}
-g.VRTPeople={version:'2.1.9',latestDate,qcDutyFor,qcScopeName,qc3Range,qcThree,heads,headsFor,mechLines,linesFor,parseMechSheet,parseTechDaily,containers,effPerson,effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,employedDuring,formerOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
+g.VRTPeople={version:'2.2.0',latestDate,qcDutyFor,qcScopeName,qc3Range,qcThree,heads,headsFor,mechLines,linesFor,parseMechSheet,parseTechDaily,containers,effPerson,effHistory,attPeriod,AREAS,parseNote,JOBS,autoJob,autoLines,assigns,assignOf,rawpunch,lineOf,production,skills,DEPTS,ROLE,MOVE,loadHR,attendance,attRange,photo,deptOf,roleOf,activeOn,employedDuring,formerOn,pid,loadCloud,save,upsert,groupMap,moves,rows:()=>ROWS,on:f=>LIS.push(f)};
 })(window);
