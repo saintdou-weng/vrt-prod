@@ -5,6 +5,7 @@
 <script src="vrt-theme-v1.js?v=20261216.5"></script>
 <script src="vrt-smart-sync-v3.js?v=20261226.e"></script>
 <script src="vrt-people-v1.js?v=20261230"></script>
+<script src="shared/container-loading.js?v=20261231.c"></script>
 <style>
 :root{--bg:#f4f6fb;--card:#fff;--ink:#0f172a;--mut:#5b6678;--line:#e2e8f0;--acc:#4f46e5;--acc2:#eef2ff;--ok:#047857;--warn:#b45309;--crit:#b91c1c;--chip:#f1f5f9}
 [data-theme=dark]{--bg:#0f1626;--card:#16213a;--ink:#f1f5f9;--mut:#a3adbd;--line:#25324f;--acc:#818cf8;--acc2:#1e2a4a;--ok:#34d399;--warn:#fbbf24;--crit:#f87171;--chip:#1e2a45}
@@ -45,7 +46,7 @@ const P=VRTPeople,$=id=>document.getElementById(id),E=v=>String(v==null?'':v).re
 let LG=(()=>{try{return localStorage.getItem('vrt_lang')||'zh'}catch(_){return 'zh'}})();if(!/^(zh|en|km)$/.test(LG))LG='zh';
 const T=(z,e,k)=>LG==='zh'?z:LG==='km'?(k||e):e;const L3=a=>LG==='zh'?a[2]:LG==='km'?a[4]:a[3];
 const today=()=>new Date(Date.now()+7*3600e3).toISOString().slice(0,10);
-if(/[?&]view=cont/.test(location.search))location.replace('vrt_containers_v1.html');
+if(/[?&]view=cont/.test(location.search)||location.hash==='#cont')location.replace('vrt_containers_v1.html');
 let PER='d',FROM='',VIEW=(()=>{try{const v=new URLSearchParams(location.search).get('view')||String(location.hash).slice(1);return /^(dept|people|cmp|moves|skill|cont|map)$/.test(v)?v:'dept'}catch(e){return 'dept'}})(),DAY='',SEL='',PICK=null,ATT=null,PEOPLE=[],ALLPEOPLE=[],LIST=[],PROD=null,SK=new Map();
 const TABS=[['dept','🏭 部門','🏭 Departments','🏭 ផ្នែក'],['people','👤 人員名單','👤 People','👤 បុគ្គលិក'],['cmp','📊 出勤對照','📊 Attendance check','📊 ផ្ទៀងផ្ទាត់វត្តមាន'],['moves','🔁 停工／支援紀錄','🔁 Shutdown / support','🔁 ផ្អាក / ជួយ'],['skill','🧠 多能工','🧠 Multi-skill','🧠 ជំនាញច្រើន'],['map','🧩 未分類對照','🧩 Group mapping','🧩 ផ្គូផ្គងក្រុម']];
 function msg(t,bad){$('msg').innerHTML=t?`<div class="note" style="color:${bad?'var(--crit)':'var(--ok)'};font-weight:700">${t}</div>`:''}
@@ -100,6 +101,7 @@ async function empCard(id){const i=LIST.findIndex(p=>p.id===id),p=ALLPEOPLE.find
    <h4>📈 ${T('效率','Efficiency','ប្រសិទ្ធភាព')}</h4>${effBlock(p)}
    <h4>📊 ${T('效率歷史（推算）','Efficiency history (estimate)','ប្រវត្តិប្រសិទ្ធភាព')}</h4><div id="eh" class="note">⏳</div>
    <h4>🧩 ${T('多能工','Multi-skill','ជំនាញច្រើន')}</h4>${skillBlock(p)}
+   ${window.VRTContainers?VRTContainers.card(P.containers(),p.id,LG):''}
    <h4>📅 ${T('近 30 天出勤','Attendance, last 30 days','វត្តមាន 30 ថ្ងៃ')}</h4><div id="ar" class="note">⏳</div>
    <h4>🔁 ${T('停工／支援／調動歷史','Move history','')}</h4>${mv.length?moveTable(mv):`<p class="note">${T('沒有紀錄','None','')}</p>`}</div>`;
   document.body.appendChild(ov);ov.onclick=e=>{if(e.target===ov)ov.remove()};ov.querySelector('#cx').onclick=()=>ov.remove();ov.querySelector('#pv').onclick=()=>empCard(LIST[i-1].id);ov.querySelector('#nx').onclick=()=>empCard(LIST[i+1].id);ov.querySelector('#addmv').onclick=()=>{ov.remove();moveForm({emp:id,date:DAY,dept:p.d,fromGrp:p.grp})};

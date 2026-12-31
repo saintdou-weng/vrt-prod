@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import {snapshotKind,parseSnapshot} from './prod-snapshot-modules.mjs';
 export const contentPolicy=createRequire(import.meta.url)('../shared/inbox-content-contract.js');
+export const containerCore=createRequire(import.meta.url)('../shared/container-loading.js');
 const root=fileURLToPath(new URL('../',import.meta.url));
 const read=p=>fs.readFileSync(root+p,'utf8');
 const contexts=new Map();
@@ -99,6 +100,7 @@ export async function parseClassifiedFile(bytes,receivedAt,sourceName=''){
  if(!classification.module)throw Error(classification.reason);
  if(classification.module==='cuttingplan'||classification.module==='sample')return {...classification,...parsePlanFile(classification.module,bytes,sourceName),dateSource:'content'};
  if(classification.module==='prodplan')return {...classification,...parseProdPlan(bytes),dateSource:'content'};
+ if(classification.module==='containers'){const {rows,held}=containerCore.parse(c.XLSX,wb,{});if(!rows.length&&!held.length)throw Error('PARSE_ZERO_ROWS');return {...classification,rows,holds:held,notes:[],dateSource:'content'};}
  if(classification.kind==='snapshot')throw Error('SNAPSHOT_HISTORY_ADAPTER_PENDING');
  // A neutral name prevents all existing filename-date fallbacks and filename routing.
  // One exception (Paul 2026-12-24): the cutting day-shift reader also gets the attachment name, because its

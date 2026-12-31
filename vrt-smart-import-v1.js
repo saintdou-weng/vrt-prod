@@ -25,6 +25,7 @@
     cutpack:{zh:'✂️📦 裁剪用布＋裝箱',en:'✂️📦 Cutting fabric + packing',page:'vrt_cut_pack_v1.html',ext:'xlsx xls msg'},
     prodplan:{zh:'🗓 排單產能',en:'🗓 Production plan',page:'production_plan_capacity_v1.html',ext:'xlsx xls csv json'},
     orders:{zh:'📦 訂單週報／客戶 PO',en:'📦 Orders / customer POs',page:'orders_v3.html',ext:'xlsx xls pdf msg',msgWhole:true},
+    containers:{zh:'🚛 上下櫃（倉庫人員）',en:'🚛 Container loading',page:'vrt_containers_v1.html',ext:'xlsx xls xlsm csv'},
     shipping:{zh:'🚚 出貨排程',en:'🚚 Shipping schedule',page:'shipping_v2.html',ext:'xlsx xlsb xls'},
     monthship:{zh:'🚢 月出貨',en:'🚢 Monthly shipping',page:'vrt_monthly_shipping_control_center_v1.html',ext:'xlsx xls csv'},
     custstats:{zh:'📊 客戶統計',en:'📊 Customer statistics',page:'vrt_customer_statistics_control_center_v1.html',ext:'xlsx xls'},
@@ -49,6 +50,7 @@
     {re:/產能效率.*排單.*(?:雙週|雙周|週報|周報|月報)|生產.*(?:雙週報|雙周報|週報|周報|月報)|capacity.*efficiency.*loading|production.*(?:fortnightly|weekly|monthly).*report/i,module:'reportref'},
     /* 12/17 Paul：產能效率報告、排單現況與縮組方案、停工方案…的 Word／信件 → 報告參考（只限 docx／md／txt／msg／eml，Excel 不走這條；日報類排除） */
     {re:/(?:排單|縮組|停工|產能|效率|出貨|生產|loading|consolidation|shutdown|capacity|efficiency|production).*(?:報告|方案|週報|周報|月報|雙週|雙周|report|review|status|options|proposal|update)|(?:報告|方案).*(?:排單|縮組|停工|產能|效率)/i,module:'reportref',onlyExt:['docx','md','txt','msg','eml'],not:/daily|日報|output|cutting|packing|final\s*qc|needle|spare|sample|樣品|smv|fg\b|inventory|stock|attendance/i},
+    {re:/container\s*(?:un)?loading|上下櫃/i,module:'containers'},
     {re:/sample\s*(?:loading\s*plan|room|development)|production\s*input\s*to\s*sample\s*line|樣品組|樣品打樣|樣品支援車縫/i,module:'sample'},
     {re:/fabric\s*(?:in\s*(?:and|&|\/)\s*out|movement)|布料進出庫|布倉進出庫/i,module:'fabricstock'},
     {re:/(?:fabric|accessor(?:y|ies)|acessor(?:y|ies)|accessary|acessory|style|part|needle|machine|defect|布料|輔料|款式|零件|機台).*(?:photo|picture|\bpics?\b|照片|圖片)|(?:photo|picture|\bpics?\b|照片|圖片).*(?:fabric|accessor(?:y|ies)|acessor(?:y|ies)|acessory|style|part|needle|machine|defect|布料|輔料|款式|零件|機台)/i,module:'photos'},
@@ -89,6 +91,7 @@
     qc:[['FINAL QC',4],['INSPECTED',2],['DEFECT',2],['REJECT',1],['AQL',2]],
     orders:[['OPEN ORDER',4],['CANCEL DATE',3],['ORDER QTY',1],['PO#',1]],
     monthship:[['MONTHLY SHIPPING',5]],
+    containers:[['CONTAINER NO',4],['EMPLOYEE IDS',6]],
     shipping:[['SHIPPING SCHEDULE',4],['ETD',2],['VESSEL',2],['CONTAINER',1]],
     yearlyorder:[['CUSTOMER ORDER VOLUME',12],['CUSTOMER YEARLY ORDER VOLUME',12]],
     fabricarrival:[['FABRIC DELIVERY DETAIL',12],['FABRIC ITEM',2],['OVER / SHORT',2]],

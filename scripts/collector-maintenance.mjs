@@ -10,6 +10,7 @@ import {fileURLToPath} from 'node:url';
 import {installMailDigest,installBreak,writePause} from './collector-mail-digest.mjs';
 export const REQUIRED=[
  {re:'sample ?loading',sample:'Sample loading Plan.xlsx'},
+ {re:'container[ _-]?(un)?loading',sample:'VRT_Container_Loading_December_2026.xlsx'},
  {re:'input ?to ?sample',sample:'Production Input to sample line-Dec-26.xls'},
 ];
 const test=(pattern,name)=>new RegExp(pattern.replace(/^\(\?i\)/,''),'i').test(name);

@@ -65,7 +65,7 @@ test('sample file: complete rows imported, incomplete row held by name, finish d
 test('modules Paul has not opened stay review-only, sample/cutting plan closed means no write',async()=>{
  const c=cloud(base,{a:plan(3)},[{id:'a',fileName:'12-CUTTING PLAN DECEMBER.xlsx',status:'pending',receivedAt:'2026-12-17T10:00:00Z'}]);
  await runQueue(c.call,{...opt,writableModules:new Set(['sewing'])});assert.equal(c.commits,0);assert.match(c.done[0].note,/MODULE_NOT_ENABLED_YET/);
- const policy=JSON.parse(fs.readFileSync(new URL('./inbox-content-policy.json',import.meta.url),'utf8'));assert.deepEqual(policy.approvedPlans.modules,['cuttingplan','sample','prodplan']);assert.deepEqual(policy.daily.modules,['sewing','cutting','qc']);
+ const policy=JSON.parse(fs.readFileSync(new URL('./inbox-content-policy.json',import.meta.url),'utf8'));assert.deepEqual(policy.approvedPlans.modules,['cuttingplan','sample','prodplan','containers']);assert.deepEqual(policy.daily.modules,['sewing','cutting','qc']);
 });
 test('a lost cloud read-back is never reported as done',async()=>{
  const c=cloud(base,{a:plan(3)},[{id:'a',fileName:'12-CUTTING PLAN DECEMBER.xlsx',status:'pending',receivedAt:'2026-12-17T10:00:00Z'}]);
@@ -80,7 +80,7 @@ test('collector rules: additive, idempotent, backed up; failed uploads are re-se
  const e={status:'failed',localPath:f,sha256:sha,fileName:'a.xlsx',messageId:'m',receivedAt:'2026-12-19T10:00:00+07:00'};
  const ledger=JSON.stringify([e,{...e,sha256:'0'.repeat(64)},{...e,localPath:path.join(dir,'vrtpc-config.json'),sha256:'1'.repeat(64)},{...e,status:'uploaded',sha256:'2'.repeat(64)}]);fs.writeFileSync(path.join(dir,'data','ledger.json'),ledger);
  const r=await maintainCollector({dir,env:{},log(){}});assert.equal(r.rules,'ADDED');
- const now=fs.readFileSync(path.join(dir,'vrtpc-config.json'),'utf8');assert.equal(now,cfg.replace('production plan)','production plan|sample ?loading|input ?to ?sample)'));assert.equal(fs.readFileSync(path.join(dir,'vrtpc-config.json.bak-20261226'),'utf8'),cfg);
+ const now=fs.readFileSync(path.join(dir,'vrtpc-config.json'),'utf8');assert.equal(now,cfg.replace('production plan)','production plan|sample ?loading|container[ _-]?(un)?loading|input ?to ?sample)'));assert.equal(fs.readFileSync(path.join(dir,'vrtpc-config.json.bak-20261226'),'utf8'),cfg);
  assert.equal((await maintainCollector({dir,env:{},log(){}})).rules,'UP_TO_DATE');
  let n=0;const fetcher=async(u,o)=>{n++;const p=JSON.parse(o.body);assert.equal(p.status,'pending');return {json:async()=>({ok:true,data:{ok:true,row:{id:'x',contentHash:p.contentHash}}})}};
  assert.deepEqual(await retryUploads(dir,{url:'u',key:'k',fetcher}),{tried:3,uploaded:1});assert.equal(n,1);await retryUploads(dir,{url:'u',key:'k',fetcher});assert.equal(n,1);

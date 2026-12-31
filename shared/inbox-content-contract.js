@@ -9,6 +9,8 @@
   if(/pre[\s-]*final/i.test(text))return {module:null,kind:'unknown',reason:'NEW_FORMAT_REQUIRES_APPROVAL'};
   // 12/26 樣品組兩份報表（Sample loading Plan、Production Input to sample line）：表頭很明確，放最前面判斷
   if(/production\s*input\s*to\s*sample\s*line/i.test(text)||/sample\s*category[\s\S]{0,200}finished\s*date/i.test(text))return {module:'sample',kind:'snapshot'};
+  // 12/31 上下櫃（倉庫搬櫃）：表頭同時有櫃號和員工工號
+  if(/container\s*no/i.test(text)&&/employee\s*ids?/i.test(text))return {module:'containers',kind:'snapshot'};
   const candidates=[
    ['qc','daily',/final\s*qc\s*inspection\s*report\s*by\s*line|weekly.*inspection report|top\s*3.*defect/i],
    ['cuttingplan','snapshot',/cutting\s*plan/i],

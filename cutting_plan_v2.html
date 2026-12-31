@@ -2143,7 +2143,7 @@ window.addEventListener('load',function(){setTimeout(function(){try{if(window.VR
   async function waitPulled(){ for(let i=0;i<45;i++){ const st=window.VRTProdAutoSync&&VRTProdAutoSync.state('cuttingplan'); if(DB.length&&!(st&&st.busy)) return true; await new Promise(r=>setTimeout(r,2000)); } return false; }
   window.addEventListener('load',()=>setTimeout(async()=>{ if(await waitPulled()) run(); },6000),{once:true});
 })();</script>
-<script src="vrt-smart-import-v1.js?v=20261228.a"></script>
+<script src="vrt-smart-import-v1.js?v=20261231.c"></script>
 <script src="../ac-ga-exp/shared/vrt-multi-filter.js?v=20261218.fold1"></script><script>window.VRTMulti&&VRTMulti.auto()</script>
 </body>
 </html>

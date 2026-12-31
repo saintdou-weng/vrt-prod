@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import {createHash,randomUUID} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
-import {planSnapshot,planSame,mergeFile,mergePlan,smart,businessDate,contentPolicy,docText} from './prod-parser-adapter.mjs';
+import {containerCore,planSnapshot,planSame,mergeFile,mergePlan,smart,businessDate,contentPolicy,docText} from './prod-parser-adapter.mjs';
 import {onBreak} from './collector-mail-digest.mjs';
 import {maintainCollector} from './collector-maintenance.mjs';
 import {parseBounded} from './prod-bounded-parser.mjs';
@@ -39,7 +39,7 @@ const clean=x=>JSON.parse(JSON.stringify(x));
 const latest=rows=>rows.map(businessDate).filter(Boolean).sort().pop()||'';
 /* ── 裁剪計畫、樣品（Paul 2026-12-26 同意開放）──
    只新增／更新，不刪；寫入前後都讀雲端核對；比這份更新的同一份報表已經進去時，舊檔不會蓋掉新資料。 */
-export const PLAN_MODULES=new Set(['cuttingplan','sample','prodplan']);
+export const PLAN_MODULES=new Set(['cuttingplan','sample','prodplan','containers']);
 const MONTH_RE=/JANUARY|FEBRUARY|MARCH|APRIL|MAY|JUNE|JULY|AUGUST|SEPTEMBER|OCTOBER|NOVEMBER|DECEMBER/;
 export function reportFamily(name){
  const n=String(name||'').toUpperCase().replace(/\.[A-Z0-9]{1,5}$/,'').replace(/[_\-]+/g,' ');
@@ -49,6 +49,7 @@ export function reportFamily(name){
  if(/DAILY\s*CUTTING\s*REPORT\s*FOR/.test(n))return 'cutdetail:'+month;
  if(/GREIGE\s*INVENTORY/.test(n))return 'fabricdelivery:greige';
  if(/DAILY\s*NEEDLES?\s*CHANGE/.test(n))return 'spareparts:'+month;
+ if(/CONTAINER\s*(?:UN)?LOADING/.test(n))return 'containers:all';
  if(/PRODUCTION\s*PLAN/.test(n))return 'prodplan:all';
  if(/SAMPLE\s*LOADING\s*PLAN/.test(n))return 'sample:loading';
  if(/PRODUCTION\s*INPUT\s*TO\s*SAMPLE/.test(n))return 'sample:input';
@@ -128,6 +129,29 @@ async function importProdPlan(call,entry,all,{incoming,notes,contentHash,name,to
  const back=Object.values(await readAll(call,module,after)).flat();if(!planSame(back,records))throw new Review('POST_COMMIT_READBACK_CONTENT_MISMATCH');
  return {...result,revision:after.revision,verifiedCloud:true,verification:'cloud-readback-v2'};
 }
+/* ── 上下櫃（Paul 2026-12-31「telegram 下載後直接匯入」）── 存在 people 雲端，依年份一塊；只動檔案裡那幾年的那一塊。
+   只新增／更新；頁面上手動改過、刪掉的不蓋回去；讀不到日期、櫃號、工號的列不寫，列待核對。 */
+async function importContainers(call,entry,{incoming,holds,contentHash,name,today,dryRun}){
+ const tool='people',module='containers',floor=new Date(today+'T00:00:00Z');floor.setUTCDate(floor.getUTCDate()-400);const min=floor.toISOString().slice(0,10);
+ const ok=incoming.filter(r=>r.date<=today&&r.date>=min),held=holds.map(h=>({style:h.style,date:h.date,reason:h.reason})).concat(incoming.filter(r=>!ok.includes(r)).map(r=>({style:r.no,date:r.date,reason:r.date>today?'日期在未來':'日期太舊'})));
+ const manifest=await call('smartManifest',{tool});if(!manifest.exists)throw new Review('CLOUD_BASELINE_MISSING');
+ const want=new Set(ok.map(r=>'p:people_'+r.date.slice(0,4))),old=await readAll(call,tool,manifest,want),cloud=Object.values(old).flat();
+ const m=containerCore.merge(cloud,ok,{stamp:contentPolicy.receivedTimestamp(entry.receivedAt)||0}),records=clean(m.records);if(records.length<cloud.length)throw new Review('SHRINK_BLOCKED');
+ const built=await smart.buildBuckets(records),changed=[];
+ for(const k of Object.keys(old))if((built[k]?.count||0)<old[k].length)throw new Review('SHRINK_BLOCKED');
+ for(const k of Object.keys(built)){if(!want.has(k)||(!old[k]&&manifest.hashes?.[k]))throw new Review('CLOUD_BUCKET_NOT_READ');if(!old[k]||(await smart.buildBuckets(old[k]))[k]?.hash!==built[k].hash)changed.push(k)}
+ const counts={...manifest.counts},hashes={...manifest.hashes},contentHashes={},uploadId=randomUUID();
+ for(const k of changed){counts[k]=built[k].count;hashes[k]=built[k].hash;contentHashes[k]=await smart.hashText(JSON.stringify(built[k].records));}
+ const recordCount=Object.values(counts).reduce((a,b)=>a+Number(b),0);if(recordCount<Number(manifest.recordCount||0))throw new Review('SHRINK_BLOCKED');
+ const result={fileName:name,module,kind:'snapshot',dateSource:'content',parsed:incoming.length+holds.length,contentHash,version:contentHash,notes:ok.filter(r=>r.flags).slice(0,8).map(r=>r.date+' '+containerCore.flags(r,'zh').join('、')),added:m.added,overwritten:m.overwritten,skipped:m.skipped,containers:ok.reduce((n,r)=>n+containerCore.count(r),0),uploaded:changed.reduce((n,k)=>n+built[k].count,0),recordCount,latestDate:latest(ok),held:held.slice(0,20),partial:held.length>0};
+ if(dryRun)return {...result,dryRun:true,changedBuckets:changed.length};
+ for(const k of changed)await call('smartBucket',{tool,uploadId,bucket:k,hash:built[k].hash,contentHash:contentHashes[k],count:built[k].count,records:built[k].records},true);
+ if(changed.length)await call('smartCommit',{tool,uploadId,baseRevision:manifest.revision||'',hashes,counts,contentHashes,deleted:[],changedBuckets:changed,recordCount,allowShrink:false,meta:manifest.meta||{},summary:manifest.summary||{}},true);
+ const after=await call('smartManifest',{tool});if(Number(after.recordCount)!==recordCount)throw new Review('POST_COMMIT_COUNT_MISMATCH');
+ const back=await readAll(call,tool,after,new Set(changed));
+ for(const k of changed)if(!back[k]||(await smart.buildBuckets(back[k]))[k]?.hash!==built[k].hash)throw new Review('POST_COMMIT_READBACK_CONTENT_MISMATCH');
+ return {...result,revision:after.revision,verifiedCloud:true,verification:'cloud-readback-v2'};
+}
 const isSnapshotEntry=e=>SNAPSHOT_MODULES.has(reportFamily(e.fileName).split(':')[0]);
 /* 裝箱、裁剪用布、胚布、換針：讀雲端 → 合併 → 只傳有變的區塊 → 讀回核對。同一種報表已存好更新的一份時，舊檔不寫。 */
 async function importSnapshot(call,entry,all,{module,incoming,extra,contentHash,name,today,dryRun}){
@@ -168,7 +192,7 @@ export async function importEntry(call,entry,all,{today,dryRun=false,writableMod
  if(entry.contentHash&&entry.contentHash.toLowerCase()!==contentHash)throw new Review('CONTENT_HASH_MISMATCH');
  if(archive.length){const byContent=archiveHit(archive,docText(bytes));if(byContent)throw new Skip('ARCHIVE_ONLY',byContent.label);}
  const verified=all.find(e=>e.id!==entry.id&&e.status==='done'&&e.contentHash===contentHash&&e.importResult?.verification==='cloud-readback-v2'&&e.importResult?.verifiedCloud===true);
- if(verified){const previous=verified.importResult,m=await call('smartManifest',{tool:previous.module});if(!m.exists||Number(m.recordCount)<Number(previous.recordCount))throw new Review('VERIFIED_CLOUD_BASELINE_MISSING');return {fileName:name,module:previous.module,kind:previous.kind,contentHash,version:contentHash,revision:m.revision,verifiedCloud:true,verification:'cloud-hash-duplicate-v1',duplicateOf:verified.id,partial:false,added:0,overwritten:0,skipped:previous.parsed||0,parsed:previous.parsed||0,recordCount:m.recordCount,uploaded:0,duplicate:true};}
+ if(verified){const previous=verified.importResult,m=await call('smartManifest',{tool:previous.module==='containers'?'people':previous.module});if(!m.exists||Number(m.recordCount)<Number(previous.recordCount))throw new Review('VERIFIED_CLOUD_BASELINE_MISSING');return {fileName:name,module:previous.module,kind:previous.kind,contentHash,version:contentHash,revision:m.revision,verifiedCloud:true,verification:'cloud-hash-duplicate-v1',duplicateOf:verified.id,partial:false,added:0,overwritten:0,skipped:previous.parsed||0,parsed:previous.parsed||0,recordCount:m.recordCount,uploaded:0,duplicate:true};}
  // An old queue status is not proof of cloud import. Even known hashes are parsed
  // and compared with the actual cloud buckets before completion or zero-upload.
  let parsed;try{parsed=await parseBounded('auto',bytes,'content.xlsx',{receivedAt:entry.receivedAt,sourceName:name,detailed:true})}catch(e){throw new Review(/^[A-Z_]+$/.test(e.message)?e.message:'PARSE_FAILED')}
@@ -180,6 +204,7 @@ export async function importEntry(call,entry,all,{today,dryRun=false,writableMod
  // Paul 2026-12-21: only the daily modules (sewing, cutting, QC) are opened for production writes; others stay review-only.
  if(!dryRun&&writableModules&&!writableModules.has(module))throw new Review('MODULE_NOT_ENABLED_YET');
  if(module==='prodplan')return importProdPlan(call,entry,all,{incoming,notes:parsed.notes||[],contentHash,name,today,dryRun});
+ if(module==='containers')return importContainers(call,entry,{incoming,holds:parsed.holds||[],contentHash,name,today,dryRun});
  if(PLAN_MODULES.has(module))return importPlan(call,entry,all,{module,kind,incoming,holds:parsed.holds||[],notes:parsed.notes||[],contentHash,name,today,dryRun});
  if(SNAPSHOT_MODULES.has(module))return importSnapshot(call,entry,all,{module,incoming,extra:parsed.extra||{},contentHash,name,today,dryRun});
  guardRows(incoming,today);
