@@ -4,7 +4,7 @@
    只快取本站 /vrt-prod/ 的頁面，以及這些頁面用到的本站 js/css/字型/圖示（含 ac-admin/shared、PSJERP 共用程式）；不碰 Google Apps Script、Telegram、IndexedDB 資料。
    緊急關閉：把 KILL 改成 true 部署，所有裝置下次打開會自動移除這個快取。
    測試要拿最新版：網址加 ?nosw=1 */
-const VER = 'vrt-sw-3';
+const VER = 'vrt-sw-4';
 const KILL = false;
 const OK_EXT = /\.(html?|js|css|json|woff2?|ttf|png|svg|ico|webp)$/i;
 
