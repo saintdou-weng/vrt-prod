@@ -43,6 +43,7 @@ test('manual edits and deletes on the page win; corrected number updates the sam
  const p=rows=>C.parse(X,X.read(file(rows),{type:'buffer'})).rows;let m=C.merge([],p([R1,R2]),{stamp:10}).records;
  const fix=p([[...R1.slice(0,3),'ABCD7654321',...R1.slice(4)],R2]);let u=C.merge(m,fix,{stamp:20});assert.deepEqual([u.added,u.overwritten,u.records.length],[0,1,2]);assert.equal(C.merge(u.records,p([R1]),{stamp:5}).records[0].no,'ABCD7654321');
  const man=m.map((r,i)=>i?{...r,deleted:true}:{...r,src:'manual',crew:'999'});u=C.merge(man,p([R1,R2]),{stamp:30});assert.deepEqual([u.added,u.overwritten],[0,0]);assert.equal(u.records[0].crew,'999');assert.equal(u.records[1].deleted,true);
+ u=C.merge([{...m[0],src:'manual'}],p([[...R1.slice(0,3),'ABCD7654321',...R1.slice(4)]]),{stamp:40});assert.deepEqual([u.added,u.overwritten,u.records.length],[0,0,1],'a corrected number never adds a second copy of a hand-edited row');
 });
 test('unreadable or future rows are held, good rows still imported',async()=>{
  const c=cloud(people.slice(),{a:file([R1,['','Out',20,'ABCD1111111',1,'101'],[ser('2027-02-01'),'Out',20,'ABCD1111111',1,'101',0.3,0.4,5]])},[entry('a')]);

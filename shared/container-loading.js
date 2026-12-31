@@ -45,7 +45,7 @@ const sig=r=>JSON.stringify(F.map(k=>r[k]==null?'':String(r[k])));
 function merge(existing,incoming,opts={}){const now=opts.now||new Date().toISOString(),stamp=+opts.stamp||0,out=(existing||[]).slice(),used=new Set();let added=0,overwritten=0,skipped=0;const kept=[];
   for(const r of incoming){const is=x=>x&&x.kind==='cont'&&x.date===r.date&&x.io===r.io;
     let i=out.findIndex(x=>is(x)&&nk(x.no)===nk(r.no)&&!used.has(x.id));if(i<0&&out.some(x=>is(x)&&nk(x.no)===nk(r.no))){skipped++;continue}
-    if(i<0&&r.from)i=out.findIndex(x=>is(x)&&x.src==='file'&&x.from===r.from&&!used.has(x.id)&&!incoming.some(q=>q!==r&&q.date===x.date&&q.io===x.io&&nk(q.no)===nk(x.no))&&crewOf(x.crew).some(c=>crewOf(r.crew).map(pid).includes(pid(c))));
+    if(i<0&&r.from)i=out.findIndex(x=>is(x)&&!x.deleted&&x.from===r.from&&!used.has(x.id)&&!incoming.some(q=>q!==r&&q.date===x.date&&q.io===x.io&&nk(q.no)===nk(x.no))&&crewOf(x.crew).some(c=>crewOf(r.crew).map(pid).includes(pid(c))));
     const b='people_'+r.date.slice(0,4);
     if(i<0){let id='CTF_'+r.date.replace(/-/g,'')+'_'+r.io+'_'+nk(r.no).slice(0,30);const rec=Object.assign({id},r,{srcAt:stamp,createdAt:now,updatedAt:now,_smartBucket:b});out.push(rec);used.add(id);added++;continue}
     const o=out[i];used.add(o.id);if(o.deleted||o.src!=='file'){kept.push(o.id);skipped++;continue}
