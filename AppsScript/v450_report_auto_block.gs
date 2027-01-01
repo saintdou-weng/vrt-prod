@@ -10,7 +10,10 @@
 var RL = VRTReportLearn;
 /* 同一次執行裡，同一個雲端分區只讀一次（實測讀一次要近 2 分鐘；日報、上週、上上週、AI 排單比對都用到同樣幾個月） */
 var RA_BK_ = {}, RA_MF_ = {};
-function drRowsMonths_(tool,prefixes,months){ var m=tool in RA_MF_?RA_MF_[tool]:(RA_MF_[tool]=readSmartManifest_(tool)); if(!m)return {rows:[],manifest:null}; var rows=[], keys=prefixes[0]==='all'?Object.keys(m.buckets):[].concat.apply([],months.map(function(mm){ return bucketKeysFor_(prefixes,mm); })).filter(function(k){ return m.buckets[k]; });
+function drRowsMonths_(tool,prefixes,months){ var m=tool in RA_MF_?RA_MF_[tool]:(RA_MF_[tool]=readSmartManifest_(tool)); if(!m)return {rows:[],manifest:null};
+  /* 排單要看到下個月（原本只讀到報告那個月，1 月排單在 12 月底的報告裡變成 0 件）；車縫、裁剪讀到今天這個月（做到哪以最近一次日報為準） */
+  if(['prodplan','sewing','cutting'].indexOf(tool)>=0){ var t7=todayYmd_().slice(0,7), nx=function(x){ var d=new Date(Date.UTC(+x.slice(0,4),+x.slice(5,7),1)); return d.toISOString().slice(0,7); }, hi=months.slice().sort().pop(), ex=[]; if(hi<t7)ex.push(t7); if(tool==='prodplan'){ ex.push(nx(hi)); if(hi<=t7)ex.push(nx(t7)); } months=months.concat(ex.filter(function(x){ return months.indexOf(x)<0; })); months=months.filter(function(x,i){ return months.indexOf(x)===i; }); }
+  var rows=[], keys=prefixes[0]==='all'?Object.keys(m.buckets):[].concat.apply([],months.map(function(mm){ return bucketKeysFor_(prefixes,mm); })).filter(function(k){ return m.buckets[k]; });
   keys.forEach(function(k){ var n=smartBucketName_(tool,m.buckets[k].source,k); if(!(n in RA_BK_)){ var raw=loadFromDrive(n); RA_BK_[n]=raw||'[]'; } JSON.parse(RA_BK_[n]).forEach(function(r){ rows.push(r); }); }); return {rows:rows,manifest:m}; }
 var RA_TOOLS_ = ['sewing','cutting','qc','prodplan'];
 function raManifestSig_(){ return RA_TOOLS_.map(function(t){ var m=null; try{ m=readSmartManifest_(t); }catch(e){} if(!m)return t+':-'; var b=m.buckets||{}; var s=JSON.stringify([m.revision||'',Object.keys(b).sort().map(function(k){ var x=b[k]||{}; return [k,x.hash||'',x.count||0,x.source||'']; })]); return t+':'+Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5,s)).slice(0,10); }).join('|'); }
