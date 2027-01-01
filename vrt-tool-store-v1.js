@@ -44,6 +44,11 @@ const TOOLS = {
     read:async()=>{const recs=await idbGetAll('CuttingProd',2,'plan_records');return recs.length?{tool:'cuttingplan',recordCount:recs.length,records:recs}:null},
     write:async data=>{const recs=Array.isArray(data.records)?data.records:[];if(!recs.length)return 0;return await idbReplaceAll('CuttingProd',2,'plan_records',recs)}
   },
+  /* 2027-01-01：布料到廠推算（vrt-fabric-eta-v1.js；PSJERP 每天 ERP 匯入後算好推上來，這裡只讀） */
+  fabriceta:{
+    read:async()=>{const recs=await idbGetAll('VRT_FabricEta',1,'records');return recs.length?{tool:'fabriceta',recordCount:recs.length,records:recs}:null},
+    write:async data=>{const recs=Array.isArray(data.records)?data.records:[];if(!recs.length)return 0;await idbReplaceAll('VRT_FabricEta',1,'records',recs);return recs.length}
+  },
   podelivery:{
     read:async()=>{let recs=await idbGetAll('vrt_pocc_db',1,'records');if(!recs.length)try{recs=JSON.parse(localStorage.getItem('vrt_pocc_records')||'[]')}catch(_){};return recs.length?{tool:'podelivery',recordCount:recs.length,records:recs}:null},
     write:async data=>{const recs=Array.isArray(data.records)?data.records:[];if(!recs.length)return 0;await idbReplaceAll('vrt_pocc_db',1,'records',recs);return recs.length}
@@ -116,6 +121,7 @@ const IDB_SCHEMAS={
   CuttingProd:{ver:2,stores:{cutting_records:{keyPath:'id'},sewing_cache:{keyPath:'id'},plan_records:{keyPath:'id'},variance_records:{keyPath:'id'},history_records:{keyPath:'id'},style_records:{keyPath:'id'},plan_meta:null}},
   FactoryDB:{ver:15,stores:{po_lines:{keyPath:'id',autoIncrement:true},po_headers:{keyPath:'id',autoIncrement:true},weekly_snapshots:{keyPath:'id',autoIncrement:true},order_imports:{keyPath:'id',autoIncrement:true},parse_audit:{keyPath:'id',autoIncrement:true}}},
   VRT_SMV_Manager_v52:{ver:1,stores:{smv_snapshots:{keyPath:'id'}}},vrt_ie_smv_integrated_v2:{ver:1,stores:{state:null}},
+  VRT_FabricEta:{ver:1,stores:{records:{keyPath:'id'}}},
   vrt_pocc_db:{ver:1,stores:{records:{keyPath:'id'}}},vrt_bom2_v1:{ver:1,stores:{kv:null}},VRT_FGInventory:{ver:2,stores:{fg_records:{keyPath:'id'},order_ref:{keyPath:'key'}}},
   vrt_spareparts:{ver:2,stores:{parts:{keyPath:'id'},txns:{keyPath:'id'},versions:{keyPath:'id'},suppliers:{keyPath:'id'},invoices:{keyPath:'id'},ocrhist:{keyPath:'id'}}},
   vrt_custstats_v31:{ver:1,stores:{data:null}},VRT_FabricStockDB:{ver:1,stores:{app:null}},

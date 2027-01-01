@@ -179,7 +179,7 @@ body{background:var(--bg);color:var(--t1);font-family:var(--ui);min-height:100vh
 <script src="vrt-smart-sync-v3.js?v=20261226.e"></script>
 <script src="vrt-auto-sync-v3.js?v=4.19.1"></script>
 <script src="vrt-prod-storage-vnext.js?v=20261216"></script>
-<script src="vrt-tool-store-v1.js?v=20261226.d"></script>
+<script src="vrt-tool-store-v1.js?v=20270101"></script>
 <!-- VRT SMART SYNC 3.2 persistent incremental baseline -->
 <script src="vrt-data-core-v39.js?v=4.19.0"></script>
 <script src="vrt-domain-sync-v39.js?v=20261216"></script>
@@ -1244,8 +1244,10 @@ window.addEventListener('load',()=>{if(location.hash==='#aps')setTimeout(()=>{co
 let APS_X=null;function apsIdb(name,store,key){return new Promise(res=>{try{const q=indexedDB.open(name);q.onupgradeneeded=e=>{try{e.target.transaction.abort()}catch(_){}res(null)};q.onerror=()=>res(null);q.onsuccess=e=>{const db=e.target.result;try{if(!db.objectStoreNames.contains(store)){db.close();return res(null)}const o=db.transaction(store,'readonly').objectStore(store),r=key===undefined?o.getAll():o.get(key);r.onsuccess=()=>{res(r.result==null?null:r.result);db.close()};r.onerror=()=>{res(null);db.close()}}catch(_){try{db.close()}catch(__){}res(null)}}}catch(_){res(null)}})}
 async function apsLoadX(){if(APS_X)return APS_X;const fp=await apsIdb('vrt_pocc_fabric_po_v1','lines')||[];let cs=await apsIdb('vrt_custstats_v31','data','current');if(!cs){try{cs=JSON.parse(localStorage.getItem('vrt_custstats_v31')||'null')}catch(_){cs=null}}
   const fabric=(fp||[]).map(r=>({po:[...(r.customerPORefs||[]),...(r.matchedPOs||[])],style:r.style||'',eta:r.expectedArrival||r.eta||r.fabArrival||'',actual:r.actualArrival||(/receiv|arriv|已到|到廠/i.test(r.shipStatus||'')?(r.expectedArrival||''):'')})).filter(r=>r.po.length&&(r.eta||r.actual));
-  const custDetails=((cs&&cs.details)||[]).map(r=>({po:r.po,style:r.style,cuttingWip:r.cuttingWip,noFabric:r.noFabric,etd:r.etd}));APS_X={fabric,custDetails,fabRows:(fp||[]).length,csDate:cs&&cs.snapshotDate||''};return APS_X}
-function apsData(){const sew=window.VRTScheduleVariance?VRTScheduleVariance.pick(SEW).filter(r=>String(r.date||'')>=addDays(TODAY,-180)):Object.values(VRTDailyReport.helpers.sewPick(SEW)).flat();const X=APS_X||{};return VRTAPS.build({sewing:sew,plan:PLAN,styles:STYLES,resolveSk:resolveSk,today:TODAY,fabric:X.fabric||[],custDetails:X.custDetails||[]})}
+  /* 2027-01-01：PSJERP 由 ERP 採購單（台北出貨日＋實際運輸天數）推算的到廠日；排單表備註有寫料況的以備註為準 */
+  let etaRows=[];try{if(window.VRTToolStore){await VRTToolStore.ensure(['fabriceta'],{maxAgeMin:60}).catch(()=>{});const q=await VRTToolStore.TOOLS.fabriceta.read();etaRows=q&&q.records||[]}if(window.VRTFabricEta)fabric.push(...VRTFabricEta.forAps(etaRows))}catch(_){}
+  const custDetails=((cs&&cs.details)||[]).map(r=>({po:r.po,style:r.style,cuttingWip:r.cuttingWip,noFabric:r.noFabric,etd:r.etd}));APS_X={fabric,custDetails,etaRows,fabRows:(fp||[]).length+etaRows.length,csDate:cs&&cs.snapshotDate||''};return APS_X}
+function apsData(){const sew=window.VRTScheduleVariance?VRTScheduleVariance.pick(SEW).filter(r=>String(r.date||'')>=addDays(TODAY,-180)):Object.values(VRTDailyReport.helpers.sewPick(SEW)).flat();const X=APS_X||{};return VRTAPS.build({sewing:sew,plan:PLAN,styles:STYLES,resolveSk:resolveSk,today:TODAY,fabric:X.fabric||[],custDetails:X.custDetails||[],etaRows:X.etaRows||[]})}
 let APS_TRY=0;function apsOpen(){const el=document.getElementById('aps-root');if(!el||!window.VRTAPS)return;if(!PLAN.length||!SEW.length){el.innerHTML='<div class="card" style="padding:16px">⏳ 排產和車縫資料還在讀取，讀完會自動顯示…</div>';if(APS_TRY++<20)setTimeout(apsOpen,2000);return}APS_TRY=0;if(!APS_X){el.innerHTML='<div class="card" style="padding:16px">⏳ 讀取布料到廠與裁片資料…</div>';apsLoadX().then(apsOpen,()=>{APS_X={fabric:[],custDetails:[]};apsOpen()});return}try{window.APS_B=apsData();VRTAPS.render(el,window.APS_B)}catch(e){el.innerHTML='<div class="card" style="padding:16px">AI 排單比對算不出來：'+String(e&&e.message||e)+'</div>'}}
 function rebuildAndRender(){try{const pa=document.getElementById('pane-aps');if(pa&&pa.classList.contains('on'))setTimeout(apsOpen,50)}catch(_){}SCHED=buildSchedule();fillPlanPeriodSelect();renderGantt();renderQueue();}
 function setL(m){document.getElementById('loading').style.display='flex';document.getElementById('lmsg').textContent=m;}
@@ -1467,11 +1469,11 @@ window.addEventListener('DOMContentLoaded',()=>loadAll());
 
 
 
-<script src="vrt-daily-report-v1.js?v=20261221"></script>
+<script src="vrt-daily-report-v1.js?v=20270101"></script>
 <script src="vrt-report-style-v1.js?v=20261223.1"></script>
 <script src="vrt-schedule-variance-v1.js?v=20261226.a"></script>
 <script src="vrt-schedule-learning-v1.js?v=20261208.1"></script>
-<script src="vrt-aps-v1.js?v=20261216"></script>
+<script src="vrt-aps-v1.js?v=20270101"></script><script src="vrt-fabric-eta-v1.js?v=20270101"></script>
 <script>
 /* ═══ v4.16 D1 生產日報 Daily production report — numbers computed by code (vrt-daily-report-v1.js), AI only rewrites text ═══ */
 (function(){

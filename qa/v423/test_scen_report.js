@@ -26,8 +26,10 @@ test('沒有資料／日報沒到齊',()=>{const n=run({sewing:[],cutting:[]},{d
 test('放假：假前、收假、假日加班、週內放假（短週）',()=>{has(run(factory(),{date:'2026-11-06'},'假前'),'beforeHoliday');const a=run(factory(),{date:'2026-11-26'},'收假');assert.equal(a.top,'afterBreak',a.ids.join());
   const o=run(factory({extra:['2026-11-09'],linesOn:{'2026-11-09':5}}),{date:'2026-11-09'},'假日加班');assert.equal(o.top,'otHoliday',o.ids.join());assert(/獨立日加班/.test(o.r.text));
   const w=run(factory(),{date:'2026-11-25',period:'week'},'短週（送水節）');assert.equal(w.top,'shortWeek',w.ids.join());assert(/🎌 送水節/.test(w.r.text));return 'ok'});
-test('停工：日報（中間幾天沒日報）與週報（這週少做幾天）',()=>{const d=run(factory({skip:['2026-11-17','2026-11-18']}),{date:'2026-11-19'},'停工後復工');assert.equal(d.top,'stopGap',d.ids.join());assert(/11\/17、11\/18/.test(d.r.text));
-  const w=run(factory({skip:['2026-11-17','2026-11-18']}),{date:'2026-11-19',period:'week'},'週報有停工');assert.equal(w.top,'stopDays',w.ids.join());assert(/⛔ 沒有生產/.test(w.r.text));return 'ok'});
+test('沒有日報≠停工：未登記的寫「未收到」，有登記全停的才寫停工',()=>{const sk=['2026-11-17','2026-11-18'],FS=R.FULL_STOP;
+  const d=run(factory({skip:sk}),{date:'2026-11-19'},'缺日報');has(d,'dataMissDay');assert(!/停工後|復工/.test(d.r.text));
+  const w=run(factory({skip:sk}),{date:'2026-11-19',period:'week',today:'2026-11-23'},'週報缺日報');assert.equal(w.top,'dataMiss',w.ids.join());assert(/⏳ 日報未收到/.test(w.r.text)&&/不是停工/.test(w.r.text)&&!/⛔/.test(w.r.text));
+  sk.forEach(x=>FS[x]=1);try{const d2=run(factory({skip:sk}),{date:'2026-11-19'},'停工後復工');assert.equal(d2.top,'stopGap',d2.ids.join());const w2=run(factory({skip:sk}),{date:'2026-11-19',period:'week',today:'2026-11-23'},'週報有停工');assert.equal(w2.top,'stopDays',w2.ids.join());assert(/⛔ 停工/.test(w2.r.text));}finally{sk.forEach(x=>delete FS[x])}return 'ok'});
 test('加班、加減組、少人、人力比上月少',()=>{has(run(factory({otOn:'2026-11-12'}),{date:'2026-11-12'},'加班'),'overtime');
   const c=run(factory({linesOn:{'2026-11-12':9}}),{date:'2026-11-12'},'減組');assert.equal(c.top,'lineCut',c.ids.join());
   has(run(factory({linesOn:{'2026-11-11':9}}),{date:'2026-11-12'},'加組'),'lineAdd');

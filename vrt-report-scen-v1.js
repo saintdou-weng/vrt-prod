@@ -8,7 +8,7 @@
    chart(f) → {title,labels[],values[],tones[],unit}（給 GAS Charts 畫圖用） */
 (function(g){'use strict';
   const DR=g.VRTDailyReport;if(!DR){return}
-  const H=DR.helpers,TH=DR.TH,VERSION='1.2.0';
+  const H=DR.helpers,TH=DR.TH,VERSION='1.3.0';
   const num=v=>{const n=Number(v);return isFinite(n)?n:0};
   const N=v=>v==null||isNaN(v)?'—':Math.round(Number(v)).toLocaleString('en-US');
   const P1=v=>v==null||isNaN(v)?'—':(Math.round(Number(v)*10)/10).toFixed(1);
@@ -121,7 +121,7 @@
       const byLineT={};t.forEach(r=>{const o=byLineT[LS(r.lineNo)]=byLineT[LS(r.lineNo)]||{target:0,actual:0};o.target+=num(r.target);o.actual+=num(r.pieces)});
       x.target=t.length?{byLine:byLineT,target:Math.round(tg),actual:Math.round(ac),ach:tg>0?Math.round(ac/tg*1000)/10:null,rows:t.length,issues,remarks:rem.sort((a,b)=>(a.ach==null?999:a.ach)-(b.ach==null?999:b.ach)).slice(0,4),low:low.sort((a,b)=>a.ach-b.ach).slice(0,4)}:null}
     /* 停工／沒生產的工作天：週報＝這週內（到今天為止）；日報＝上一個有資料的日子到今天中間 */
-    {const from=W?f.start:(f.prevDay&&f.prevDay.date?addDays(f.prevDay.date,1):''),to=W?(f.end<f.today?f.end:f.today):addDays(f.anchor,-1);const stop=[];if(from)for(let d=from;d&&d<=to&&stop.length<31;d=addDays(d,1))if(DR.isWorkday(d)&&!days[d])stop.push(d);x.stopDays=stop;
+    {const from=W?f.start:(f.prevDay&&f.prevDay.date?addDays(f.prevDay.date,1):''),to=W?(f.end<f.today?f.end:f.today):addDays(f.anchor,-1);const stop=[];if(from)for(let d=from;d&&d<=to&&stop.length<31;d=addDays(d,1))if(DR.isWorkday(d)&&!days[d])stop.push(d);const FS=DR.FULL_STOP||{};x.stopDays=stop.filter(d=>FS[d]);x.missDays=stop.filter(d=>!FS[d]&&d<f.today);
       x.holidays=DR.holidayRuns(f.start,f.end).map(r=>({name:r.name,start:r.start,end:r.end,days:r.days}));
       x.offDayWork=!W&&!DR.isWorkday(f.anchor)&&f.sewing.rows>0?{name:(DR.holidayRuns(f.anchor,f.anchor)[0]||{}).name||(dowMon0(f.anchor)===6?'週日':'休息日')}:null;
       x.workdaysInPeriod=(()=>{let n=0;for(let d=f.start;d&&d<=f.end;d=addDays(d,1))if(DR.isWorkday(d))n++;return n})()}
@@ -169,6 +169,7 @@
     if(o.backlogMonths!=null&&(W||PL)){const b=o.backlogMonths;if(b>=2)add('backlogHigh',44,'A','接單 '+b+' 個月','有布可做的單 '+N(o.readyNotSewn)+' 件，約 '+b+' 個月的量，'+(b>=3?'可以開始談加組、招人。':'可以考慮加班。'),'');else if(b<1)add('backlogLow',52,'A','接單不到 1 個月','有布可做的單只剩 '+N(o.readyNotSewn)+' 件，不到一個月（'+b+' 個月）。盯接單和到布，排不滿的組先併，真沒單再提局部停工。','');else add('backlogOk',18,'G','接單 '+b+' 個月','有布可做的單約 '+b+' 個月，正常。','')}
     if(x.cmt)add('cmt',32,'I','代工 '+(x.cmt.share!=null?P0(x.cmt.share)+'%':N(x.cmt.qty)),mon(f.end.slice(0,7))+'排單含代工（CMT）'+N(x.cmt.qty)+' 件'+(x.cmt.share!=null?'，占 '+P0(x.cmt.share)+'%':'')+'。代工和自家單分開看，不混在一起算。','plan');
 
+    if(PL&&x.missDays&&x.missDays.length)add('dataMiss',61,'A','缺 '+x.missDays.length+' 天日報','車縫日報只到 '+md(f.through&&f.through.sewing||f.end)+'，'+x.missDays.map(md).join('、')+' 還沒收到，已做件數會偏低，收齊會自動重出。','plan','','');
     if(PL){ /* ── 排單週報 ── */
       if(!L){add('noplan',95,'R','沒有排單','這週系統裡沒有 Production Plan 的排單資料，先把排產表匯進來。','load','生管／PMC','匯入最新排產表');return S.sort((a,b)=>b.w-a.w)}
       const AL=x.load||{week:adjLoad(L.week),next:adjLoad(L.next)};const wk=AL.week,nx=AL.next;const PMC='生管／PMC';
@@ -203,10 +204,12 @@
     if(x.offDayWork)add('otHoliday',88,'I',x.offDayWork.name+'加班',x.offDayWork.name+'加班：開 '+N(s.lines)+' 條線、'+N(s.manpower)+' 人，做了 '+N(s.pieces)+' 件'+(s.eff!=null?'，效率 '+P1(s.eff)+'%':'')+'。','sew');
     if(W){
       if(hol.length)add('shortWeek',82,'I','放假 '+hol.reduce((a,r)=>a+r.days,0)+' 天','這週放'+holTxt+'，只做 '+N(s.dayCount)+' 天，總量少是正常的。看日均：'+N(s.perDay)+' 件'+(pv.perDay?'（上週 '+N(pv.perDay)+'）':'')+(s.eff!=null?'，效率 '+P1(s.eff)+'%':'')+'。','days');
-      if(x.stopDays&&x.stopDays.length)add('stopDays',86,'A','停工 '+x.stopDays.length+' 天','這週有 '+x.stopDays.length+' 個工作天沒有生產（'+x.stopDays.map(md).join('、')+'）：停工或日報沒進來，要確認。實際做 '+N(s.dayCount)+' 天、'+N(s.pieces)+' 件。','days')}
+      if(x.stopDays&&x.stopDays.length)add('stopDays',86,'A','停工 '+x.stopDays.length+' 天','這週停工 '+x.stopDays.length+' 天（'+x.stopDays.map(md).join('、')+'）。實際做 '+N(s.dayCount)+' 天、'+N(s.pieces)+' 件。','days');
+      if(x.missDays&&x.missDays.length)add('dataMiss',96,'A','缺 '+x.missDays.length+' 天日報','車縫日報只收到 '+N(s.dayCount)+' 天（到 '+md(f.through&&f.through.sewing||f.end)+'），'+x.missDays.map(md).join('、')+' 還沒收到，不是停工。下面只算有日報的這幾天，收齊會自動重出。','days')}
     else{
       if(cal.afterBreak)add('afterBreak',84,'I','收假',(cal.afterBreak.names.length?cal.afterBreak.names.join('、')+'收假':'休 '+cal.afterBreak.days+' 天後')+'第一天：'+N(s.pieces)+' 件'+(s.eff!=null?'、效率 '+P1(s.eff)+'%':'')+'。人和節奏還在回來，今天先看出勤和缺料，效率明天再比。','sew');
-      else if(x.stopDays&&x.stopDays.length)add('stopGap',86,'A','停 '+x.stopDays.length+' 天後復工',x.stopDays.map(md).join('、')+' 沒有車縫日報（停工或漏報），今天是復工第一天：'+N(s.pieces)+' 件'+(s.eff!=null?'、效率 '+P1(s.eff)+'%':'')+'。','sew')}
+      else if(x.stopDays&&x.stopDays.length)add('stopGap',86,'A','停 '+x.stopDays.length+' 天後復工','停工（'+x.stopDays.map(md).join('、')+'）後第一天：'+N(s.pieces)+' 件'+(s.eff!=null?'、效率 '+P1(s.eff)+'%':'')+'。','sew');
+      if(x.missDays&&x.missDays.length)add('dataMissDay',41,'I','缺 '+x.missDays.map(md).join('、')+' 日報',x.missDays.map(md).join('、')+' 的車縫日報還沒收到（不是停工），比較對象是 '+md(f.prevDay.date)+'。','sew')}
     if(!partial){
       const dLines=pv.lines!=null?s.lines-pv.lines:0;const mpPct=pv.manpower?(s.manpower-pv.manpower)/pv.manpower*100:null;
       if(!W&&dLines<=-1&&!x.offDayWork)add('lineCut',76,'A','減 '+Math.abs(dLines)+' 組','今天少開 '+Math.abs(dLines)+' 條線（'+N(pv.lines)+' → '+N(s.lines)+'），件數 '+N(s.pieces)+arrow(c.piecesVsPrev).trim()+'。','lines');
@@ -220,7 +223,7 @@
       const famTop=(s.fam||[]).filter(z=>z.fam!=='GARMENT').sort((a,b)=>b.share-a.share)[0];const FZ={NAPKIN:'餐巾',TOP:'桌布',APRON:'圍裙',OTHER:'其他'};
       if(W&&pvShort&&s.perDay&&pv.perDay)add('recovery',80,'I','恢復','上週只做 '+N(pv.dayCount)+' 天（收假或停工後），這週 '+N(s.dayCount)+' 天、日均 '+N(s.perDay)+' 件（上週 '+N(pv.perDay)+'）'+(s.eff!=null?'，效率 '+P1(s.eff)+'%':'')+'。用每天平均和標準工時比，不拿總件數比。','sew');
       else if(swing!=null&&Math.abs(swing)>=25&&stdSw!=null&&Math.abs(stdSw)<=12&&famTop&&famTop.share>=20)add('mixPcs',79,'I',(swing>0?'件數多是':'件數少是')+FZ[famTop.fam]+'帶的',(W?'日均':'件數')+'件數'+(swing>0?'多了 ':'少了 ')+P0(Math.abs(swing))+'%，但每天標準工時只'+(stdSw>=0?'多 ':'少 ')+P0(Math.abs(stdSw))+'%（'+N(pv.stdHoursPerDay)+' → '+N(s.stdHoursPerDay)+' 小時）：'+FZ[famTop.fam]+'占 '+P0(famTop.share)+'% 件數、只占 '+P0(famTop.hourShare)+'% 工時。產能沒有跟著件數變，看效率和標準工時。','sew');
-      else if(swing!=null&&Math.abs(swing)>=50&&!x.offDayWork&&!cal.afterBreak&&!(x.stopDays&&x.stopDays.length)&&!(W&&hol.length)&&Math.abs(dLines)<2)add('bigSwing',78,'A','差 '+P0(Math.abs(swing))+'% 先查',(W?'日均':'件數')+'和'+prevW+'差了 '+P0(Math.abs(swing))+'%（'+N(W?pv.perDay:pv.pieces)+' → '+N(W?s.perDay:s.pieces)+'），先確認日報有沒有缺或重複，再看原因。','sew');
+      else if(swing!=null&&Math.abs(swing)>=50&&!x.offDayWork&&!cal.afterBreak&&!(x.stopDays&&x.stopDays.length)&&!(x.missDays&&x.missDays.length)&&!(W&&hol.length)&&Math.abs(dLines)<2)add('bigSwing',78,'A','差 '+P0(Math.abs(swing))+'% 先查',(W?'日均':'件數')+'和'+prevW+'差了 '+P0(Math.abs(swing))+'%（'+N(W?pv.perDay:pv.pieces)+' → '+N(W?s.perDay:s.pieces)+'），先確認日報有沒有缺或重複，再看原因。','sew');
       if(c.effVsPrevPt!=null&&s.eff!=null){
         if(c.effVsPrevPt<=-3){const mpDown=mpPct!=null&&mpPct<=-5;add('effDown',s.eff<TH.effA?77:72,s.eff<TH.effA?'R':'A','效率 ▼'+P1(Math.abs(c.effVsPrevPt)),'效率掉到 '+P1(s.eff)+'%（'+prevW+' '+P1(pv.eff)+'%）'+(mpDown?'，人也少了 '+N(Math.abs(c.manpowerVsPrev))+' 位':'，人沒少')+(weakTxt?'，拖住的是 '+weakTxt:'')+'。','lines')}
         else if(c.effVsPrevPt>=3){const best=(f.lines||[]).filter(z=>z.eff!=null).sort((a,b)=>b.eff-a.eff).slice(0,2).map(z=>LS(z.line)+' '+P0(z.eff)+'%').join('、');add('effUp',48,'G','效率 ▲'+P1(c.effVsPrevPt),'效率 '+P1(s.eff)+'%，比'+prevW+'高 '+P1(c.effVsPrevPt)+' 點'+(best?'，'+best+' 帶頭':'')+'。','lines')}}
@@ -239,7 +242,7 @@
       if(!q.reports)add('qcMissing',20,'I','',when+'沒有 Final QC 報告。','qc');
       if(f.maint&&f.maint.needle&&f.maint.needle.flag.length)add('needle',34,'A','換針異常',f.maint.needle.flag.slice(0,2).map(z=>LS(z.line)+' 非計畫換針 '+N(z.unplanned)+' 支').join('、')+'，比平常多，機修去看機台。','');
       if(w.daysOfOutput!=null){if(w.daysOfOutput>=TH.wipR)add('wipPile',44,'A','裁片堆 '+P0(w.daysOfOutput)+' 天','已裁未縫 '+N(w.cutNotSewn)+' 件，夠縫 '+P1(w.daysOfOutput).replace(/\.0$/,'')+' 天。裁得比縫快，裁剪可以放慢。','cut');else if(w.daysOfOutput<1.5&&w.cutNotSewn!=null)add('wipLow',54,'A','裁片快斷','已裁未縫只剩 '+N(w.cutNotSewn)+' 件（'+P1(w.daysOfOutput)+' 天），裁片快接不上，裁剪要先趕。','cut')}
-      if(!W&&f.cutting&&!f.cutting.rows)add('noCut',24,'I','','今天沒有裁剪報告（沒排裁或等布）。','cut');
+      if(!W&&f.cutting&&!f.cutting.rows)add('noCut',24,'I','',f.through&&f.through.cutting&&f.through.cutting<f.anchor?'裁剪報告只收到 '+md(f.through.cutting)+'，今天的還沒收到或沒排裁。':'今天沒有裁剪報告（沒排裁或等布）。','cut');
       if(cal.monthStart&&M.prev)add('monthStart',50,'I','月初',mon(f.anchor.slice(0,7))+'剛開始。'+M.prev.label+'結算 '+N(M.prev.pieces)+' 件／'+N(M.prev.days)+' 天，日均 '+N(M.prev.perDay)+(M.prev.eff!=null?'，效率 '+P1(M.prev.eff)+'%':'')+'。','sew')}
     const MC=monthCloseOf(f);if(MC){const c0=MC.cur,p0=MC.prev;if(p0&&p0.days&&c0.days<p0.days&&c0.earnedHPerDay!=null&&p0.earnedHPerDay!=null&&c0.earnedHPerDay>=p0.earnedHPerDay)add('monthClose',84,'G',c0.label+'月結',c0.label+'少做幾天，不代表效率變差：'+N(c0.days)+' 天（'+p0.label+' '+N(p0.days)+' 天），月總標準工時少 '+P0(Math.abs(MC.ehChg))+'%、比工作日少的 '+P0(Math.abs(MC.daysChg))+'% 還小；每工作日標準工時 '+N(p0.earnedHPerDay)+' → '+N(c0.earnedHPerDay)+' h'+(c0.eff!=null&&p0.eff!=null?'，效率 '+P1(p0.eff)+'% → '+P1(c0.eff)+'%':'')+'。','sew');
       else add('monthClose',58,'I',c0.label+'月結',c0.label+'月結 '+N(c0.pieces)+' 件、'+N(c0.days)+' 天、日均 '+N(c0.perDay)+(c0.eff!=null?'、效率 '+P1(c0.eff)+'%':'')+(p0?'（'+p0.label+' '+N(p0.pieces)+' 件、'+N(p0.days)+' 天'+(p0.eff!=null?'、'+P1(p0.eff)+'%':'')+'）':'')+'。','sew')}
@@ -258,7 +261,7 @@
   const SHORT={eff:'查換款、工序平衡、SMV、人員',fabric:'追到布日，回寫排單',qc:'查前三大缺點，當天回覆改善',dual:'效率和品質一起查，先找工序',output:'找出掉量的組和原因，今天回覆',wip:'安排裁片上線，避免堆積',ship:'確認裝櫃日，更新出貨表',needle:'檢查機台與換針紀錄',plan:'列出會跨月的 PO，先對交期',reconcile:'對 QC 產出與車縫日報',empty:'有布的單補進空線；無料再提局部停工',nextEmpty:'本週內排完並確認物料',gap:'補排或延伸前後款',attain:'逐 PO／組對帳，轉線寫回排產表',change:'同款同色連排，換款前備好裁片輔料',undated:'補上線日／下線日',smv:'IE 補正式 SMV',conc:'追該客戶到布與補排',noplan:'匯入最新排產表'};
   function todoLines(f,sc){sc=sc||scenarios(f);const ids=sc.map(z=>z.id);
     if(f.kind==='plan')return sc.filter(z=>z.act).slice(0,5).map(z=>({q:(f.x&&f.x.po)?z.tag:cut(z.head.replace(/。.*$/,''),62),who:z.who,act:z.act,one:!!(f.x&&f.x.po)}));
-    const explained=['otHoliday','shortWeek','stopDays','stopGap','afterBreak','lineCut','partial'].some(id=>ids.indexOf(id)>=0);
+    const explained=['otHoliday','shortWeek','stopDays','stopGap','dataMiss','afterBreak','lineCut','partial'].some(id=>ids.indexOf(id)>=0);
     const an=(f.anomalies||[]).slice().sort((a,b)=>(b.sev||0)-(a.sev||0));const out=[];
     const short=a=>{let t=String(a.zh||'');
       if(a.kind==='eff'){const m=t.match(/L\d+\s*\d+%/g);if(m)return '低效線 '+m.map(z=>z.replace(/\s+/,' ')).join('｜')+'（低於 '+TH.lineLow+'%）'}
@@ -300,13 +303,13 @@
       for(let i=0;i<ls.length;i+=4)o.push('　'+ls.slice(i,i+4).map(z=>light(lineTone(z.eff))+LS(z.line)+' '+P0(z.eff)).join('　'));return o};
     /* 每天（週報）：色條＝當天件數相對本週最高；顏色＝當天效率 */
     SEC.days=()=>{const o=[];if(!W||!f.days||!f.days.length)return o;const mx=Math.max.apply(null,f.days.map(d=>d.pieces))||1;const by={};f.days.forEach(d=>{by[d.date]=d});const hol={};(x.holidays||[]).forEach(r=>{for(let d=r.start;d<=r.end;d=addDays(d,1))hol[d]=r.name});
-      o.push('🗓 '+b('每天'));for(let d=f.start;d&&d<=f.end;d=addDays(d,1)){const k=DOW[dowMon0(d)],r=by[d];if(r)o.push('　'+k+' '+bar(r.pieces/mx,effTone(r.eff)||'B',8)+' '+N(r.pieces)+(r.eff!=null?'・'+P0(r.eff)+'%':'')+(hol[d]||dowMon0(d)===6?'（加班）':''));else if(hol[d])o.push('　'+k+' 🎌 '+esc(hol[d]));else if(dowMon0(d)===6)continue;else if(d<=f.today)o.push('　'+k+' ⛔ 沒有生產')}return o};
+      o.push('🗓 '+b('每天'));for(let d=f.start;d&&d<=f.end;d=addDays(d,1)){const k=DOW[dowMon0(d)],r=by[d];if(r)o.push('　'+k+' '+bar(r.pieces/mx,effTone(r.eff)||'B',8)+' '+N(r.pieces)+(r.eff!=null?'・'+P0(r.eff)+'%':'')+(hol[d]||dowMon0(d)===6?'（加班）':''));else if(hol[d])o.push('　'+k+' 🎌 '+esc(hol[d]));else if(dowMon0(d)===6)continue;else if((DR.FULL_STOP||{})[d])o.push('　'+k+' ⛔ 停工');else if(d<f.today)o.push('　'+k+' ⏳ 日報未收到')}return o};
     /* 現場回報 */
     SEC.floor=()=>{const o=[];if(!x.target||(!x.target.issues.length&&!x.target.remarks.length))return o;o.push('🗣 '+b('現場回報'));
       if(x.target.issues.length)o.push('　'+x.target.issues.slice(0,4).map(z=>esc(z.zh)+' '+z.lines.length+' 組').join('・'));
       x.target.remarks.slice(0,2).forEach(r=>o.push('　'+esc(r.line)+'：'+esc(cut(r.text,46))));return o};
     /* 裁剪／在製 */
-    SEC.cut=()=>{const o=[];if(c&&c.rows)o.push('✂️ '+b('裁剪')+'　'+N(c.pieces)+' 件'+arrow(cmp.cutVsPrev)+(c.tables?'・'+N(c.tables)+' 床':''));else if(s.rows&&!W)o.push('✂️ '+b('裁剪')+'　今天沒有報告');
+    SEC.cut=()=>{const o=[];if(c&&c.rows)o.push('✂️ '+b('裁剪')+'　'+N(c.pieces)+' 件'+arrow(cmp.cutVsPrev)+(c.tables?'・'+N(c.tables)+' 床':''));else if(s.rows)o.push('✂️ '+b('裁剪')+'　'+(W?'這週':'今天')+'還沒收到報告'+(f.through&&f.through.cutting?'（資料到 '+md(f.through.cutting)+'）':''));
       if(w&&w.cutNotSewn)o.push('📦 '+b('已裁未縫')+'　'+N(w.cutNotSewn)+' 件'+(w.daysOfOutput!=null?'（約 '+P1(w.daysOfOutput).replace(/\.0$/,'')+' 天）':''));return o};
     /* 月排單進度：色條＝完成率，旁邊寫時間過了多少 */
     SEC.plan=()=>{const o=[];if(!pl||!pl.planQty)return o;const t=(f.rag&&f.rag.plan)||'G';
@@ -346,7 +349,7 @@
     seq.forEach(k=>{(SEC[k]?SEC[k]():[]).forEach(push)});
     const todo=todoLines(f,sc);if(todo.length){push(HR);push('⚠️ '+b('要處理'));todo.forEach((t,i)=>{if(t.one){push((i+1)+'. '+esc(t.who)+'：'+esc(t.act)+'（'+esc(t.q)+'）');return}push((i+1)+'. '+esc(t.q));push('　→ '+esc(t.who)+(t.act?'：'+esc(t.act):''))})}
     if(f.scheduleVariance&&g.VRTScheduleVariance)push(esc(g.VRTScheduleVariance.summary(f.scheduleVariance,{compact:true})));
-    push(HR);const src=[];src.push('車縫 '+(s.rows?md(W?f.days[f.days.length-1].date:f.anchor):'—'));src.push('裁剪 '+(c&&c.rows?md(f.end<=f.today?f.end:f.today):'—'));if(!PL)src.push('QC '+(q&&q.reports&&q.date?md(q.date):'—'));if(f.fabric&&f.fabric.snapshotDate)src.push('布料 '+md(f.fabric.snapshotDate));if(PL&&L)src.push('排單 '+md(f.start)+'–'+md(f.end));if(PL&&x.po&&x.po.lastData)src[0]='車縫 '+md(x.po.lastData);
+    push(HR);const src=[];const TH2=f.through||{};src.push('車縫到 '+(s.rows?md(W?f.days[f.days.length-1].date:f.anchor):'—'));src.push('裁剪到 '+(TH2.cutting?md(TH2.cutting):c&&c.rows?md(f.end<=f.today?f.end:f.today):'—'));if(!PL)src.push('QC 到 '+(TH2.qc?md(TH2.qc):q&&q.reports&&q.date?md(q.date):'—'));if(f.fabric&&f.fabric.snapshotDate)src.push('布料 '+md(f.fabric.snapshotDate));if(PL&&L)src.push('排單 '+md(f.start)+'–'+md(f.end));if(PL&&x.po&&x.po.lastData)src[0]='車縫到 '+md(x.po.lastData);
     push('<i>資料：'+src.join('・')+'</i>');
     const html=out.join('\n');return {html,text:html.replace(/<[^>]+>/g,''),lines:out.length,scen:sc,focus:focus||order[0]}}
 
@@ -357,6 +360,6 @@
     const ls=(f.lines||[]).filter(z=>z.eff!=null).slice().sort((a,b)=>lno(a.line)-lno(b.line));if(ls.length<2)return null;
     return {title:md(f.anchor)+' 各組效率 %（綠≥'+TH.lineOk+'　黃≥'+TH.lineLow+'　紅＜'+TH.lineLow+'）',labels:ls.map(z=>LS(z.line)),values:ls.map(z=>Math.round(z.eff*10)/10),tones:ls.map(z=>lineTone(z.eff)),unit:'%'}}
 
-  const CATALOG=['monthClose','recovery','mixPcs','relabel','wipOnly','trimHold','cutSupply','smvNo','smvReview','nodata','partial','otHoliday','shortWeek','stopDays','stopGap','afterBreak','beforeHoliday','lineCut','lineAdd','absent','manpower','bigSwing','effDown','effUp','effRed','weakLines','allGreen','dayHigh','dayLow','mix','overtime','floorIssue','targetMiss','dualRisk','qcHigh','qcMismatch','qcMissing','needle','wipPile','wipLow','noCut','monthStart','monthEnd','behind','ahead','shipOverdue','shipSoon','fabric','fabricStale','backlogHigh','backlogLow','backlogOk','cmt','noplan','emptyLines','nextEmpty','loadLow','loadFull','gap','attainLow','attainHigh','changeover','nextChange','undated','smvMissing','concentration','dataLag','overCap','underCap','slip','idleAfter','dueNoBox','unscheduled','dupStyle','finishedListed','steady'];
+  const CATALOG=['monthClose','recovery','mixPcs','relabel','wipOnly','trimHold','cutSupply','smvNo','smvReview','nodata','partial','otHoliday','shortWeek','stopDays','stopGap','dataMiss','dataMissDay','afterBreak','beforeHoliday','lineCut','lineAdd','absent','manpower','bigSwing','effDown','effUp','effRed','weakLines','allGreen','dayHigh','dayLow','mix','overtime','floorIssue','targetMiss','dualRisk','qcHigh','qcMismatch','qcMissing','needle','wipPile','wipLow','noCut','monthStart','monthEnd','behind','ahead','shipOverdue','shipSoon','fabric','fabricStale','backlogHigh','backlogLow','backlogOk','cmt','noplan','emptyLines','nextEmpty','loadLow','loadFull','gap','attainLow','attainHigh','changeover','nextChange','undated','smvMissing','concentration','dataLag','overCap','underCap','slip','idleAfter','dueNoBox','unscheduled','dupStyle','finishedListed','steady'];
   g.VRTReportScen={version:VERSION,extras,scenarios,render,chart,todoLines,adjLoad,CATALOG,classifyRemark};
 })(typeof window!=='undefined'?window:globalThis);

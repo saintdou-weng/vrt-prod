@@ -7,9 +7,25 @@
   'use strict';
   var K = function (s) { return String(s == null ? '' : s).toUpperCase().replace(/[^A-Z0-9]/g, ''); };
   var num = function (v) { v = Number(v); return isFinite(v) ? v : 0; };
-  var HOL = { '2026-11-09': 1, '2026-11-23': 1, '2026-11-24': 1, '2026-11-25': 1, '2027-01-01': 1, '2027-01-02': 1, '2027-01-07': 1 };   /* 12/29 和平日調到 1/2（11/18 排單報告） */
+  var HOL = { '2026-11-09': 1, '2026-11-23': 1, '2026-11-24': 1, '2026-11-25': 1, '2027-01-01': 1, '2027-01-02': 1, '2027-01-09': 1 };   /* 12/29 和平日調到 1/2、1/7 勝利日調到 1/9 */
   /* 停工（依 11/18「12 月停工申請與生產安排」）：哪幾組、哪幾天不排。之後有新的停工在這裡加一行。 */
   var SHUT = [{ a: '2026-12-01', b: '2026-12-05', lines: ['L2', 'L5', 'L6', 'L9', 'L10'] }, { a: '2026-12-14', b: '2026-12-19', lines: ['L1', 'L3', 'L4', 'L7', 'L8'] }];
+  /* v1.3（2027-01-01）款號對齊：排單寫「款號＋色碼」（RES1200BK、1450WHTMH、0882GWHT），車縫日報只寫款號（RES1200、1450MH、0882G）。
+     兩邊都去掉色碼再比；布別字母（G/S/K/B）、袖型和尺寸字尾（MH/SP/SH44…）、前綴（HA/O/A）是不同款，保留不動。 */
+  var COLR = '(?:WHITE|BLACK|ORANGE|NAVY|GREY|BLAK|WHT|BLK|NVY|NBL|WBL|LBL|CBL|RBL|RED|TAN|LGY|MGY|DGY|GRY|LNV|JGR|MRN|KHA|GLD|SGN|FGN|HGN|SWD|TEL|BRN|PNK|ORG)';
+  var RX_TAIL = new RegExp('^(.*\\d.*?)' + COLR + '(MHSP|MHS|MH|SP|SH\\d*|HS\\d*|S|VR|SM|MD|LG|XL|[2-6]XL)?$');
+  function canon(k) {
+    k = K(k); if (!k) return ''; if (/^TO52/.test(k)) k = 'T052' + k.slice(4);
+    var m = k.match(/^(RES\d{4})[A-Z]{2}$/) || k.match(/^(LS\d{4})(?:WH|RD|TN|BK|NB|BL|GY)$/) || k.match(/^(T052S\d{3}R)(?:WH|BK|PE|IV)$/); if (m) return m[1];
+    m = k.match(/^(\d{3})WPL$/) || k.match(/^WPL(\d{3})$/); if (m) return m[1];
+    m = k.match(/^(3269S)WH$/); if (m) return m[1];
+    m = k.match(RX_TAIL); if (m && m[1].length >= 3) { var suf = m[2] || ''; if (/^(VR|SM|MD|LG|XL|[2-6]XL)$/.test(suf)) suf = ''; return m[1] + suf; }
+    return k; }
+  /* v1.3 排單表備註就有料況：「物料齐全」＝可以排；「面料预计1月6日左右到」＝到布日（年份照開工日推） */
+  function remarkMat(txt, ref) {
+    txt = String(txt || ''); var out = { ready: /齐全|齊全|complete|all ready/i.test(txt), eta: '' }, y = Number(String(ref).slice(0, 4)), re = /(?:预计|預計|预計|arrive[sd]?\s*(?:around|on|about)?)\s*(?:(\d{1,2})\s*月\s*(\d{1,2})\s*日?|(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s*(\d{1,2}))/gi, m;
+    while ((m = re.exec(txt))) { var mo = m[1] ? Number(m[1]) : 'janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(m[3].toLowerCase()) / 3 + 1, da = Number(m[2] || m[4]); if (!(mo >= 1 && mo <= 12 && da >= 1 && da <= 31)) continue; var best = '', bd = Infinity; [y - 1, y, y + 1].forEach(function (yy) { var d = yy + '-' + ('0' + mo).slice(-2) + '-' + ('0' + da).slice(-2), gap = Math.abs(new Date(d + 'T00:00:00Z') - new Date(ref + 'T00:00:00Z')); if (gap < bd) { bd = gap; best = d; } }); if (best && best > out.eta) out.eta = best; }
+    return out; }
   function isShut(l, d) { for (var i = 0; i < SHUT.length; i++) { var x = SHUT[i]; if (d >= x.a && d <= x.b && x.lines.indexOf(l) >= 0) return true; } return false; }
   function addD(d, n) { var x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
   function dow(d) { return new Date(d + 'T00:00:00Z').getUTCDay(); }
@@ -20,9 +36,9 @@
 
   function build(data) {
     var today = data.today, rs = data.resolveSk, skc = {};
-    var sk = function (raw) { var k = K(raw); if (!k) return ''; if (skc[k] != null) return skc[k]; var v = ''; try { v = rs ? K(rs(raw)) : ''; } catch (e) { v = ''; } return (skc[k] = v || k); };
+    var sk = function (raw) { var k = K(raw); if (!k) return ''; if (skc[k] != null) return skc[k]; var v = ''; try { v = rs ? K(rs(raw)) : ''; } catch (e) { v = ''; } return (skc[k] = canon(v || k)); };
     var FROM = data.from || '2026-06-01';
-    // Only an explicit resolver may merge style aliases; prefix/suffix guesses hide real differences.
+    // Colour codes are stripped by canon() on both sides; prefixes and fabric/sleeve suffixes stay, they are different styles.
     var aliasRaw={}, aliasWarnings=[], identities={}, dataIssues=[];
     /* ── 實績 ── */
     var act = {}, sewDays = {}, rows = [], lastSew = '', custOf = {}, smvOf = {}, observed={}, remarks=[], history=[], dueOf={};
@@ -38,20 +54,20 @@
     var workIn = function (a, b) { var o = [], x = a, n = 0; while (x <= b && n++ < 400) { if (isWork(x)) o.push(x); x = addD(x, 1); } return o; };
     /* ── 實際排單 ── */
     var plan = {}, jobs = [], shipOf = {};
-    (data.styles || []).forEach(function (s) { if (s && s.sk && s.shipDate) shipOf[K(s.sk)] = String(s.shipDate).slice(0, 10); if (s && s.sk && s.customer) custOf[K(s.sk)] = s.customer; });
+    (data.styles || []).forEach(function (s) { if (s && s.sk && s.shipDate) { var ck = canon(s.sk), sd = String(s.shipDate).slice(0, 10); if (!shipOf[ck] || sd < shipOf[ck]) shipOf[ck] = sd; } if (s && s.sk && s.customer) custOf[canon(s.sk)] = s.customer; });
     (data.plan || []).forEach(function (r) {
       var q = num(r.sewingQty) || num(r.orderQty), a = String(r.startDate || '').slice(0, 10), b = String(r.endDate || '').slice(0, 10);
       var l = lineN(r.line), s = sk(r.style);var ident=identities[s]||(identities[s]={});ident[String(r.customer||'')+'|'+String(r.po||'')+'|'+String(r.color||'')]=1; if (!(q > 0))return;if(!/^\d{4}-\d{2}-\d{2}$/.test(a)||!l||!s){dataIssues.push({source:'plan',date:a,qty:q,reason:'缺有效日期、組別或款號，未納入相合度'});return;} if (!b || b < a){dataIssues.push({source:'plan',date:a,qty:q,reason:'完成日待核，暫按開工日分攤'});b=a;} if (b < FROM) return;
       var ds = workIn(a, b); if (!ds.length) ds = [a];
       ds.forEach(function (d) { put(plan, d, l, s, q / ds.length); });
       var due=String(r.shipmentDate||r.shipDate||r.dueDate||'').slice(0,10);if(/^\d{4}-\d{2}-\d{2}$/.test(due)){dueOf[l+'|'+s]=due;if(!dueOf[s]||due<dueOf[s])dueOf[s]=due;}if (r.customer) custOf[s] = r.customer; if (num(r.smv) > 0 && !smvOf[s]) smvOf[s] = num(r.smv);
-      jobs.push({ l: l, s: s, po: K(r.po), q: q, a: a, b: b, smv: num(r.smv) || 0, kind: /garment/i.test(r.product || '') ? 'G' : 'A', daily: num(r.dailyOutput), cust: r.customer || '', ready: /齐全|齊全|complete|ready/i.test(r.remark || ''), month: String(r.month || '').slice(0, 7) });
+      jobs.push({ l: l, s: s, po: K(r.po), q: q, a: a, b: b, smv: num(r.smv) || 0, kind: /garment/i.test(r.product || '') ? 'G' : 'A', daily: num(r.dailyOutput), cust: r.customer || '', ready: /齐全|齊全|complete|ready/i.test(r.remark || ''), mat: remarkMat(r.remark, a), month: String(r.month || '').slice(0, 7) });
     });
     /* ── v1.1（11/27）物料：到布日＋可上線（PLAYBOOK §5：只排 ready-to-sew；到布後 2 個工作天才上線＝48 小時內先裁第一批）──
        data.fabric＝[{po, style, eta, actual}]（布料 PO 到廠表：actual＝實際到廠，eta＝預計）；data.custDetails＝客戶統計明細 [{po, style, cuttingWip, noFabric, etd}]（只代表快照那一天，只用在本週） */
     var KP = function (v) { return K(String(v || '').replace(/^\s*(ADI|PO)\s*[-#:]*/i, '')); };
     var fabPo = {}, fabSt = {};
-    (data.fabric || []).forEach(function (f) { var arr = String(f.actual || f.eta || '').slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(arr)) return; var rec = { d: arr, real: !!f.actual };
+    (data.fabric || []).forEach(function (f) { var arr = String(f.actual || f.eta || '').slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(arr)) return; var rec = { d: arr, real: !!f.actual, est: !!f.est, stock: num(f.stock), cons: f.cons || null, src: f.src || '' };
       /* 布料明細有寫款號的就按款等；寫 MIXED STYLES／沒寫款的才按客戶 PO 等（一張 ADI PO 有很多款，不能整張一起等） */
       var hasSt = f.style && !/MIXED|RESPOND|^\s*$/i.test(String(f.style)); var pos = hasSt ? [] : [].concat(f.po || [], f.pos || []); pos.forEach(function (x) { var k = KP(x); if (!k) return; var o = fabPo[k] || (fabPo[k] = []); o.push(rec); });
       var sts = [].concat(f.styles || [], f.style ? String(f.style).split(/[,;\/]+/) : []).map(function (x) { return String(x).trim(); }).filter(function (x) { return x && !/MIXED|RESPOND|^ALL$|TABLECLOTH|NAPKIN/i.test(x); });
@@ -59,8 +75,9 @@
     var cutSnap = {}, etdOf = {};
     (data.custDetails || []).forEach(function (r) { var ks = sk(r.style); if (!ks) return; cutSnap[ks] = (cutSnap[ks] || 0) + num(r.cuttingWip); var e = String(r.etd || '').slice(0, 10); if (/^\d{4}-/.test(e) && (!etdOf[ks] || e < etdOf[ks])) etdOf[ks] = e; });
     /* 某一款在 T 時要等的最晚到布日（T 以前已到的不算） */
-    var gateOf = function (p, T) { var g0 = ''; var chk = function (list) { (list || []).forEach(function (x) { if (x.d >= T && x.d > g0) g0 = x.d; }); }; (p.pos || []).forEach(function (po) { chk(fabPo[po]); }); chk(fabSt[p.s]); return g0; };
-    var hasMat = (data.fabric || []).length > 0;
+    var gateOf = function (p, T) { var g0 = ''; if (p.mat) { Object.keys(p.mat).forEach(function (d) { if (d >= T && d > g0) g0 = d; }); if (g0) return g0; if (p.ready) return ''; }   /* 生管在排單表寫的料況優先：有寫到布日就照它；寫齊全就不再用推算的日期擋 */
+      var chk = function (list) { (list || []).forEach(function (x) { if (x.stock > 0 && x.cons && x.cons[p.s] > 0 && x.stock >= p.rem * x.cons[p.s]) return; if (x.d >= T && x.d > g0) g0 = x.d; }); }; (p.pos || []).forEach(function (po) { chk(fabPo[po]); }); chk(fabSt[p.s]); return g0; };
+    var hasMat = (data.fabric || []).length > 0 || jobs.some(function (j) { return j.mat.ready || j.mat.eta; });
     /* ── AI 預排（以 T＝週一為基準，只看 T 以前的實績）── */
     function aiPlan(T, horizonDays) {
       var w0 = addD(T, -35), hist = rows.filter(function (r) { return r.d >= w0 && r.d < T; });
@@ -71,7 +88,7 @@
       var lines = Object.keys(L); if (!lines.length) return { M: {}, blocks: [], lines: [] };
       /* 訂單池以「款」為單位（車縫日報和排產表的 PO 寫法常對不上）：剩餘＝排產件數 −（排產開工日到 T 之間已做的件數） */
       var m0 = T.slice(0, 7), m1 = addD(T.slice(0, 8) + '01', 35).slice(0, 7), pool = {}, stale = addD(T, -14);
-      jobs.forEach(function (j) { if (j.month && j.month !== m0 && j.month !== m1 && !(j.a <= addD(T, 28) && j.b >= T)) return; if (j.b < stale) return; var k = j.s, p = pool[k] || (pool[k] = { k: k, s: j.s, po: j.po, pos: [], q: 0, smv: j.smv, kind: j.kind, cust: j.cust, ready: false, a: j.a }); p.q += j.q; if (j.po && p.pos.indexOf(KP(j.po)) < 0) p.pos.push(KP(j.po)); if (j.daily > (p.daily || 0)) p.daily = j.daily; if (j.ready) p.ready = true; if (j.a < p.a) p.a = j.a; if (!p.smv) p.smv = j.smv; });
+      jobs.forEach(function (j) { if (j.month && j.month !== m0 && j.month !== m1 && !(j.a <= addD(T, 28) && j.b >= T)) return; if (j.b < stale) return; var k = j.s, p = pool[k] || (pool[k] = { k: k, s: j.s, po: j.po, pos: [], q: 0, smv: j.smv, kind: j.kind, cust: j.cust, ready: false, mat: {}, a: j.a }); p.q += j.q; if (j.mat.eta) p.mat[j.mat.eta] = (p.mat[j.mat.eta] || 0) + j.q; if (j.po && p.pos.indexOf(KP(j.po)) < 0) p.pos.push(KP(j.po)); if (j.daily > (p.daily || 0)) p.daily = j.daily; if (j.ready) p.ready = true; if (j.a < p.a) p.a = j.a; if (!p.smv) p.smv = j.smv; });
       var sewn = {}; rows.forEach(function (r) { var p = pool[r.s]; if (p && r.d < T && r.d >= p.a) sewn[r.s] = (sewn[r.s] || 0) + r.q; });
       var list = Object.keys(pool).map(function (k) { var p = pool[k]; p.rem = p.q - (sewn[k] || 0); p.due = shipOf[p.s] || etdOf[p.s] || ''; p.smv = p.smv || smvOf[p.s] || 6;
         var gd = hasMat ? gateOf(p, T) : ''; p.gate = ''; p.gi = 0; p.cutNow = 0;
@@ -105,7 +122,7 @@
     /* 每週一重排一次，只取那一週的結果（＝當時的 AI 預排） */
     var firstPlan = Object.keys(plan).sort()[0] || today, wk = monOf(firstPlan < '2026-07-06' ? '2026-07-06' : firstPlan), curWk = monOf(today), ai = {}, aiObserved={}, weeks = [], fwd = null;if(data.reportStart)wk=monOf(data.reportStart);
     for (var n = 0; wk <= curWk && n < 80; n++, wk = addD(wk, 7)) { var r = aiPlan(wk, wk === curWk ? 27 : 6); var end = addD(wk, 6);for(var ad=wk;ad<=end;ad=addD(ad,1)){if(isWork(ad))(r.lines||[]).forEach(function(l){aiObserved[ad+'|'+l]=true;});} Object.keys(r.M).forEach(function (d) { if (d <= end) ai[d] = r.M[d]; }); if (wk === curWk) fwd = r; weeks.push(wk); }
-    Object.keys(identities).forEach(function(k){if(Object.keys(identities[k]).length>1)aliasWarnings.push({style:k,reason:'同款涉及多客戶／PO／色號，數量須逐單核銷'});});Object.keys(aliasRaw).forEach(function(k){var names=Object.keys(aliasRaw[k]);if(names.length>1)aliasWarnings.push({style:k,raw:names});});return { dataIssues:dataIssues,aiObserved:aiObserved,observed:observed,remarks:remarks,history:history,dueOf:dueOf,isShut:isShut,aliasWarnings:aliasWarnings,planVersion:data.planVersion||'',today: today, lastSew: lastSew, act: act, plan: plan, ai: ai, weeks: weeks, fwd: fwd, custOf: custOf, smvOf: smvOf, isWork: isWork, HOL: HOL, SHUT: SHUT };
+    Object.keys(identities).forEach(function(k){if(Object.keys(identities[k]).length>1)aliasWarnings.push({style:k,reason:'同款涉及多客戶／PO／色號，數量須逐單核銷'});});Object.keys(aliasRaw).forEach(function(k){var names=Object.keys(aliasRaw[k]);if(names.length>1)aliasWarnings.push({style:k,raw:names});});return { dataIssues:dataIssues,aiObserved:aiObserved,observed:observed,remarks:remarks,history:history,dueOf:dueOf,isShut:isShut,aliasWarnings:aliasWarnings,planVersion:data.planVersion||'',today: today, lastSew: lastSew, act: act, plan: plan, ai: ai, weeks: weeks, fwd: fwd, custOf: custOf, smvOf: smvOf, isWork: isWork, HOL: HOL, SHUT: SHUT, etaRows: data.etaRows || [], etaMeta: data.etaMeta || null, canon: canon, matSrc: { remark: jobs.filter(function (j) { return j.mat.ready || j.mat.eta; }).length, jobs: jobs.length, erp: (data.fabric || []).length } };
   }
 
   /* 期間彙總＋相合度；dim: 'line' | 'style' | 'cust' */
@@ -162,6 +179,12 @@
     s += '</svg><div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;margin-top:4px">' + ser.map(function (S) { return '<span><span style="display:inline-block;width:14px;height:3px;background:' + S[1] + ';vertical-align:middle;margin-right:4px"></span>' + S[2] + '</span>'; }).join('') + '</div>';
     return s;
   }
+  /* v1.3 接下來到布：ERP 採購單推算（PSJERP 推上來的 fabriceta），一張採購單一列 */
+  function etaCard(B) {
+    var R = (B.etaRows || []).filter(function (r) { return r && r.status === 'est' && r.eta; }); if (!R.length) return '';
+    var by = {}; R.forEach(function (r) { var k = r.po + '|' + r.eta, o = by[k] || (by[k] = { po: r.po, ship: r.ship, eta: r.eta, late: r.late, q: {}, n: 0, mats: [], st: {} }); var u = r.unit || ''; o.q[u] = (o.q[u] || 0) + num(r.open); o.n++; o.mats.push(r.material + ' ' + r.color); Object.keys(r.cons || {}).forEach(function (s) { o.st[canon(s)] = 1; }); });
+    var L = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return a.eta < b.eta ? -1 : a.eta > b.eta ? 1 : a.po < b.po ? -1 : 1; }), dd = B.etaMeta && B.etaMeta.shipToFactoryDays;
+    return '<div class="card" style="padding:12px 14px;margin-top:10px"><div class="ctit" style="margin-bottom:6px">🧶 接下來到布（ERP 採購單推算）</div><div style="font-size:12px;color:#6b7280;margin-bottom:6px">到廠日是估的：台北出貨日＋最近實際運輸天數' + (dd ? '（' + dd + ' 天）' : '') + '。排單表備註有寫到布日的，以備註為準。</div><div class="tw"><table class="dt"><thead><tr><th>估到廠</th><th>台北出貨</th><th>採購單</th><th class="r">未到數量</th><th>布</th><th>會用到的款</th></tr></thead><tbody>' + L.slice(0, 40).map(function (o) { var ss = Object.keys(o.st); return '<tr><td><b>' + o.eta + '</b>' + (o.late ? ' <span style="color:#dc2626" title="過了推算的日子還沒進貨，先往後推 7 天，要問台北">⚠️晚</span>' : '') + '</td><td>' + (o.ship || '—') + '</td><td>' + esc(o.po) + '</td><td class="r">' + Object.keys(o.q).map(function (u) { return N(o.q[u]) + ' ' + esc(u); }).join('<br>') + '</td><td style="font-size:12px;max-width:260px;white-space:normal">' + esc(o.mats.slice(0, 3).join('；')) + (o.n > 3 ? '…共 ' + o.n + ' 項' : '') + '</td><td style="font-size:12px;max-width:260px;white-space:normal">' + esc(ss.slice(0, 10).join('、')) + (ss.length > 10 ? '…共 ' + ss.length + ' 款' : ss.length ? '' : '—') + '</td></tr>'; }).join('') + '</tbody></table></div></div>'; }
   function render(el, B) {
     BB = B; var N = function (v) { return Math.round(v).toLocaleString('en-US'); }, P = function (v) { return v == null ? '—' : v + '%'; };
     var ps = periods(B, ST.view); if (!ps.some(function (p) { return p.k === ST.key; })) ST.key = ps.length ? ps[0].k : '';
@@ -185,8 +208,9 @@
     h += '<tr style="font-weight:700;background:rgba(37,99,235,.06)"><td>合計</td><td>' + bar(r.tot.ai, '#f59e0b') + bar(r.tot.plan, '#2563eb') + bar(r.tot.act, '#16a34a') + '</td><td></td><td></td><td></td><td>' + chip(r.planAct) + '</td><td>' + chip(r.aiAct) + '</td><td>' + chip(r.aiPlan) + '</td></tr></tbody></table></div></div>';
     if(g.VRTScheduleVariance)h+=g.VRTScheduleVariance.html(g.VRTScheduleVariance.analyse(B,p.a,p.b,{line:ST.line,cust:ST.cust}));
     if (B.fwd && B.fwd.blocks.length) { var bl = B.fwd.blocks.slice().sort(function (x, y) { return Number(x.l.slice(1)) - Number(y.l.slice(1)) || x.st - y.st; }); h += '<div class="card" style="padding:12px 14px;margin-top:10px"><div class="ctit" style="margin-bottom:6px">🤖 AI 本週起的預排（每週一重排，' + B.fwd.T + ' 版）</div><div style="font-size:12px;color:#6b7280;margin-bottom:6px">' + (B.fwd.matOn ? '🧶 已用布料到廠日：還沒到的布，到廠後第 2 個工作天才排上線；有裁片的先做' + (B.fwd.waits.length ? '（等布 ' + B.fwd.waits.length + ' 段，標 🧶）' : '') : '⚠️ 布料到廠資料還沒接上（PO 交期中心匯入布料 PO 表後就會用），僅作齊料假設，未核料前不可直接開工') + '</div><div class="tw"><table class="dt"><thead><tr><th>組</th><th>款</th><th>PO</th><th>客戶</th><th class="r">件數</th><th>開始</th><th>做完</th><th>交期</th></tr></thead><tbody>' + bl.filter(function (b) { return b.st < 24; }).slice(0, 120).map(function (b) { var late = b.due && b.d1 > b.due; return '<tr><td>' + b.l + '</td><td>' + esc(b.s) + (b.wait ? ' <span title="等布 ' + b.wait + ' 上線">🧶</span>' : '') + '</td><td>' + esc(b.po) + '</td><td>' + esc(b.cust) + '</td><td class="r">' + N(b.q) + '</td><td>' + (b.d0 || '') + '</td><td>' + (b.d1 || '') + '</td><td style="' + (late ? 'color:#dc2626;font-weight:700' : '') + '">' + (b.due || '—') + (late ? ' ⚠️' : '') + '</td></tr>'; }).join('') + '</tbody></table></div></div>'; }
+    h += etaCard(B);
     el.innerHTML = h;
     if(g.VRTScheduleLearning&&g.VRTScheduleVariance&&ST.view==='week'&&!ST.line&&!ST.cust)g.VRTScheduleLearning.mount(el,g.VRTScheduleVariance.analyse(B,p.a,p.b),{today:B.today,scope:'aps:week'});
   }
-  g.VRTAPS = { version:'1.2.0',build: build, range: range, trend: trend, text: text, render: render, addD: addD, monOf: monOf, set: function (k, v) { ST[k] = v; if (k === 'view') ST.key = ''; var el = document.getElementById('aps-root'); if (el && BB) render(el, BB); }, state: ST };
+  g.VRTAPS = { version:'1.3.0',canon: canon,remarkMat: remarkMat,build: build, range: range, trend: trend, text: text, render: render, addD: addD, monOf: monOf, set: function (k, v) { ST[k] = v; if (k === 'view') ST.key = ''; var el = document.getElementById('aps-root'); if (el && BB) render(el, BB); }, state: ST };
 })(typeof window !== 'undefined' ? window : this);
