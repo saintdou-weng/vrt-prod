@@ -1367,15 +1367,15 @@ function drRowsMonths_(tool,prefixes,months){ var m=tool in RA_MF_?RA_MF_[tool]:
   var rows=[], keys=prefixes[0]==='all'?Object.keys(m.buckets):[].concat.apply([],months.map(function(mm){ return bucketKeysFor_(prefixes,mm); })).filter(function(k){ return m.buckets[k]; });
   keys.forEach(function(k){ var n=smartBucketName_(tool,m.buckets[k].source,k); if(!(n in RA_BK_)){ var raw=loadFromDrive(n); RA_BK_[n]=raw||'[]'; } JSON.parse(RA_BK_[n]).forEach(function(r){ rows.push(r); }); }); return {rows:rows,manifest:m}; }
 var RA_TOOLS_ = ['sewing','cutting','qc','prodplan'];
-var RA_REV_='r4|';   /* 算法改了就改這個，舊報告會自動重算 */
+var RA_REV_='r5|';   /* 算法改了就改這個，舊報告會自動重算 */
 function raManifestSig_(){ return RA_REV_+RA_TOOLS_.map(function(t){ var m=null; try{ m=readSmartManifest_(t); }catch(e){} if(!m)return t+':-'; var b=m.buckets||{}; var s=JSON.stringify([m.revision||'',Object.keys(b).sort().map(function(k){ var x=b[k]||{}; return [k,x.hash||'',x.count||0,x.source||'']; })]); return t+':'+Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5,s)).slice(0,10); }).join('|'); }
-function raFigSig_(f){ f=f||{}; var pick=function(o){ if(!o||typeof o!=='object')return o==null?null:o; var r={}; Object.keys(o).sort().forEach(function(k){ var v=o[k]; if(typeof v==='number'||typeof v==='string')r[k]=v; }); return r; }; return JSON.stringify({s:pick(f.sewing),c:pick(f.cutting),q:pick(f.qc),p:pick(f.plan)}); }
+function raFigSig_(f){ f=f||{}; var pick=function(o){ if(!o||typeof o!=='object')return o==null?null:o; var r={}; Object.keys(o).sort().forEach(function(k){ var v=o[k]; if(typeof v==='number'||typeof v==='string')r[k]=v; }); return r; }; return JSON.stringify({s:pick(f.sewing),c:pick(f.cutting),q:pick(f.qc),p:pick(f.plan),l:f.loading?[pick(f.loading.week),pick(f.loading.next)]:null,o:f.x&&f.x.po&&f.x.po.lines?f.x.po.lines.map(function(z){ return [z.line,z.planEnd,z.rem]; }):null}); }
 function raMissing_(f){ return (f&&f.x&&f.x.missDays||[]).slice(); }
 /* 算一份報告物件（不存、不發） */
 function raBuild_(data,today,period,kind){
   var f=DR.compute(data,{date:data.date,today:today,period:period,kind:kind}); try{ f.x=RSCEN_.extras(data,f); }catch(e){ f.xError=String(e&&e.message||e); }
   var r=DR.render(f), rz=DR.render(f,{lang:'zh'}), fw=null; try{ fw=RL.foreword(f); if(kind==='plan'){ var hs=RSCEN_.render(f,{}).scen.filter(function(z){ return z.head; }).slice(0,2).map(function(z){ return z.head; }); if(hs.length)fw.zh=hs.join('')+RL.ATTACH_ZH; } }catch(e){}
-  return {date:f.date,period:period,kind:f.kind,facts:f,text:r.text,html:r.html,textZh:rz.text,htmlZh:rz.html,zhChars:r.zhChars,foreword:fw,generatedAt:f.generatedAt,source:'gas',version:DR.version,scen:RSCEN_.version,dataThrough:f.through||null,missing:raMissing_(f),dataNote:'雲端桶 cloud buckets · WIP '+(f.wip&&f.wip.basis||'none'),doc:DR.docHtml(f,r.text)};
+  return {date:f.date,period:period,kind:f.kind,facts:f,text:r.text,html:r.html,textZh:rz.text,htmlZh:rz.html,zhChars:r.zhChars,foreword:fw,generatedAt:f.generatedAt,source:'gas',version:DR.version,rev:RA_REV_,scen:RSCEN_.version,dataThrough:f.through||null,missing:raMissing_(f),dataNote:'雲端桶 cloud buckets · WIP '+(f.wip&&f.wip.basis||'none'),doc:DR.docHtml(f,r.text)};
 }
 function raKeep_(rep,ex){ if(!ex)return rep; ['sentAt','sentAi','sentScen','sentLang','sentMessageId','sentChart','ai'].forEach(function(k){ if(ex[k]!=null&&rep[k]==null)rep[k]=ex[k]; }); rep.firstGeneratedAt=ex.firstGeneratedAt||ex.generatedAt||''; rep.revisions=(Number(ex.revisions)||0)+1; return rep; }
 /* 一份報告：需要就重算；回傳做了什麼。opt.send＝可以發；opt.final＝缺資料也照發；opt.force＝不比版本直接重算 */
@@ -1387,7 +1387,7 @@ function raOne_(anchor,period,kind,opt,cache){
   if(same&&!opt.force&&!(waiting&&(opt.final||!(ex.missing||[]).length)))return key+'：沒有新資料';
   var rep=ex, changed=false;
   if(!same||opt.force){ var data=cache&&cache[D+period]||dailyReportData_(D,today,period); if(cache)cache[D+period]=data;
-    var n=raBuild_(data,today,period,kind); changed=!ex||ex.version!==DR.version||!(ex.facts&&ex.facts.x)||raFigSig_(n.facts)!==raFigSig_(ex.facts);
+    var n=raBuild_(data,today,period,kind); changed=!ex||ex.version!==DR.version||ex.rev!==RA_REV_||!(ex.facts&&ex.facts.x)||raFigSig_(n.facts)!==raFigSig_(ex.facts);
     if(changed||opt.force){ rep=raKeep_(n,ex); dailyReportSave_(rep); }
     else if(JSON.stringify(ex.missing||[])!==JSON.stringify(n.missing)){ ex.missing=n.missing; ex.dataThrough=n.dataThrough; dailyReportSave_(ex); rep=ex; }
     P.setProperty(pk,sig); }
