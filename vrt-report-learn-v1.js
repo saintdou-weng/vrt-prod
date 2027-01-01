@@ -7,7 +7,7 @@
    規則與 /mnt/project-files/vrt-smart-import/prod-report-learning/compare.py 相同（同一把尺）。 */
 (function (g) {
   'use strict';
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var ATTACH_ZH = '詳細內容請見附件。';
   var ATTACH_EN = 'For details, please see the attached report.';
   var READY_SCORE = 85;
@@ -51,8 +51,10 @@
       return { version: VERSION, week: ref && ref.week, type: ref && ref.type, score: 0, figuresChecked: 0, figuresOk: 0, figures: rows, gaps: gaps };
     }
     var f = report.facts || {};
+    /* 平台收到的天數比範本多（範本寫的時候日報還沒齊）→ 件數、效率這些會跟著天數變的不比，不算平台錯 */
+    var pd = dig(f, ['sewing', 'dayCount']), newer = ref && ref.type !== 'plan' && kf.days != null && pd != null && pd > kf.days, DEP = { pieces: 1, eff: 1, days: 1, perDay: 1, manpower: 1 };
     Object.keys(FIG).forEach(function (k) {
-      if (kf[k] == null) return;
+      if (kf[k] == null) return; if (newer && DEP[k]) return;
       var spec = FIG[k], want = Number(kf[k]), got = dig(f, spec[0]), good = false;
       n++;
       if (got != null && isFinite(Number(got))) {
@@ -63,6 +65,7 @@
       rows.push({ field: k, claude: want, prod: got, ok: good });
       if (!good) gaps.push({ kind: 'figure', field: k, zh: spec[3] + '：Claude ' + fmt(want) + '，平台 ' + fmt(got) });
     });
+    if (newer) gaps.push({ kind: 'note', zh: '平台有 ' + pd + ' 天日報，範本當時只有 ' + kf.days + ' 天，件數和效率不比' });
     score += n ? Math.round(50 * ok / n) : 25;
     var comp = 15, days = dig(f, ['sewing', 'dayCount']);
     if (kf.days != null && days != null && days < kf.days) { comp -= 10; gaps.push({ kind: 'completeness', zh: '平台只用到 ' + fmt(days) + ' 個生產日，Claude 用了 ' + fmt(kf.days) + ' 天：資料沒齊就出報告' }); }

@@ -54,12 +54,16 @@
     const sf={};(rows||[]).forEach(r=>{const p=num(r.pieces);if(p<=0)return;const k=String(r.styleNo||r.style||'').toUpperCase();if(!k)return;const fk=famOf(r);const m=sf[k]=sf[k]||{};m[fk]=(m[fk]||0)+p});const famFix=r=>{const k=String(r.styleNo||r.style||'').toUpperCase();const m=sf[k];if(!m)return famOf(r);return Object.keys(m).sort((x,y)=>m[y]-m[x])[0]};
     (rows||[]).forEach(r=>{const p=num(r.pieces),ln=String(r.lineNo||'—').trim()||'—',w=num(r.workers),e=num(r.efficiency),d=dayKey(r.date);o.rows++;o.pieces+=p;o.cartons+=num(r.cartons);if(r.section==='Garment')o.garment+=p;else if(r.section==='Apron')o.apron+=p;else o.other+=p;
       if(p>0){const fk=famFix(r),F=o.fam[fk]=o.fam[fk]||{pieces:0,prodMin:0};const fm=num(r.producedMinutes)||num(r.smv)*p;F.pieces+=p;F.prodMin+=fm;o.famMin=(o.famMin||0)+fm;if(isGRS(r.styleNo||r.style)){o.grs.pieces+=p;o.grs.prodMin+=fm}}
-      const L=o.lines[ln]=o.lines[ln]||{line:ln,pieces:0,prodMin:0,attMin:0,effW:0,_wsum:0,styles:{},dayW:{}};L.pieces+=p;const pm=num(r.producedMinutes),am=num(r.attendedMinutes);o.prodMin+=pm;o.attMin+=am;L.prodMin+=pm;L.attMin+=am;if(w>0&&e>0){o.w+=w;o.effW+=w*e;L.effW+=w*e;L._wsum+=w}if(w>0)L.dayW[d]=Math.max(L.dayW[d]||0,w);if(r.styleNo){o.styles[r.styleNo]=(o.styles[r.styleNo]||0)+p;L.styles[r.styleNo]=1}
+      const L=o.lines[ln]=o.lines[ln]||{line:ln,pieces:0,prodMin:0,attMin:0,effW:0,_wsum:0,styles:{},dayW:{}};L.pieces+=p;const pm=num(r.producedMinutes),am=num(r.attendedMinutes);o.prodMin+=pm;o.attMin+=am;L.prodMin+=pm;L.attMin+=am;if(w>0&&e>0){o.w+=w;o.effW+=w*e;L.effW+=w*e;L._wsum+=w}if(w>0)L.dayW[d]=Math.max(L.dayW[d]||0,w);{const q=(L.dm=L.dm||{})[d]=L.dm[d]||{pm:0,am:0,w:0,ew:0};q.pm+=pm;q.am+=am;if(w>0&&e>0){q.w+=w;q.ew+=w*e}}if(r.styleNo){o.styles[r.styleNo]=(o.styles[r.styleNo]||0)+p;L.styles[r.styleNo]=1}
       const D=o.days[d]=o.days[d]||{date:d,pieces:0,cartons:0,prodMin:0,attMin:0,w:0,effW:0,lineW:{}};D.pieces+=p;D.cartons+=num(r.cartons);D.prodMin+=pm;D.attMin+=am;if(w>0&&e>0){D.w+=w;D.effW+=w*e}if(w>0)D.lineW[ln]=Math.max(D.lineW[ln]||0,w)});
-    o.eff=o.attMin>0?o.prodMin/o.attMin*100:o.w>0?o.effW/o.w:null;o.effBasis=o.attMin>0?'minutes':o.w>0?'workers':'';
+    /* v2.4：一週裡有的天日報帶分鐘數、有的天只有人數＋效率（W51 只有 12/14 有分鐘 → 整週效率變成那一天的 29%）。
+       兩種混在一起時，沒有分鐘的天用 人數×8 小時 換成分鐘再加權；全部同一種時算法不變。 */
+    const mixEff=list=>{const has=list.some(q=>q.am>0),no=list.some(q=>!(q.am>0)&&q.w>0);if(!has||!no)return null;let P=0,A=0;list.forEach(q=>{if(q.am>0){P+=q.pm;A+=q.am}else if(q.w>0){A+=q.w*480;P+=q.ew*4.8}});return A>0?P/A*100:null};
+    const mixDay=mixEff(Object.values(o.days).map(D=>({pm:D.prodMin,am:D.attMin,w:D.w,ew:D.effW})));
+    o.eff=mixDay!=null?mixDay:o.attMin>0?o.prodMin/o.attMin*100:o.w>0?o.effW/o.w:null;o.effBasis=o.attMin>0?'minutes':o.w>0?'workers':'';
     o.byDay=Object.values(o.days).sort((a,b)=>a.date<b.date?-1:1).map(D=>({date:D.date,dow:DOW_ZH[dowMon0(D.date)],dowEn:DOW_EN[dowMon0(D.date)],pieces:D.pieces,cartons:Math.round(D.cartons*10)/10,manpower:Object.values(D.lineW).reduce((s,v)=>s+v,0),eff:D.attMin>0?D.prodMin/D.attMin*100:D.w>0?D.effW/D.w:null}));
     o.dayCount=o.byDay.length;o.manpower=o.dayCount?o.byDay.reduce((s,d)=>s+d.manpower,0)/o.dayCount:0;
-    o.byLine=Object.values(o.lines).map(L=>{const dws=Object.values(L.dayW);return {line:L.line,pieces:L.pieces,workers:dws.length?Math.round(dws.reduce((s,v)=>s+v,0)/dws.length*10)/10:0,eff:L.attMin>0?L.prodMin/L.attMin*100:L._wsum>0?L.effW/L._wsum:null,styles:Object.keys(L.styles).join(',')}}).sort((a,b)=>b.pieces-a.pieces);
+    o.byLine=Object.values(o.lines).map(L=>{const dws=Object.values(L.dayW);return {line:L.line,pieces:L.pieces,workers:dws.length?Math.round(dws.reduce((s,v)=>s+v,0)/dws.length*10)/10:0,eff:(z=>z!=null?z:L.attMin>0?L.prodMin/L.attMin*100:L._wsum>0?L.effW/L._wsum:null)(mixEff(Object.values(L.dm||{}))),styles:Object.keys(L.styles).join(',')}}).sort((a,b)=>b.pieces-a.pieces);
     o.lineCount=o.byLine.length;delete o.lines;delete o.days;return o}
   const cutDaily=r=>r&&r.src!=='ref'&&r.src!=='summary'&&r.lineNo!=='Weekly Report'&&r.lineNo!=='Monthly Summary'&&r.lineNo!=='Summary'&&num(r.pieces)>0;
   function cutAgg(rows){const o={pieces:0,rows:0,tables:{},styles:{},yds:0,days:{}};(rows||[]).forEach(r=>{if(!cutDaily(r))return;const p=num(r.pieces);o.rows++;o.pieces+=p;o.tables[String(r.lineNo||'—')]=1;o.days[dayKey(r.date)]=1;if(r.styleNo)o.styles[r.styleNo]=(o.styles[r.styleNo]||0)+p;o.yds+=num(r.totalYds)});o.tableCount=Object.keys(o.tables).length;o.dayCount=Object.keys(o.days).length;delete o.tables;delete o.days;o.topStyles=top(o.styles,3).map(([k,v])=>({style:k,pieces:v}));delete o.styles;return o}
@@ -1153,7 +1157,7 @@ try{ if(typeof DR!=='undefined'&&DR!==VRTDailyReport)Object.assign(DR,VRTDailyRe
    規則與 /mnt/project-files/vrt-smart-import/prod-report-learning/compare.py 相同（同一把尺）。 */
 (function (g) {
   'use strict';
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var ATTACH_ZH = '詳細內容請見附件。';
   var ATTACH_EN = 'For details, please see the attached report.';
   var READY_SCORE = 85;
@@ -1197,8 +1201,10 @@ try{ if(typeof DR!=='undefined'&&DR!==VRTDailyReport)Object.assign(DR,VRTDailyRe
       return { version: VERSION, week: ref && ref.week, type: ref && ref.type, score: 0, figuresChecked: 0, figuresOk: 0, figures: rows, gaps: gaps };
     }
     var f = report.facts || {};
+    /* 平台收到的天數比範本多（範本寫的時候日報還沒齊）→ 件數、效率這些會跟著天數變的不比，不算平台錯 */
+    var pd = dig(f, ['sewing', 'dayCount']), newer = ref && ref.type !== 'plan' && kf.days != null && pd != null && pd > kf.days, DEP = { pieces: 1, eff: 1, days: 1, perDay: 1, manpower: 1 };
     Object.keys(FIG).forEach(function (k) {
-      if (kf[k] == null) return;
+      if (kf[k] == null) return; if (newer && DEP[k]) return;
       var spec = FIG[k], want = Number(kf[k]), got = dig(f, spec[0]), good = false;
       n++;
       if (got != null && isFinite(Number(got))) {
@@ -1209,6 +1215,7 @@ try{ if(typeof DR!=='undefined'&&DR!==VRTDailyReport)Object.assign(DR,VRTDailyRe
       rows.push({ field: k, claude: want, prod: got, ok: good });
       if (!good) gaps.push({ kind: 'figure', field: k, zh: spec[3] + '：Claude ' + fmt(want) + '，平台 ' + fmt(got) });
     });
+    if (newer) gaps.push({ kind: 'note', zh: '平台有 ' + pd + ' 天日報，範本當時只有 ' + kf.days + ' 天，件數和效率不比' });
     score += n ? Math.round(50 * ok / n) : 25;
     var comp = 15, days = dig(f, ['sewing', 'dayCount']);
     if (kf.days != null && days != null && days < kf.days) { comp -= 10; gaps.push({ kind: 'completeness', zh: '平台只用到 ' + fmt(days) + ' 個生產日，Claude 用了 ' + fmt(kf.days) + ' 天：資料沒齊就出報告' }); }
@@ -1348,7 +1355,8 @@ function drRowsMonths_(tool,prefixes,months){ var m=tool in RA_MF_?RA_MF_[tool]:
   var rows=[], keys=prefixes[0]==='all'?Object.keys(m.buckets):[].concat.apply([],months.map(function(mm){ return bucketKeysFor_(prefixes,mm); })).filter(function(k){ return m.buckets[k]; });
   keys.forEach(function(k){ var n=smartBucketName_(tool,m.buckets[k].source,k); if(!(n in RA_BK_)){ var raw=loadFromDrive(n); RA_BK_[n]=raw||'[]'; } JSON.parse(RA_BK_[n]).forEach(function(r){ rows.push(r); }); }); return {rows:rows,manifest:m}; }
 var RA_TOOLS_ = ['sewing','cutting','qc','prodplan'];
-function raManifestSig_(){ return RA_TOOLS_.map(function(t){ var m=null; try{ m=readSmartManifest_(t); }catch(e){} if(!m)return t+':-'; var b=m.buckets||{}; var s=JSON.stringify([m.revision||'',Object.keys(b).sort().map(function(k){ var x=b[k]||{}; return [k,x.hash||'',x.count||0,x.source||'']; })]); return t+':'+Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5,s)).slice(0,10); }).join('|'); }
+var RA_REV_='r3|';   /* 算法改了就改這個，舊報告會自動重算 */
+function raManifestSig_(){ return RA_REV_+RA_TOOLS_.map(function(t){ var m=null; try{ m=readSmartManifest_(t); }catch(e){} if(!m)return t+':-'; var b=m.buckets||{}; var s=JSON.stringify([m.revision||'',Object.keys(b).sort().map(function(k){ var x=b[k]||{}; return [k,x.hash||'',x.count||0,x.source||'']; })]); return t+':'+Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5,s)).slice(0,10); }).join('|'); }
 function raFigSig_(f){ f=f||{}; var pick=function(o){ if(!o||typeof o!=='object')return o==null?null:o; var r={}; Object.keys(o).sort().forEach(function(k){ var v=o[k]; if(typeof v==='number'||typeof v==='string')r[k]=v; }); return r; }; return JSON.stringify({s:pick(f.sewing),c:pick(f.cutting),q:pick(f.qc),p:pick(f.plan)}); }
 function raMissing_(f){ return (f&&f.x&&f.x.missDays||[]).slice(); }
 /* 算一份報告物件（不存、不發） */
@@ -1394,7 +1402,7 @@ function rlProdKey_(wk,type){ return type==='plan'?rlWeekMinus_(wk)+'-plan':wk; 
 function reportLearningRun(nWeeks,tag){
   var hist=rlJson_(RL_HIST_)||{entries:[]}, done=[]; hist.entries=hist.entries||[];
   rlWeeks_(nWeeks||4).forEach(function(wk){ ['eff','plan'].forEach(function(type){ var ref=rlJson_('claude_ref_'+wk+'-'+type+'.json'); if(!ref)return; var rep=dailyReportLoad_(rlProdKey_(wk,type));
-    var stamp=[rep&&rep.generatedAt||'-',ref.generatedAt||ref.updatedAt||ref.createdAt||JSON.stringify(ref.keyFigures||{}).length].join('|'), old=hist.entries.filter(function(e){ return e.week===wk&&e.type===type; })[0]; if(old&&old.stamp===stamp)return;
+    var stamp=[rep&&rep.generatedAt||'-',RL.version,ref.generatedAt||ref.updatedAt||ref.createdAt||JSON.stringify(ref.keyFigures||{}).length].join('|'), old=hist.entries.filter(function(e){ return e.week===wk&&e.type===type; })[0]; if(old&&old.stamp===stamp)return;
     var r=RL.compare(rep,ref), e={week:wk,type:type,score:r.score,figuresOk:r.figuresOk,figuresChecked:r.figuresChecked,gaps:r.gaps.map(function(g){ return g.zh; }).slice(0,8),through:rep&&rep.dataThrough||null,missing:rep&&rep.missing||[],ver:rep&&rep.version||'',at:new Date().toISOString(),stamp:stamp,first:old?(old.first!=null?old.first:old.score):r.score};
     if(tag&&old==null)e.tag=tag; hist.entries=hist.entries.filter(function(x){ return !(x.week===wk&&x.type===type); }); hist.entries.push(e); done.push(wk+'-'+type+' '+(old?old.score+'→':'')+r.score); }); });
   if(done.length){ hist.entries.sort(function(a,b){ return a.type+a.week<b.type+b.week?-1:1; }); hist.ready={eff:RL.ready(hist.entries.filter(function(e){ return e.type==='eff'; })),plan:RL.ready(hist.entries.filter(function(e){ return e.type==='plan'; }))}; hist.updatedAt=new Date().toISOString(); var j=JSON.stringify(hist); saveToDrive(RL_HIST_,j); saveToDrive('daily_report_learning.json',j); }
