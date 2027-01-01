@@ -182,6 +182,7 @@
   }
   /* v1.3 接下來到布：ERP 採購單推算（PSJERP 推上來的 fabriceta），一張採購單一列 */
   function etaCard(B) {
+    var N = function (v) { return Math.round(num(v)).toLocaleString('en-US'); }, esc = function (t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
     var R = (B.etaRows || []).filter(function (r) { return r && r.status === 'est' && r.eta; }); if (!R.length) return '';
     var by = {}; R.forEach(function (r) { var k = r.po + '|' + r.eta, o = by[k] || (by[k] = { po: r.po, ship: r.ship, eta: r.eta, late: r.late, q: {}, n: 0, mats: [], st: {} }); var u = r.unit || ''; o.q[u] = (o.q[u] || 0) + num(r.open); o.n++; o.mats.push(r.material + ' ' + r.color); Object.keys(r.cons || {}).forEach(function (s) { o.st[canon(s)] = 1; }); });
     var L = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return a.eta < b.eta ? -1 : a.eta > b.eta ? 1 : a.po < b.po ? -1 : 1; }), dd = B.etaMeta && B.etaMeta.shipToFactoryDays;
