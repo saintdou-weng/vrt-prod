@@ -11,3 +11,13 @@ out=('/* ═══ GAS 檔 v412_compact_daily_report（2027-01-01，build_report
  +"function checkDrV448(){ console.log('DR', DR.version, 'global', VRTDailyReport.version, 'same', DR===VRTDailyReport); }\n"
  +rd(H,'v450_report_auto_block.gs'))
 open(os.path.join(H,'v450_paste_v412_compact_daily_report.gs'),'w',encoding='utf-8').write(out);print(len(out))
+# 第二份：v445_aps_block（AI 排單比對＋到廠推算）
+aps=rd(H,'v445_aps_block.gs');tail=aps[aps.index('function apsText_'):]
+a="var B=VRTAPS.build({sewing:sew,plan:data.prodplan||[],styles:[],today:today,from:VRTAPS.addD(today,-80)});"
+assert tail.count(a)==1
+tail=tail.replace(a,"""/* 2027-01-01：PSJERP 每天由 ERP 採購單推算的到廠日（tool=fabriceta）；排單表備註有寫料況的以備註為準 */
+  var eta=[]; try{ eta=VRTFabricEta.forAps(drRowsMonths_('fabriceta',['all'],[today.slice(0,7)]).rows); }catch(e){ console.warn('fabriceta skipped: '+e); }
+  var B=VRTAPS.build({sewing:sew,plan:data.prodplan||[],styles:[],today:today,from:VRTAPS.addD(today,-80),fabric:eta});""")
+out2=('/* ═══ GAS 檔 v445_aps_block（2027-01-01，build_report_pack.py 產生）＝ vrt-aps-v1.js 1.3 ＋ vrt-fabric-eta-v1.js 1.0 ＋ 日週報後面那一則「AI 排單比對」。關掉：指令碼屬性 APS_REPORT=0 ═══ */\n'
+ +rd(R,'vrt-aps-v1.js')+rd(R,'vrt-fabric-eta-v1.js')+tail)
+open(os.path.join(H,'v450_paste_v445_aps_block.gs'),'w',encoding='utf-8').write(out2);print(len(out2))
