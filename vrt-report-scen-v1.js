@@ -51,11 +51,13 @@
 
   /* ── planOutlook（11/11 報告第六節的規格）：各組剩多少、照表與保守估兩個完工日（扣假期）、件數＋標準工時、
         假期前後空檔、交期對出櫃、排單表資料檢查。全部由排單列、車縫實績、客戶統計、出貨表算出。 ── */
-  const normSty=v=>String(v||'').replace(/[\s\-_\/]/g,'').toUpperCase();
+  const normSty=v=>DR.styleKey?DR.styleKey(v):String(v||'').replace(/[\s\-_\/]/g,'').toUpperCase();
   const wdList=(a,b)=>{const o=[];for(let d=a;d&&d<=b&&o.length<400;d=addDays(d,1))if(DR.isWorkday(d))o.push(d);return o};
   const nextWd=d=>{let x=d;for(let i=0;i<40&&!DR.isWorkday(x);i++)x=addDays(x,1);return x};
   function planOutlook(data,f){const rows=(data.prodplan||[]).filter(r=>r&&r.line&&num(r.sewingQty)>0&&String(r.style||'').trim());if(!rows.length)return null;
     const sewAll=(data.sewing||[]).filter(r=>r),days=H.sewPick(sewAll);const dataDates=Object.keys(days).sort();const lastData=dataDates[dataDates.length-1]||'';
+    /* 排單表沒填 SMV 的，用車縫日報同一款最近的 SMV 補（只補 0 的，不改表上原有的） */
+    const smvBy={};dataDates.forEach(d=>days[d].forEach(r=>{const v=num(r.smv),k=normSty(r.styleNo||r.style);if(v>0&&k)smvBy[k]=v}));for(let i=0;i<rows.length;i++){if(!(num(rows[i].smv)>0)){const v=smvBy[normSty(rows[i].style)];if(v>0)rows[i]=Object.assign({},rows[i],{smv:v})}}
     const T=f.today||f.end;const from=nextWd(T);const ym=from.slice(0,7);const mEnd=(()=>{let d=ym+'-28';while(addDays(d,1).slice(0,7)===ym)d=addDays(d,1);return d})();
     const lineKey=l=>'L'+lno(l);
     /* 一列一筆（同組同款同色連續的合併） */
@@ -84,6 +86,8 @@
       const emptyPre=preDays.filter(d=>!busy[d]).length,emptyPost=postDays.filter(d=>!busy[d]).length;
       slip+=late;remAll+=rem;hrsAll+=hrs;
       return {line:l,rem:Math.round(rem),hours:Math.round(hrs),planEnd,cautious,late:Math.round(late),items:items.slice(0,3),styles:items.length,emptyPre,emptyPost,noWork:!items.length,lastEnd:runs.filter(r=>r.line===l).reduce((m,r)=>r.end>m?r.end:m,''),uncut:items.filter(z=>z.uncut).reduce((a,z)=>a+z.qty,0)}});
+    /* 整個月表上都沒單的組（例：1 月 11 組併 9 組，L2、L8 沒排）：單獨列，不算進空檔 */
+    const offMonth=out.filter(z=>z.noWork&&!runs.some(r=>r.line===z.line&&r.end>=ym+'-01')).map(z=>z.line);const onl=offMonth.length&&out.length-offMonth.length>=Math.max(6,offMonth.length*2)?out.filter(z=>offMonth.indexOf(z.line)<0):out;const offShow=onl===out?[]:offMonth;
     /* 月排單：件數與標準工時；可用工時＝目前人數×8×剩餘工作天×上月效率 */
     const month=rows.filter(r=>String(r.month||'').slice(0,7)===ym);const mQty=month.reduce((a,r)=>a+num(r.sewingQty),0),mHrs=month.reduce((a,r)=>a+num(r.sewingQty)*num(r.smv)/60,0);
     const eff=(f.months&&f.months.prev&&f.months.prev.eff)||(f.sewing&&f.sewing.eff)||null,mp=(f.sewing&&f.sewing.manpower)||(f.months&&f.months.prev&&f.months.prev.manpower)||0;const wdLeft=preDays.length+postDays.length;
@@ -104,7 +108,7 @@
     return {from,monthEnd:mEnd,month:ym,lastData,dataLagDays:lastData?wdList(addDays(lastData,1),addDays(from,-1)).length:null,pace:Math.round(pace*100),paceBasis,holiday:hol?{name:hol.name,start:hol.start,end:hol.end,days:hol.days}:null,preDays:preDays.length,postDays:postDays.length,
       lines:out,remaining:Math.round(remAll),hours:Math.round(hrsAll),slip:Math.round(slip),slipShare:remAll>0?Math.round(slip/remAll*1000)/10:0,slipLines:out.filter(z=>z.late>0).map(z=>z.line),
       monthQty:Math.round(mQty),monthHours:Math.round(mHrs),availHours:availH,useShare:availH&&hrsAll?Math.round(hrsAll/availH*100):null,
-      emptyPre:out.reduce((a,z)=>a+z.emptyPre,0),emptyPost:out.reduce((a,z)=>a+z.emptyPost,0),idleAfter:out.filter(z=>postDays.length&&z.emptyPost===postDays.length).map(z=>z.line),lineDaysPre:preDays.length*out.length,lineDaysPost:postDays.length*out.length,
+      offMonth:offShow,emptyPre:onl.reduce((a,z)=>a+z.emptyPre,0),emptyPost:onl.reduce((a,z)=>a+z.emptyPost,0),idleAfter:onl.filter(z=>postDays.length&&z.emptyPost===postDays.length).map(z=>z.line),lineDaysPre:preDays.length*onl.length,lineDaysPost:postDays.length*onl.length,
       check:{smvMissing:[...smvMiss].slice(0,6),smvMissingCount:smvMiss.size,dups,finished,undated,unscheduled:Object.values(missAgg).sort((a,b)=>b.qty-a.qty).slice(0,5).map(z=>Object.assign(z,{qty:Math.round(z.qty)})),unscheduledQty:Math.round(Object.values(missAgg).reduce((a,z)=>a+z.qty,0))},
       due:dueList}}
 
@@ -174,6 +178,7 @@
       if(!L){add('noplan',95,'R','沒有排單','這週系統裡沒有 Production Plan 的排單資料，先把排產表匯進來。','load','生管／PMC','匯入最新排產表');return S.sort((a,b)=>b.w-a.w)}
       const AL=x.load||{week:adjLoad(L.week),next:adjLoad(L.next)};const wk=AL.week,nx=AL.next;const PMC='生管／PMC';
       if(hol.length)add('shortWeek',74,'I','放假 '+hol.reduce((a,r)=>a+r.days,0)+' 天','這週放'+holTxt+'，只有 '+N(wk.workdays)+' 個工作天，排單量要照天數看。','load');
+      if(L.week.offPlanLines&&L.week.offPlanLines.length)add('offPlan',48,'A','排單表沒更新 '+L.week.offPlanLines.length+' 組',lsList(L.week.offPlanLines)+' 那週排單表上沒有單，可是日報有在做：排單表沒跟著改，要補回去，不然已做和剩多少會算錯。','check',PMC,'把實際在做的款補回排單表');
       if(wk.workdays>0&&wk.emptyLines.length)add('emptyLines',85,'R','空線 '+wk.emptyLines.length+' 組',lsList(wk.emptyLines)+(f.today&&f.end<f.today?' 那一週表上沒排單（那週已經過了，只供檢討；現在的空檔看最新排單），':' 這週完全沒排單，')+N(wk.emptyLines.length*wk.workdays)+' 組日空著。有布的單先補進去，真的沒料再按組提局部停工。','load',PMC,'有布的單補進空線；無料再提局部停工');
       if(nx&&nx.workdays>0&&nx.emptyLines.length)add('nextEmpty',75,'A','下週未排 '+nx.emptyLines.length+' 組','下週（'+md(nx.start)+'–'+md(nx.end)+'）'+(nx.emptyLines.length===nx.lineCount&&nx.lineCount>1?N(nx.lineCount)+' 組都還沒排':lsList(nx.emptyLines)+' 還沒排，負荷只有 '+P0(nx.pct)+'%')+'，這週內要排完。','load',PMC,'本週內排完下週並確認物料');
       if(wk.pct!=null&&wk.workdays>0){if(wk.pct<TH.loadA&&!wk.emptyLines.length)add('loadLow',82,'R','負荷 '+P0(wk.pct)+'%','這週負荷只有 '+P0(wk.pct)+'%（'+N(wk.sched)+'/'+N(wk.avail)+' 組日），排不滿。','load',PMC,'把有布的單往前拉，補滿空檔');else if(wk.pct>=TH.loadG)add('loadFull',26,'G','負荷 '+P0(wk.pct)+'%','這週排滿：負荷 '+P0(wk.pct)+'%，'+N(wk.lineCount)+' 組、'+N(wk.styles)+' 款、約 '+N(wk.pieces)+' 件。','load')}
@@ -336,7 +341,7 @@
       o.push('📍 '+b('各組做到哪')+'（本週排單｜照表 → 保守估｜剩多少）');
       po.lines.forEach(z=>{const ic=z.noWork?'⚪':z.late>0?'🔴':z.cautious>z.planEnd?'🟡':'🟢';o.push('　<code>'+(z.line+'  ').slice(0,3)+'</code> '+(cells[z.line]?cells[z.line]+' ':'')+(z.noWork?(z.lastEnd?'只排到 '+md(z.lastEnd)+'，之後沒排 ⚪':'表上沒單 ⚪'):md(z.planEnd)+' → '+md(z.cautious)+' '+ic+'・剩 '+N(z.rem)+(z.uncut?'（未裁 '+N(z.uncut)+'）':'')))});
       if(po.holiday)o.push('⛱ '+b('空檔')+'　'+po.holiday.name+'前 '+N(po.emptyPre)+'/'+N(po.lineDaysPre)+' 組日・後 '+N(po.emptyPost)+'/'+N(po.lineDaysPost)+' 組日'+(po.idleAfter.length?'・節後沒單 '+lsList(po.idleAfter):''));
-      else if(po.emptyPre)o.push('⛱ '+b('空檔')+'　到月底 '+N(po.emptyPre)+'/'+N(po.lineDaysPre)+' 組日沒排');return o};
+      else if(po.emptyPre)o.push('⛱ '+b('空檔')+'　到月底 '+N(po.emptyPre)+'/'+N(po.lineDaysPre)+' 組日沒排');if(po.offMonth&&po.offMonth.length)o.push('　'+lsList(po.offMonth)+' 整個月沒排單，不算在空檔裡');return o};
     SEC.due=()=>{const o=[],po=x.po;if(!po||!po.due.length)return o;o.push('🚢 '+b('月底前後交期')+'（未完成｜已入成品倉｜未車）');
       po.due.slice(0,4).forEach(z=>o.push('　'+esc(cut(z.customer,10))+' '+N(z.open)+'｜'+N(z.fg)+'｜'+N(z.notSewn)+(z.overdue?'・逾期 '+N(z.overdue):'')+(z.container?'':' ⚠️沒櫃')));return o};
     SEC.check=()=>{const o=[],po=x.po;if(!po)return o;const c=po.check,it=[];if(c.smvMissingCount)it.push('缺 SMV '+c.smvMissingCount+' 款（'+c.smvMissing.slice(0,3).join('、')+'）');if(c.dups.length)it.push('重複排 '+c.dups.slice(0,2).map(z=>z.style+' '+z.lines.join('／')).join('、'));if(c.finished.length)it.push('做完還在表上 '+c.finished.slice(0,3).map(z=>z.style).join('、'));if(c.undated)it.push('沒填日期 '+c.undated+' 筆');if(c.unscheduled.length)it.push('有交期沒排 '+c.unscheduled.slice(0,3).map(z=>z.style+' '+N(z.qty)).join('、'));
@@ -360,6 +365,6 @@
     const ls=(f.lines||[]).filter(z=>z.eff!=null).slice().sort((a,b)=>lno(a.line)-lno(b.line));if(ls.length<2)return null;
     return {title:md(f.anchor)+' 各組效率 %（綠≥'+TH.lineOk+'　黃≥'+TH.lineLow+'　紅＜'+TH.lineLow+'）',labels:ls.map(z=>LS(z.line)),values:ls.map(z=>Math.round(z.eff*10)/10),tones:ls.map(z=>lineTone(z.eff)),unit:'%'}}
 
-  const CATALOG=['monthClose','recovery','mixPcs','relabel','wipOnly','trimHold','cutSupply','smvNo','smvReview','nodata','partial','otHoliday','shortWeek','stopDays','stopGap','dataMiss','dataMissDay','afterBreak','beforeHoliday','lineCut','lineAdd','absent','manpower','bigSwing','effDown','effUp','effRed','weakLines','allGreen','dayHigh','dayLow','mix','overtime','floorIssue','targetMiss','dualRisk','qcHigh','qcMismatch','qcMissing','needle','wipPile','wipLow','noCut','monthStart','monthEnd','behind','ahead','shipOverdue','shipSoon','fabric','fabricStale','backlogHigh','backlogLow','backlogOk','cmt','noplan','emptyLines','nextEmpty','loadLow','loadFull','gap','attainLow','attainHigh','changeover','nextChange','undated','smvMissing','concentration','dataLag','overCap','underCap','slip','idleAfter','dueNoBox','unscheduled','dupStyle','finishedListed','steady'];
+  const CATALOG=['monthClose','recovery','mixPcs','relabel','wipOnly','trimHold','cutSupply','smvNo','smvReview','nodata','partial','otHoliday','shortWeek','stopDays','stopGap','dataMiss','dataMissDay','afterBreak','beforeHoliday','lineCut','lineAdd','absent','manpower','bigSwing','effDown','effUp','effRed','weakLines','allGreen','dayHigh','dayLow','mix','overtime','floorIssue','targetMiss','dualRisk','qcHigh','qcMismatch','qcMissing','needle','wipPile','wipLow','noCut','monthStart','monthEnd','behind','ahead','shipOverdue','shipSoon','fabric','fabricStale','backlogHigh','backlogLow','backlogOk','cmt','noplan','offPlan','emptyLines','nextEmpty','loadLow','loadFull','gap','attainLow','attainHigh','changeover','nextChange','undated','smvMissing','concentration','dataLag','overCap','underCap','slip','idleAfter','dueNoBox','unscheduled','dupStyle','finishedListed','steady'];
   g.VRTReportScen={version:VERSION,extras,scenarios,render,chart,todoLines,adjLoad,CATALOG,classifyRemark};
 })(typeof window!=='undefined'?window:globalThis);

@@ -46,6 +46,9 @@
       if(num(r.pieces)<=0){if(num(r.workers)>0||num(r.attendedMinutes)>0){const z=zero[d]=zero[d]||{norm:[],target:[],dpo:[]};z[src].push(r)}return}
       const x=byDay[d]=byDay[d]||{norm:[],target:[],dpo:[]};x[src].push(r)});const out={};Object.keys(byDay).forEach(d=>{const x=byDay[d];const src=x.norm.length?'norm':x.target.length?'target':'dpo';const pick=x[src].slice();
       const z=zero[d]&&zero[d][src];if(z&&z.length){const has={};pick.forEach(r=>{has[String(r.lineNo||'').replace(/\D/g,'')]=1});const add={};z.forEach(r=>{const k=String(r.lineNo||'').replace(/\D/g,'');if(k&&!has[k]&&!add[k]){add[k]=1;pick.push(r)}})}out[d]=pick});return out}
+  /* v2.4 款號去色碼（排單寫 RES1200BK、日報寫 RES1200）：和 vrt-aps-v1.js 的 canon 同一套規則 */
+  const CLR_RX=/^(.*\d.*?)(?:WHITE|BLACK|ORANGE|NAVY|GREY|BLAK|WHT|BLK|NVY|NBL|WBL|LBL|CBL|RBL|RED|TAN|LGY|MGY|DGY|GRY|LNV|JGR|MRN|KHA|GLD|SGN|FGN|HGN|SWD|TEL|BRN|PNK|ORG)(MHSP|MHS|MH|SP|SH\d*|HS\d*|S|VR|SM|MD|LG|XL|[2-6]XL)?$/;
+  function styleKey(v){let k=String(v==null?'':v).toUpperCase().replace(/[^A-Z0-9]/g,'');if(!k)return k;if(/^TO52/.test(k))k='T052'+k.slice(4);let m=k.match(/^(RES\d{4})[A-Z]{2}$/)||k.match(/^(LS\d{4})(?:WH|RD|TN|BK|NB|BL|GY)$/)||k.match(/^(T052S\d{3}R)(?:WH|BK|PE|IV)$/)||k.match(/^(\d{3})WPL$/)||k.match(/^WPL(\d{3})$/)||k.match(/^(3269S)WH$/);if(m)return m[1];m=k.match(CLR_RX);if(m&&m[1].length>=3){const s=m[2]||'';return m[1]+(/^(VR|SM|MD|LG|XL|[2-6]XL)$/.test(s)?'':s)}return k}
   function famOf(r){const t=String(r.productType||r.product||r.typeOfProduct||'').toUpperCase();if(/NAPKIN|餐巾/.test(t))return 'NAPKIN';if(/TOP|TABLE|桌布|台布/.test(t))return 'TOP';if(/APRON|圍裙/.test(t))return 'APRON';if(/GARMENT|COVERALL|成衣|SHIRT|PANT/.test(t))return 'GARMENT';return r.section==='Garment'?'GARMENT':r.section==='Apron'?'APRON':'OTHER'}
   const isGRS=st=>/-RC\b|RC$|-RC-/i.test(String(st||''));
   function sewAgg(rows){const o={pieces:0,garment:0,apron:0,other:0,rows:0,prodMin:0,attMin:0,w:0,effW:0,cartons:0,lines:{},styles:{},days:{},fam:{},grs:{pieces:0,prodMin:0}};
@@ -185,6 +188,10 @@
     const week=weekLoading(runs,P.start,P.end,lines),prevW=weekLoading(runs,prev.start,prev.end,lines),next=weekLoading(runs,addDays(P.end,1),addDays(P.end,7),lines);
     /* plan vs actual by line for this week (schedule exposure, pro-rata by working days; NOT a verified balance) */
     const sewLine={};Object.keys(sewDays).filter(d=>d>=P.start&&d<=P.end).forEach(d=>sewDays[d].forEach(r=>{const l=String(r.lineNo||'');const k=lines.find(x=>lineNo(x)===lineNo(l))||l;sewLine[k]=(sewLine[k]||0)+num(r.pieces)}));
+    /* v2.4：那一週已經過完，排單表沒寫但日報有在做的天，不算空線／空檔（W52：L2、L5、L6、L9、L11 表上停在 12/18，實際六天都在做） */
+    week.offPlanLines=[];if(P.end<today){const did={};Object.keys(sewDays).filter(d=>d>=P.start&&d<=P.end).forEach(d=>sewDays[d].forEach(r=>{if(num(r.pieces)>0){const n=lineNo(r.lineNo);(did[n]=did[n]||{})[d]=1}}));
+      week.lines.forEach(L=>{const w=did[lineNo(L.line)]||{},hit=L.gaps.filter(d=>w[d]);if(!hit.length)return;if(L.empty)week.offPlanLines.push(L.short);L.offPlanDays=hit.length;L.gaps=L.gaps.filter(d=>!w[d]);L.gapDays=L.gaps.length;L.scheduledDays+=hit.length;L.empty=L.scheduledDays===0});
+      week.scheduledLineDays=week.lines.reduce((s2,L)=>s2+L.scheduledDays,0);week.gapLineDays=week.lines.reduce((s2,L)=>s2+L.gapDays,0);week.loadingPct=week.availableLineDays?Math.round(week.scheduledLineDays/week.availableLineDays*1000)/10:null;week.emptyLines=week.lines.filter(L=>L.empty).map(L=>L.short);week.gapLines=week.lines.filter(L=>!L.empty&&L.gapDays>0).map(L=>L.short+' '+L.gapDays+'天')}
     week.lines.forEach(L=>{L.actual=sewLine[L.line]||0;L.attainment=L.pieces>0?Math.round(L.actual/L.pieces*1000)/10:null});
     const actual=Object.values(sewLine).reduce((s2,v)=>s2+v,0);
     /* month concentration */
@@ -778,5 +785,5 @@
 
   /* v2.3：已存好的週報事實（Drive daily_report_<週>.json 的 facts）用新規則重新判斷資料缺口、要處理、結論與開頭情境；數字不重算 */
   function reassess(f){if(!f||f.kind==='plan'||f.period!=='week')return f;f.dataGap=dataGap(f);f.anomalies=anomalies(f);f.conclusion=f.dataGap&&f.dataGap.thin?dataGapConclusion(f):conclusion(f);f.scenarios=scenarios(f);f.version=VERSION;return f}
-  g.VRTDailyReport={version:VERSION,reassess,dataGap,TH,STYLE_GUIDE,STYLE_ZH,HOLIDAYS_KH,FACTORY_CAL,FULL_STOP,famOf,compute,render,renderStory,renderV13,aiHtml,holidayRuns,isWorkday,renderCompact,aiPrompt,checkAiText,checkNumbersAgainstText,docHtml,zhCount,helpers:{sewPick,sewAgg,cutAgg,qcPick,qcAgg,chgAgg,anyDate,addDays,dayKey,dowMon0,isoWeekKey,N,pct,esc,planRuns,weekLoading,lineShort}};
+  g.VRTDailyReport={version:VERSION,reassess,dataGap,TH,STYLE_GUIDE,STYLE_ZH,HOLIDAYS_KH,FACTORY_CAL,FULL_STOP,famOf,styleKey,compute,render,renderStory,renderV13,aiHtml,holidayRuns,isWorkday,renderCompact,aiPrompt,checkAiText,checkNumbersAgainstText,docHtml,zhCount,helpers:{sewPick,sewAgg,cutAgg,qcPick,qcAgg,chgAgg,anyDate,addDays,dayKey,dowMon0,isoWeekKey,N,pct,esc,planRuns,weekLoading,lineShort}};
 })(typeof window!=='undefined'?window:globalThis);
