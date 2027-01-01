@@ -365,16 +365,17 @@ body{background:var(--bg);color:var(--t1);font-family:var(--ui);min-height:100vh
 </style>
 <div id="pane-daily" class="pane">
   <div class="drbar">
-    <select id="drPeriod" onchange="drPeriodChange()" title="日報／效率週報（含換針零件）／排單週報（負荷、換款、空檔，不含機修）"><option value="day">📰 日報 Daily</option><option value="week">📅 效率週報 Efficiency weekly</option><option value="plan">📋 排單週報 Loading weekly</option></select><select id="drLang" onchange="drLangChange()" title="Telegram 文字版語言"><option value="zh">中文</option><option value="both">中＋英</option></select>
-    <span style="font-size:12px;color:var(--t2)">日期 Date</span><select id="drDate" onchange="drShow(this.value)"></select>
-    <button class="drbtn pri" id="drGen" onclick="drGenerate(document.getElementById('drDate').value,{force:true,period:document.getElementById('drPeriod').value==='day'?'day':'week',kind:document.getElementById('drPeriod').value==='plan'?'plan':'eff'})">⟳ 產生／重新生成</button>
+    <select id="drPeriod" onchange="drPeriodChange()" title="日報／效率週報（含換針零件）／排單週報（負荷、換款、空檔，不含機修）"><option value="day">📰 日報 Daily</option><option value="week">📅 效率週報 Efficiency weekly</option><option value="plan">📋 排單週報 Loading weekly</option><option value="deptday">🏭 各部門日報 Departments daily</option><option value="deptweek">🏭 各部門週報 Departments weekly</option></select><select id="drLang" onchange="drLangChange()" title="Telegram 文字版語言"><option value="zh">中文</option><option value="both">中＋英</option></select>
+    <span style="font-size:12px;color:var(--t2)">日期 Date</span><select id="drDate" onchange="drDateChange(this.value)"></select>
+    <button class="drbtn pri" id="drGen" onclick="if(/^dept/.test(document.getElementById('drPeriod').value)){drDeptCalc();return}drGenerate(document.getElementById('drDate').value,{force:true,period:document.getElementById('drPeriod').value==='day'?'day':'week',kind:document.getElementById('drPeriod').value==='plan'?'plan':'eff'})">⟳ 產生／重新生成</button>
     <button class="drbtn" id="drSend" onclick="drSend()">✈️ 推到 Telegram</button>
     <button class="drbtn" id="drWord" onclick="drWord()">📄 匯出 Word</button>
     <button class="drbtn" id="drAi" onclick="drAi()">🤖 AI 文字版（Claude）</button>
     <button class="drbtn" onclick="drCopy()">📋 複製</button>
     <span id="drStatus" style="font-size:11px;color:var(--t2)"></span>
   </div>
-  <div class="drgrid">
+  <div id="drDept" class="card" style="display:none;padding:14px"></div>
+  <div class="drgrid" id="drGrid">
     <div>
       <div class="card">
         <div class="chdr"><div class="ctit">📰 生產日報 Daily production report</div><span id="drHead" style="font-size:11px;color:var(--t2)"></span></div>
@@ -1240,6 +1241,7 @@ function go(name,el){
   if(name==='aps')apsOpen();
 }
 /* 🤖 AI 排單比對（vrt-aps-v1.js）：資料一變就重算；網址加 #aps 直接開這一頁 */
+window.addEventListener('load',()=>{if(/^#dept/.test(location.hash))setTimeout(()=>{const b=document.getElementById('tb-daily');if(b)b.click()},800)});
 window.addEventListener('load',()=>{if(location.hash==='#aps')setTimeout(()=>{const b=document.getElementById('tb-aps');if(b)b.click()},800)});
 /* v4.49（11/27）AI 預排加物料：布料 PO 到廠（PO 交期中心的 vrt_pocc_fabric_po_v1）＋客戶統計明細（裁片 WIP、交期） */
 let APS_X=null;function apsIdb(name,store,key){return new Promise(res=>{try{const q=indexedDB.open(name);q.onupgradeneeded=e=>{try{e.target.transaction.abort()}catch(_){}res(null)};q.onerror=()=>res(null);q.onsuccess=e=>{const db=e.target.result;try{if(!db.objectStoreNames.contains(store)){db.close();return res(null)}const o=db.transaction(store,'readonly').objectStore(store),r=key===undefined?o.getAll():o.get(key);r.onsuccess=()=>{res(r.result==null?null:r.result);db.close()};r.onerror=()=>{res(null);db.close()}}catch(_){try{db.close()}catch(__){}res(null)}}}catch(_){res(null)}})}
@@ -1474,7 +1476,7 @@ window.addEventListener('DOMContentLoaded',()=>loadAll());
 <script src="vrt-report-style-v1.js?v=20261223.1"></script>
 <script src="vrt-schedule-variance-v1.js?v=20261226.a"></script>
 <script src="vrt-schedule-learning-v1.js?v=20261208.1"></script>
-<script src="vrt-aps-v1.js?v=20270101c"></script><script src="vrt-fabric-eta-v1.js?v=20270101b"></script>
+<script src="vrt-aps-v1.js?v=20270101c"></script><script src="vrt-fabric-eta-v1.js?v=20270101b"></script><script src="vrt-dept-report-v1.js?v=20270102"></script>
 <script>
 /* ═══ v4.16 D1 生產日報 Daily production report — numbers computed by code (vrt-daily-report-v1.js), AI only rewrites text ═══ */
 (function(){
@@ -1504,7 +1506,16 @@ window.addEventListener('DOMContentLoaded',()=>loadAll());
   window.drLangChange=function(){try{localStorage.setItem('vrt:dr:lang',curLang())}catch(_){}if(DR_CUR)render(DR_CUR)};try{const l=localStorage.getItem('vrt:dr:lang');if(l&&$('drLang'))$('drLang').value=l}catch(_){}
   const weekKeys=()=>{const H=VRTDailyReport.helpers;const seen=new Set(),out=[];sewDates().forEach(d=>{const k=H.isoWeekKey(d);if(!seen.has(k)){seen.add(k);out.push({key:k,anchor:d})}});return out};
   const keyLabel=x=>x.local===false?x.date+' ☁':x.date;
-  window.drPeriodChange=function(){fillDates();const d=$('drDate').value;if(d)drShow(d)};
+  /* 2027-01-02 生產各部門日報／週報：雲端 deptReportTrigger 每天、每週產生（daily_report_dept-*.json），這裡讀同一份；「重算」用現在的雲端資料直接算，不存不發 */
+  const isDept=()=>/^dept/.test(($('drPeriod')||{}).value||'');let DEPT_IDX=null;
+  async function deptOpen(sel){const on=isDept();$('drDept').style.display=on?'':'none';$('drGrid').style.display=on?'none':'';['drSend','drWord','drAi'].forEach(i=>{const b=$(i);if(b)b.style.display=on?'none':''});if(!on)return false;const wk=$('drPeriod').value==='deptweek';
+    if(!DEPT_IDX){status('⏳ 讀取各部門報告…');try{const d=await call({action:'dailyReportGet',date:'deptindex'});DEPT_IDX=(d&&d.report&&d.report.keys)||[]}catch(_){DEPT_IDX=[]}status('')}
+    const ks=DEPT_IDX.filter(k=>/W\d{2}$/.test(k)===wk).sort().reverse();$('drDate').innerHTML=ks.map(k=>'<option value="'+k+'">'+k+' ✓</option>').join('')||'<option value="">（還沒有，按「產生」直接算）</option>';if(sel)$('drDate').value=sel;const k=$('drDate').value;if(k)await deptShow(k);else await deptCalc();return true}
+  async function deptShow(k){const el=$('drDept');el.innerHTML='⏳ 讀取…';try{const d=await call({action:'dailyReportGet',date:'dept-'+k});if(d&&d.report&&d.report.facts){el.innerHTML=VRTDept.html(d.report.facts)+'<div style="font-size:11px;opacity:.7;margin-top:8px">產生 '+esc2(String(d.report.generatedAt||'').slice(0,16).replace('T',' '))+'</div>';return}}catch(e){console.warn('[dept]',e.message)}el.textContent='讀不到這一份，按「產生／重新生成」直接算。'}
+  const esc2=t=>String(t==null?'':t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+  async function deptCalc(){const el=$('drDept'),wk=$('drPeriod').value==='deptweek',k=$('drDate').value;let a=TODAY;if(k){if(wk){const m=k.match(/^(\d{4})-W(\d{2})$/),j=new Date(Date.UTC(+m[1],0,4));a=new Date(j.getTime()-((j.getUTCDay()+6)%7)*864e5+(+m[2]-1)*6048e5).toISOString().slice(0,10)}else a=k}else if(wk)a=VRTDailyReport.helpers.addDays(TODAY,-7);
+    el.innerHTML='⏳ 讀雲端各部門資料，約 20–40 秒…';try{const o={period:wk?'week':'day',anchor:a,today:TODAY},D=await VRTDept.load(gasUrl(),o);window.__deptF=VRTDept.facts(D,o);el.innerHTML=VRTDept.html(window.__deptF)+'<div style="font-size:11px;opacity:.7;margin-top:8px">剛剛用雲端資料算的（沒有存、沒有發）'+(D.bad&&D.bad.length?'・讀不到：'+esc2(D.bad.join('、')):'')+'</div>'}catch(e){el.textContent='算不出來：'+e.message}}
+  window.drPeriodChange=function(){if(isDept()){deptOpen();return}deptOpen();fillDates();const d=$('drDate').value;if(d)drShow(d)};
   function fillDates(sel){const mode=curMode();const have=new Set(DR_INDEX.map(x=>x.date));let all;
     if(mode!=='day'){const suf=mode==='plan'?'-plan':'';const wk=weekKeys().slice(0,30).map(w=>w.key+suf);all=[...new Set(wk.concat(DR_INDEX.filter(x=>modeOfKey(x.date)===mode).map(x=>x.date)))].sort().reverse().slice(0,60)}
     else{const ds=sewDates().slice(0,60);all=[...new Set(ds.concat(DR_INDEX.filter(x=>modeOfKey(x.date)==='day').map(x=>x.date)))].sort().reverse().slice(0,90)}
@@ -1520,7 +1531,8 @@ window.addEventListener('DOMContentLoaded',()=>loadAll());
     const tone=v=>v>=85?'#2E7D32':v>=60?'#F9A825':'#C62828',esc=t=>String(t==null?'':t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
     const blk=(t,name)=>{const L=E.filter(e=>e.type===t).sort((a,b)=>a.week<b.week?-1:1).slice(-10);if(!L.length)return '';return '<div style="margin-top:8px"><b>'+name+'</b>'+L.map(e=>'<div style="display:flex;align-items:center;gap:8px;margin-top:5px;font-size:13px"><span style="width:70px;flex:none">'+esc(e.week.replace(/^\d{4}-/,''))+'</span><div style="flex:1;max-width:320px;height:12px;border-radius:6px;background:#e5e7eb;overflow:hidden"><div style="height:100%;width:'+Math.max(2,Math.min(100,e.score))+'%;background:'+tone(e.score)+'"></div></div><b style="width:36px">'+e.score+'</b><span style="color:var(--t2);font-size:12px">'+(e.first!=null&&e.first!==e.score?'原本 '+e.first+'・':'')+'數字對 '+e.figuresOk+'/'+e.figuresChecked+'</span></div>'+(e.gaps&&e.gaps.length?'<div style="margin-left:78px;font-size:12px;color:var(--t2);line-height:1.5">差在：'+esc(e.gaps.slice(0,3).join('；'))+'</div>':'')).join('')+'</div>'};
     el.innerHTML='<div class="chdr"><div class="ctit">📈 週報分數走勢</div><span style="font-size:11px;color:var(--t2)">'+esc(String(d.report.updatedAt||'').slice(0,10))+'</span></div><div style="padding:4px 14px 14px"><div style="font-size:12px;color:var(--t2)">平台自動寫的週報，跟 Claude 那份比：數字對不對 50 分、資料齊不齊 15 分、寫法和格式 35 分。🟢 85 以上　🟡 60–84　🔴 60 以下</div>'+blk('eff','📅 效率週報')+blk('plan','📋 排單週報')+'</div>';el.style.display=''}catch(e){console.warn('[daily] learning',e.message)}}
-  window.drOpenTab=async function(){if(!SEW.length&&!CUT.length){status('資料尚未載入');return}await cloudIndex();await refreshIndex();fillDates();const d=$('drDate').value;if(d)await drShow(d);cloudUsage();drLearnLoad()};
+  window.drOpenTab=async function(){if(isDept()||/^#dept/.test(location.hash)){if(!isDept())$('drPeriod').value=/week/.test(location.hash)?'deptweek':'deptday';await cloudIndex();await refreshIndex();await deptOpen(decodeURIComponent((location.hash.split('=')[1])||''));return}if(!SEW.length&&!CUT.length){status('資料尚未載入');return}await cloudIndex();await refreshIndex();fillDates();const d=$('drDate').value;if(d)await drShow(d);cloudUsage();drLearnLoad()};
+  window.drDateChange=v=>isDept()?deptShow(v):drShow(v);window.drDeptCalc=deptCalc;
   window.drShow=async function(date){if(!date)return;let rep=await drGet(date);/* 2027-01-01：雲端會隨資料自動重算，雲端比較新就換雲端那份 */const cNew=DR_CLOUD[date]&&rep&&String(DR_CLOUD[date].generatedAt||'')>String(rep.generatedAt||'');if((!rep||cNew)&&DR_CLOUD[date]&&gasUrl()){try{const d=await call({action:'dailyReportGet',date});if(d&&d.ok&&d.report){rep=d.report;await drPut(rep)}}catch(_){}}
     if(!rep){DR_CUR=null;$('drText').textContent='（'+date+' 尚未產生，按「產生」）';$('drKv').innerHTML='';$('drMeta').textContent='';$('drHead').textContent='';$('drAiBox').style.display='none';$('drDate').value=date;renderHist();return}
     DR_CUR=rep;const mode=modeOfKey(date);if($('drPeriod')&&$('drPeriod').value!==mode){$('drPeriod').value=mode;fillDates(date)}$('drDate').value=date;render(rep);renderHist()};
