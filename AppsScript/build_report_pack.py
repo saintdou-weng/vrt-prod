@@ -21,3 +21,7 @@ tail=tail.replace(a,"""/* 2027-01-01：PSJERP 每天由 ERP 採購單推算的�
 out2=('/* ═══ GAS 檔 v445_aps_block（2027-01-01，build_report_pack.py 產生）＝ vrt-aps-v1.js 1.3 ＋ vrt-fabric-eta-v1.js 1.0 ＋ 日週報後面那一則「AI 排單比對」。關掉：指令碼屬性 APS_REPORT=0 ═══ */\n'
  +rd(R,'vrt-aps-v1.js')+rd(R,'vrt-fabric-eta-v1.js')+tail)
 open(os.path.join(H,'v450_paste_v445_aps_block.gs'),'w',encoding='utf-8').write(out2);print(len(out2))
+
+# 第三份：v451_dept_report（各部門日週報）
+out3=rd(R,'vrt-dept-report-v1.js')+rd(H,'v451_dept_report_block.gs')
+open(os.path.join(H,'v451_paste_dept_report.gs'),'w',encoding='utf-8').write(out3);print(len(out3))
