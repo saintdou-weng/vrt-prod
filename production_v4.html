@@ -371,7 +371,7 @@ body{background:var(--bg);color:var(--t1);font-family:var(--ui);min-height:100vh
     <button class="drbtn" id="drSend" onclick="drSend()">✈️ 推到 Telegram</button>
     <button class="drbtn" id="drWord" onclick="drWord()">📄 匯出 Word</button>
     <button class="drbtn" id="drAi" onclick="drAi()">🤖 AI 文字版（Claude）</button>
-    <button class="drbtn" onclick="drCopy()">📋 複製</button>
+    <button class="drbtn" id="drCopyB" onclick="drCopy()">📋 複製</button>
     <span id="drStatus" style="font-size:11px;color:var(--t2)"></span>
   </div>
   <div id="drDept" class="card" style="display:none;padding:14px"></div>
@@ -1476,7 +1476,7 @@ window.addEventListener('DOMContentLoaded',()=>loadAll());
 <script src="vrt-report-style-v1.js?v=20261223.1"></script>
 <script src="vrt-schedule-variance-v1.js?v=20261226.a"></script>
 <script src="vrt-schedule-learning-v1.js?v=20261208.1"></script>
-<script src="vrt-aps-v1.js?v=20270101c"></script><script src="vrt-fabric-eta-v1.js?v=20270101b"></script><script src="vrt-dept-report-v1.js?v=20270102b"></script>
+<script src="vrt-aps-v1.js?v=20270101c"></script><script src="vrt-fabric-eta-v1.js?v=20270101b"></script><script src="vrt-dept-report-v1.js?v=20270102c"></script>
 <script>
 /* ═══ v4.16 D1 生產日報 Daily production report — numbers computed by code (vrt-daily-report-v1.js), AI only rewrites text ═══ */
 (function(){
@@ -1508,7 +1508,7 @@ window.addEventListener('DOMContentLoaded',()=>loadAll());
   const keyLabel=x=>x.local===false?x.date+' ☁':x.date;
   /* 2027-01-02 生產各部門日報／週報：雲端 deptReportTrigger 每天、每週產生（daily_report_dept-*.json），這裡讀同一份；「重算」用現在的雲端資料直接算，不存不發 */
   const isDept=()=>/^dept/.test(($('drPeriod')||{}).value||'');let DEPT_IDX=null;
-  async function deptOpen(sel){const on=isDept();$('drDept').style.display=on?'':'none';$('drGrid').style.display=on?'none':'';['drSend','drWord','drAi'].forEach(i=>{const b=$(i);if(b)b.style.display=on?'none':''});if(!on)return false;const wk=$('drPeriod').value==='deptweek';
+  async function deptOpen(sel){const on=isDept();$('drDept').style.display=on?'':'none';$('drGrid').style.display=on?'none':'';['drSend','drWord','drAi','drCopyB'].forEach(i=>{const b=$(i);if(b)b.style.display=on?'none':''});if(!on)return false;const wk=$('drPeriod').value==='deptweek';
     if(!DEPT_IDX){status('⏳ 讀取各部門報告…');try{const d=await call({action:'dailyReportGet',date:'deptindex'});DEPT_IDX=(d&&d.report&&d.report.keys)||[]}catch(_){DEPT_IDX=[]}status('')}
     const ks=DEPT_IDX.filter(k=>/W\d{2}$/.test(k)===wk).sort().reverse();$('drDate').innerHTML=ks.map(k=>'<option value="'+k+'">'+k+' ✓</option>').join('')||'<option value="">（還沒有，按「產生」直接算）</option>';if(sel)$('drDate').value=sel;const k=$('drDate').value;if(k)await deptShow(k);else await deptCalc();return true}
   async function deptShow(k){const el=$('drDept');el.innerHTML='⏳ 讀取…';try{const d=await call({action:'dailyReportGet',date:'dept-'+k});if(d&&d.report&&d.report.facts){el.innerHTML=VRTDept.html(d.report.facts)+'<div style="font-size:11px;opacity:.7;margin-top:8px">產生 '+esc2(String(d.report.generatedAt||'').slice(0,16).replace('T',' '))+'</div>';return}}catch(e){console.warn('[dept]',e.message)}el.textContent='讀不到這一份，按「產生／重新生成」直接算。'}

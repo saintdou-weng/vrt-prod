@@ -54,7 +54,7 @@
       var q = pcs(X.rows), po = sum(X.rows, function (r) { return r.pos; }), head = X.rows.length ? '新接 ' + N(po) + ' 張單・' + N(q) + ' 件' + cmp(q, pcs(X.prev)) : '這週沒有新單';
       if (X.rows.length) { var c = custTxt(X.rows); if (c) L.push('客戶：' + c); }
       if (M.length) L.push(Number(mo.slice(5)) + ' 月到 ' + md(W ? (X.date || B) : X.date) + ' 共接 ' + N(pcs(M)) + ' 件');
-      if (ov.balanceQty || ov.openOrder) L.push('還沒交 ' + N(ov.balanceQty || ov.openOrder) + ' 件' + (ov.noFabric ? '・其中沒布 ' + N(ov.noFabric) : '') + '（客戶統計 ' + md(cs.snapshotDate) + '）');
+      if (num(ov.actualNotSewn)) L.push('還沒車 ' + N(ov.actualNotSewn) + ' 件' + (ov.noFabric ? '・其中沒布 ' + N(ov.noFabric) : '') + '（客戶統計 ' + md(cs.snapshotDate) + '）');
       put('ord', { date: X.date, head: head, lines: L, empty: W && !X.rows.length, state: X.date ? 'ok' : 'none' }); })();
 
     /* ── 排單 ── */
