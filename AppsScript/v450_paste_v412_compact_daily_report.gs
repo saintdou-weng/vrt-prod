@@ -1339,6 +1339,10 @@ function checkDrV448(){ console.log('DR', DR.version, 'global', VRTDailyReport.v
    · 評分：有 Claude 範本（claude_ref_<週>-<eff|plan>.json）的週，報告或範本一變就重新打分，寫 report_learning_history.json
      和 daily_report_learning.json（網頁「📰 生產日報」讀這份畫分數走勢）。 */
 var RL = VRTReportLearn;
+/* 同一次執行裡，同一個雲端分區只讀一次（實測讀一次要近 2 分鐘；日報、上週、上上週、AI 排單比對都用到同樣幾個月） */
+var RA_BK_ = {}, RA_MF_ = {};
+function drRowsMonths_(tool,prefixes,months){ var m=tool in RA_MF_?RA_MF_[tool]:(RA_MF_[tool]=readSmartManifest_(tool)); if(!m)return {rows:[],manifest:null}; var rows=[], keys=prefixes[0]==='all'?Object.keys(m.buckets):[].concat.apply([],months.map(function(mm){ return bucketKeysFor_(prefixes,mm); })).filter(function(k){ return m.buckets[k]; });
+  keys.forEach(function(k){ var n=smartBucketName_(tool,m.buckets[k].source,k); if(!(n in RA_BK_)){ var raw=loadFromDrive(n); RA_BK_[n]=raw||'[]'; } JSON.parse(RA_BK_[n]).forEach(function(r){ rows.push(r); }); }); return {rows:rows,manifest:m}; }
 var RA_TOOLS_ = ['sewing','cutting','qc','prodplan'];
 function raManifestSig_(){ return RA_TOOLS_.map(function(t){ var m=null; try{ m=readSmartManifest_(t); }catch(e){} if(!m)return t+':-'; var b=m.buckets||{}; var s=JSON.stringify([m.revision||'',Object.keys(b).sort().map(function(k){ var x=b[k]||{}; return [k,x.hash||'',x.count||0,x.source||'']; })]); return t+':'+Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5,s)).slice(0,10); }).join('|'); }
 function raFigSig_(f){ f=f||{}; var pick=function(o){ if(!o||typeof o!=='object')return o==null?null:o; var r={}; Object.keys(o).sort().forEach(function(k){ var v=o[k]; if(typeof v==='number'||typeof v==='string')r[k]=v; }); return r; }; return JSON.stringify({s:pick(f.sewing),c:pick(f.cutting),q:pick(f.qc),p:pick(f.plan)}); }
