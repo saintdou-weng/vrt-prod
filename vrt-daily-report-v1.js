@@ -60,8 +60,8 @@
       const D=o.days[d]=o.days[d]||{date:d,pieces:0,cartons:0,prodMin:0,attMin:0,w:0,effW:0,lineW:{}};D.pieces+=p;D.cartons+=num(r.cartons);D.prodMin+=pm;D.attMin+=am;if(w>0&&e>0){D.w+=w;D.effW+=w*e}if(w>0)D.lineW[ln]=Math.max(D.lineW[ln]||0,w)});
     /* v2.4：一週裡有的天日報帶分鐘數、有的天只有人數＋效率（W51 只有 12/14 有分鐘 → 整週效率變成那一天的 29%）。
        兩種混在一起時，沒有分鐘的天用 人數×8 小時 換成分鐘再加權；全部同一種時算法不變。 */
-    const mixEff=list=>{const has=list.some(q=>q.am>0),no=list.some(q=>!(q.am>0)&&q.w>0);if(!has||!no)return null;let P=0,A=0;list.forEach(q=>{if(q.am>0){P+=q.pm;A+=q.am}else if(q.w>0){A+=q.w*480;P+=q.ew*4.8}});return A>0?P/A*100:null};
-    const mixDay=mixEff(Object.values(o.days).map(D=>({pm:D.prodMin,am:D.attMin,w:D.w,ew:D.effW})));
+    const mixEff=list=>{const has=list.some(q=>q.am>0),no=list.some(q=>!(q.am>0)&&q.w>0);if(!has||!no)return null;let P=0,A=0;list.forEach(q=>{if(q.am>0){P+=q.pm;A+=q.am}else if(q.w>0){A+=q.w*480;P+=q.ew*4.8}});if(A>0)list.sum=[P,A];return A>0?P/A*100:null};
+    const dl=Object.values(o.days).map(D=>({pm:D.prodMin,am:D.attMin,w:D.w,ew:D.effW})),mixDay=mixEff(dl);if(mixDay!=null){o.prodMin=dl.sum[0];o.attMin=dl.sum[1]}
     o.eff=mixDay!=null?mixDay:o.attMin>0?o.prodMin/o.attMin*100:o.w>0?o.effW/o.w:null;o.effBasis=o.attMin>0?'minutes':o.w>0?'workers':'';
     o.byDay=Object.values(o.days).sort((a,b)=>a.date<b.date?-1:1).map(D=>({date:D.date,dow:DOW_ZH[dowMon0(D.date)],dowEn:DOW_EN[dowMon0(D.date)],pieces:D.pieces,cartons:Math.round(D.cartons*10)/10,manpower:Object.values(D.lineW).reduce((s,v)=>s+v,0),eff:D.attMin>0?D.prodMin/D.attMin*100:D.w>0?D.effW/D.w:null}));
     o.dayCount=o.byDay.length;o.manpower=o.dayCount?o.byDay.reduce((s,d)=>s+d.manpower,0)/o.dayCount:0;
@@ -498,6 +498,8 @@
   const FACTORY_CAL={off:{'2026-09-26':'工廠休假（憲法日調休）','2026-10-09':'亡人節','2026-10-13':'亡人節','2026-10-14':'亡人節','2027-01-02':'和平日（調休）','2027-01-09':'勝利日（調休）'},on:['2026-09-24','2026-10-29','2026-12-29','2027-01-07']};
   /* v2.4（2027-01-01）已登記的全廠停工日（HRA-PAY 停工頁）：只有這些日子才寫「停工」；其他沒有日報的工作天一律寫「日報未收到」 */
   const FULL_STOP={'2026-07-04':1,'2026-07-11':1,'2026-07-18':1,'2026-07-25':1};
+  /* 半停（只停幾組；同 vrt-aps-v1.js 的 SHUT）：這幾天人少、件數少是排定的，不是缺員。之後有新的停工兩邊各加一行 */
+  const PART_STOP=[{a:'2026-12-01',b:'2026-12-05',lines:['L2','L5','L6','L9','L10']},{a:'2026-12-14',b:'2026-12-19',lines:['L1','L3','L4','L7','L8']}];
   const baseOff=()=>{const o=Object.assign({},HOLIDAYS_KH,FACTORY_CAL.off);FACTORY_CAL.on.forEach(d=>{delete o[d]});return o};
   let CAL={off:baseOff(),on:{}};
   function setCalendar(c){CAL={off:Object.assign(baseOff(),(c&&c.off)||{}),on:{}};((c&&c.on)||[]).forEach(d=>{CAL.on[d]=1;delete CAL.off[d]})}
@@ -785,5 +787,5 @@
 
   /* v2.3：已存好的週報事實（Drive daily_report_<週>.json 的 facts）用新規則重新判斷資料缺口、要處理、結論與開頭情境；數字不重算 */
   function reassess(f){if(!f||f.kind==='plan'||f.period!=='week')return f;f.dataGap=dataGap(f);f.anomalies=anomalies(f);f.conclusion=f.dataGap&&f.dataGap.thin?dataGapConclusion(f):conclusion(f);f.scenarios=scenarios(f);f.version=VERSION;return f}
-  g.VRTDailyReport={version:VERSION,reassess,dataGap,TH,STYLE_GUIDE,STYLE_ZH,HOLIDAYS_KH,FACTORY_CAL,FULL_STOP,famOf,styleKey,compute,render,renderStory,renderV13,aiHtml,holidayRuns,isWorkday,renderCompact,aiPrompt,checkAiText,checkNumbersAgainstText,docHtml,zhCount,helpers:{sewPick,sewAgg,cutAgg,qcPick,qcAgg,chgAgg,anyDate,addDays,dayKey,dowMon0,isoWeekKey,N,pct,esc,planRuns,weekLoading,lineShort}};
+  g.VRTDailyReport={version:VERSION,reassess,dataGap,TH,STYLE_GUIDE,STYLE_ZH,HOLIDAYS_KH,FACTORY_CAL,FULL_STOP,PART_STOP,famOf,styleKey,compute,render,renderStory,renderV13,aiHtml,holidayRuns,isWorkday,renderCompact,aiPrompt,checkAiText,checkNumbersAgainstText,docHtml,zhCount,helpers:{sewPick,sewAgg,cutAgg,qcPick,qcAgg,chgAgg,anyDate,addDays,dayKey,dowMon0,isoWeekKey,N,pct,esc,planRuns,weekLoading,lineShort}};
 })(typeof window!=='undefined'?window:globalThis);

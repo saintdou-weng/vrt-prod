@@ -61,8 +61,8 @@
       const D=o.days[d]=o.days[d]||{date:d,pieces:0,cartons:0,prodMin:0,attMin:0,w:0,effW:0,lineW:{}};D.pieces+=p;D.cartons+=num(r.cartons);D.prodMin+=pm;D.attMin+=am;if(w>0&&e>0){D.w+=w;D.effW+=w*e}if(w>0)D.lineW[ln]=Math.max(D.lineW[ln]||0,w)});
     /* v2.4：一週裡有的天日報帶分鐘數、有的天只有人數＋效率（W51 只有 12/14 有分鐘 → 整週效率變成那一天的 29%）。
        兩種混在一起時，沒有分鐘的天用 人數×8 小時 換成分鐘再加權；全部同一種時算法不變。 */
-    const mixEff=list=>{const has=list.some(q=>q.am>0),no=list.some(q=>!(q.am>0)&&q.w>0);if(!has||!no)return null;let P=0,A=0;list.forEach(q=>{if(q.am>0){P+=q.pm;A+=q.am}else if(q.w>0){A+=q.w*480;P+=q.ew*4.8}});return A>0?P/A*100:null};
-    const mixDay=mixEff(Object.values(o.days).map(D=>({pm:D.prodMin,am:D.attMin,w:D.w,ew:D.effW})));
+    const mixEff=list=>{const has=list.some(q=>q.am>0),no=list.some(q=>!(q.am>0)&&q.w>0);if(!has||!no)return null;let P=0,A=0;list.forEach(q=>{if(q.am>0){P+=q.pm;A+=q.am}else if(q.w>0){A+=q.w*480;P+=q.ew*4.8}});if(A>0)list.sum=[P,A];return A>0?P/A*100:null};
+    const dl=Object.values(o.days).map(D=>({pm:D.prodMin,am:D.attMin,w:D.w,ew:D.effW})),mixDay=mixEff(dl);if(mixDay!=null){o.prodMin=dl.sum[0];o.attMin=dl.sum[1]}
     o.eff=mixDay!=null?mixDay:o.attMin>0?o.prodMin/o.attMin*100:o.w>0?o.effW/o.w:null;o.effBasis=o.attMin>0?'minutes':o.w>0?'workers':'';
     o.byDay=Object.values(o.days).sort((a,b)=>a.date<b.date?-1:1).map(D=>({date:D.date,dow:DOW_ZH[dowMon0(D.date)],dowEn:DOW_EN[dowMon0(D.date)],pieces:D.pieces,cartons:Math.round(D.cartons*10)/10,manpower:Object.values(D.lineW).reduce((s,v)=>s+v,0),eff:D.attMin>0?D.prodMin/D.attMin*100:D.w>0?D.effW/D.w:null}));
     o.dayCount=o.byDay.length;o.manpower=o.dayCount?o.byDay.reduce((s,d)=>s+d.manpower,0)/o.dayCount:0;
@@ -499,6 +499,8 @@
   const FACTORY_CAL={off:{'2026-09-26':'工廠休假（憲法日調休）','2026-10-09':'亡人節','2026-10-13':'亡人節','2026-10-14':'亡人節','2027-01-02':'和平日（調休）','2027-01-09':'勝利日（調休）'},on:['2026-09-24','2026-10-29','2026-12-29','2027-01-07']};
   /* v2.4（2027-01-01）已登記的全廠停工日（HRA-PAY 停工頁）：只有這些日子才寫「停工」；其他沒有日報的工作天一律寫「日報未收到」 */
   const FULL_STOP={'2026-07-04':1,'2026-07-11':1,'2026-07-18':1,'2026-07-25':1};
+  /* 半停（只停幾組；同 vrt-aps-v1.js 的 SHUT）：這幾天人少、件數少是排定的，不是缺員。之後有新的停工兩邊各加一行 */
+  const PART_STOP=[{a:'2026-12-01',b:'2026-12-05',lines:['L2','L5','L6','L9','L10']},{a:'2026-12-14',b:'2026-12-19',lines:['L1','L3','L4','L7','L8']}];
   const baseOff=()=>{const o=Object.assign({},HOLIDAYS_KH,FACTORY_CAL.off);FACTORY_CAL.on.forEach(d=>{delete o[d]});return o};
   let CAL={off:baseOff(),on:{}};
   function setCalendar(c){CAL={off:Object.assign(baseOff(),(c&&c.off)||{}),on:{}};((c&&c.on)||[]).forEach(d=>{CAL.on[d]=1;delete CAL.off[d]})}
@@ -786,7 +788,7 @@
 
   /* v2.3：已存好的週報事實（Drive daily_report_<週>.json 的 facts）用新規則重新判斷資料缺口、要處理、結論與開頭情境；數字不重算 */
   function reassess(f){if(!f||f.kind==='plan'||f.period!=='week')return f;f.dataGap=dataGap(f);f.anomalies=anomalies(f);f.conclusion=f.dataGap&&f.dataGap.thin?dataGapConclusion(f):conclusion(f);f.scenarios=scenarios(f);f.version=VERSION;return f}
-  g.VRTDailyReport={version:VERSION,reassess,dataGap,TH,STYLE_GUIDE,STYLE_ZH,HOLIDAYS_KH,FACTORY_CAL,FULL_STOP,famOf,styleKey,compute,render,renderStory,renderV13,aiHtml,holidayRuns,isWorkday,renderCompact,aiPrompt,checkAiText,checkNumbersAgainstText,docHtml,zhCount,helpers:{sewPick,sewAgg,cutAgg,qcPick,qcAgg,chgAgg,anyDate,addDays,dayKey,dowMon0,isoWeekKey,N,pct,esc,planRuns,weekLoading,lineShort}};
+  g.VRTDailyReport={version:VERSION,reassess,dataGap,TH,STYLE_GUIDE,STYLE_ZH,HOLIDAYS_KH,FACTORY_CAL,FULL_STOP,PART_STOP,famOf,styleKey,compute,render,renderStory,renderV13,aiHtml,holidayRuns,isWorkday,renderCompact,aiPrompt,checkAiText,checkNumbersAgainstText,docHtml,zhCount,helpers:{sewPick,sewAgg,cutAgg,qcPick,qcAgg,chgAgg,anyDate,addDays,dayKey,dowMon0,isoWeekKey,N,pct,esc,planRuns,weekLoading,lineShort}};
 })(typeof window!=='undefined'?window:globalThis);
 /* 把新版函式蓋到主檔的 DR（const DR = VRTDailyReport 在主檔，綁的是舊物件） */
 try{ if(typeof DR!=='undefined'&&DR!==VRTDailyReport)Object.assign(DR,VRTDailyReport); }catch(e){}
@@ -917,7 +919,7 @@ try{ if(typeof DR!=='undefined'&&DR!==VRTDailyReport)Object.assign(DR,VRTDailyRe
       const byLineT={};t.forEach(r=>{const o=byLineT[LS(r.lineNo)]=byLineT[LS(r.lineNo)]||{target:0,actual:0};o.target+=num(r.target);o.actual+=num(r.pieces)});
       x.target=t.length?{byLine:byLineT,target:Math.round(tg),actual:Math.round(ac),ach:tg>0?Math.round(ac/tg*1000)/10:null,rows:t.length,issues,remarks:rem.sort((a,b)=>(a.ach==null?999:a.ach)-(b.ach==null?999:b.ach)).slice(0,4),low:low.sort((a,b)=>a.ach-b.ach).slice(0,4)}:null}
     /* 停工／沒生產的工作天：週報＝這週內（到今天為止）；日報＝上一個有資料的日子到今天中間 */
-    {const from=W?f.start:(f.prevDay&&f.prevDay.date?addDays(f.prevDay.date,1):''),to=W?(f.end<f.today?f.end:f.today):addDays(f.anchor,-1);const stop=[];if(from)for(let d=from;d&&d<=to&&stop.length<31;d=addDays(d,1))if(DR.isWorkday(d)&&!days[d])stop.push(d);const FS=DR.FULL_STOP||{};x.stopDays=stop.filter(d=>FS[d]);x.missDays=stop.filter(d=>!FS[d]&&d<f.today);
+    {const from=W?f.start:(f.prevDay&&f.prevDay.date?addDays(f.prevDay.date,1):''),to=W?(f.end<f.today?f.end:f.today):addDays(f.anchor,-1);const stop=[];if(from)for(let d=from;d&&d<=to&&stop.length<31;d=addDays(d,1))if(DR.isWorkday(d)&&!days[d])stop.push(d);const FS=DR.FULL_STOP||{};x.stopDays=stop.filter(d=>FS[d]);x.missDays=stop.filter(d=>!FS[d]&&d<f.today);const wa=W?f.start:f.anchor,wb=W?f.end:f.anchor;x.partStop=(DR.PART_STOP||[]).map(p=>{const a=p.a>wa?p.a:wa,b=p.b<wb?p.b:wb;if(!(a<=b))return null;let n=0;for(let d=a;d<=b;d=addDays(d,1))if(DR.isWorkday(d))n++;return n?{a,b,n,lines:p.lines}:null}).filter(Boolean);
       x.holidays=DR.holidayRuns(f.start,f.end).map(r=>({name:r.name,start:r.start,end:r.end,days:r.days}));
       x.offDayWork=!W&&!DR.isWorkday(f.anchor)&&f.sewing.rows>0?{name:(DR.holidayRuns(f.anchor,f.anchor)[0]||{}).name||(dowMon0(f.anchor)===6?'週日':'休息日')}:null;
       x.workdaysInPeriod=(()=>{let n=0;for(let d=f.start;d&&d<=f.end;d=addDays(d,1))if(DR.isWorkday(d))n++;return n})()}
@@ -1001,6 +1003,7 @@ try{ if(typeof DR!=='undefined'&&DR!==VRTDailyReport)Object.assign(DR,VRTDailyRe
     if(x.offDayWork)add('otHoliday',88,'I',x.offDayWork.name+'加班',x.offDayWork.name+'加班：開 '+N(s.lines)+' 條線、'+N(s.manpower)+' 人，做了 '+N(s.pieces)+' 件'+(s.eff!=null?'，效率 '+P1(s.eff)+'%':'')+'。','sew');
     if(W){
       if(hol.length)add('shortWeek',82,'I','放假 '+hol.reduce((a,r)=>a+r.days,0)+' 天','這週放'+holTxt+'，只做 '+N(s.dayCount)+' 天，總量少是正常的。看日均：'+N(s.perDay)+' 件'+(pv.perDay?'（上週 '+N(pv.perDay)+'）':'')+(s.eff!=null?'，效率 '+P1(s.eff)+'%':'')+'。','days');
+      if(x.partStop&&x.partStop.length){const p=x.partStop[0];add('partStop',84,'I','半停 '+p.lines.length+' 組',lsList(p.lines)+' 這週排定停工 '+p.n+' 天（'+md(p.a)+'–'+md(p.b)+'），人和件數少是排定的。在做的 '+N(s.lines)+' 組 '+N(s.pieces)+' 件'+(s.eff!=null?'、效率 '+P1(s.eff)+'%':'')+'。','lines')}
       if(x.stopDays&&x.stopDays.length)add('stopDays',86,'A','停工 '+x.stopDays.length+' 天','這週停工 '+x.stopDays.length+' 天（'+x.stopDays.map(md).join('、')+'）。實際做 '+N(s.dayCount)+' 天、'+N(s.pieces)+' 件。','days');
       if(x.missDays&&x.missDays.length)add('dataMiss',96,'A','缺 '+x.missDays.length+' 天日報','車縫日報只收到 '+N(s.dayCount)+' 天（到 '+md(f.through&&f.through.sewing||f.end)+'），'+x.missDays.map(md).join('、')+' 還沒收到，不是停工。下面只算有日報的這幾天，收齊會自動重出。','days')}
     else{
@@ -1013,14 +1016,14 @@ try{ if(typeof DR!=='undefined'&&DR!==VRTDailyReport)Object.assign(DR,VRTDailyRe
       if(!W&&dLines>=1&&!x.offDayWork&&!cal.afterBreak)add('lineAdd',60,'G','加 '+dLines+' 組','今天多開 '+dLines+' 條線（'+N(pv.lines)+' → '+N(s.lines)+'），件數 '+N(s.pieces)+arrow(c.piecesVsPrev).trim()+'。新開的組頭幾天效率會低，先看出勤和料。','lines');
       if(x.offDayWork){}
       else if(mpPct!=null&&mpPct<=-5&&dLines>=0)add('absent',74,'A','少 '+N(Math.abs(c.manpowerVsPrev))+' 人',when+'車縫少了 '+N(Math.abs(c.manpowerVsPrev))+' 人（'+N(pv.manpower)+' → '+N(s.manpower)+'），件數 '+N(s.pieces)+arrow(c.piecesVsPrev).trim()+'。先分清楚是請假還是離職。','sew');
-      else if(f.manpowerTrend&&f.manpowerTrend.vsMonthPct!=null&&f.manpowerTrend.vsMonthPct<=-6)add('manpower',66,'A','人力少 '+P0(Math.abs(f.manpowerTrend.vsMonthPct))+'%','車縫人力 '+N(s.manpower)+' 人，比'+(M.prev?M.prev.label:'上月')+'每天平均 '+N(f.manpowerTrend.monthAvg)+' 人少 '+P0(Math.abs(f.manpowerTrend.vsMonthPct))+'%。排單件數要跟著人數調，HRA 盤缺員和補人進度。','sew');
+      else if(!(x.partStop&&x.partStop.length)&&f.manpowerTrend&&f.manpowerTrend.vsMonthPct!=null&&f.manpowerTrend.vsMonthPct<=-6)add('manpower',66,'A','人力少 '+P0(Math.abs(f.manpowerTrend.vsMonthPct))+'%','車縫人力 '+N(s.manpower)+' 人，比'+(M.prev?M.prev.label:'上月')+'每天平均 '+N(f.manpowerTrend.monthAvg)+' 人少 '+P0(Math.abs(f.manpowerTrend.vsMonthPct))+'%。排單件數要跟著人數調，HRA 盤缺員和補人進度。','sew');
       /* v1.2（11/24，照 Paul 7–11 月週報）：週報一律用「每個生產日」比；上一期只有 1–3 天（收假、停工後）不跳「先查」，改寫「恢復」；
          件數大漲大跌但每日標準工時差不多＝產品結構（餐巾、桌布、圍裙），不是產能變了 */
       const pvShort=W&&pv.dayCount!=null&&pv.dayCount<=3;const swing=W?c.perDayVsPrev:c.piecesVsPrev;const stdSw=c.stdPerDayVsPrev;
       const famTop=(s.fam||[]).filter(z=>z.fam!=='GARMENT').sort((a,b)=>b.share-a.share)[0];const FZ={NAPKIN:'餐巾',TOP:'桌布',APRON:'圍裙',OTHER:'其他'};
       if(W&&pvShort&&s.perDay&&pv.perDay)add('recovery',80,'I','恢復','上週只做 '+N(pv.dayCount)+' 天（收假或停工後），這週 '+N(s.dayCount)+' 天、日均 '+N(s.perDay)+' 件（上週 '+N(pv.perDay)+'）'+(s.eff!=null?'，效率 '+P1(s.eff)+'%':'')+'。用每天平均和標準工時比，不拿總件數比。','sew');
       else if(swing!=null&&Math.abs(swing)>=25&&stdSw!=null&&Math.abs(stdSw)<=12&&famTop&&famTop.share>=20)add('mixPcs',79,'I',(swing>0?'件數多是':'件數少是')+FZ[famTop.fam]+'帶的',(W?'日均':'件數')+'件數'+(swing>0?'多了 ':'少了 ')+P0(Math.abs(swing))+'%，但每天標準工時只'+(stdSw>=0?'多 ':'少 ')+P0(Math.abs(stdSw))+'%（'+N(pv.stdHoursPerDay)+' → '+N(s.stdHoursPerDay)+' 小時）：'+FZ[famTop.fam]+'占 '+P0(famTop.share)+'% 件數、只占 '+P0(famTop.hourShare)+'% 工時。產能沒有跟著件數變，看效率和標準工時。','sew');
-      else if(swing!=null&&Math.abs(swing)>=50&&!x.offDayWork&&!cal.afterBreak&&!(x.stopDays&&x.stopDays.length)&&!(x.missDays&&x.missDays.length)&&!(W&&hol.length)&&Math.abs(dLines)<2)add('bigSwing',78,'A','差 '+P0(Math.abs(swing))+'% 先查',(W?'日均':'件數')+'和'+prevW+'差了 '+P0(Math.abs(swing))+'%（'+N(W?pv.perDay:pv.pieces)+' → '+N(W?s.perDay:s.pieces)+'），先確認日報有沒有缺或重複，再看原因。','sew');
+      else if(swing!=null&&Math.abs(swing)>=50&&!(x.partStop&&x.partStop.length)&&!x.offDayWork&&!cal.afterBreak&&!(x.stopDays&&x.stopDays.length)&&!(x.missDays&&x.missDays.length)&&!(W&&hol.length)&&Math.abs(dLines)<2)add('bigSwing',78,'A','差 '+P0(Math.abs(swing))+'% 先查',(W?'日均':'件數')+'和'+prevW+'差了 '+P0(Math.abs(swing))+'%（'+N(W?pv.perDay:pv.pieces)+' → '+N(W?s.perDay:s.pieces)+'），先確認日報有沒有缺或重複，再看原因。','sew');
       if(c.effVsPrevPt!=null&&s.eff!=null){
         if(c.effVsPrevPt<=-3){const mpDown=mpPct!=null&&mpPct<=-5;add('effDown',s.eff<TH.effA?77:72,s.eff<TH.effA?'R':'A','效率 ▼'+P1(Math.abs(c.effVsPrevPt)),'效率掉到 '+P1(s.eff)+'%（'+prevW+' '+P1(pv.eff)+'%）'+(mpDown?'，人也少了 '+N(Math.abs(c.manpowerVsPrev))+' 位':'，人沒少')+(weakTxt?'，拖住的是 '+weakTxt:'')+'。','lines')}
         else if(c.effVsPrevPt>=3){const best=(f.lines||[]).filter(z=>z.eff!=null).sort((a,b)=>b.eff-a.eff).slice(0,2).map(z=>LS(z.line)+' '+P0(z.eff)+'%').join('、');add('effUp',48,'G','效率 ▲'+P1(c.effVsPrevPt),'效率 '+P1(s.eff)+'%，比'+prevW+'高 '+P1(c.effVsPrevPt)+' 點'+(best?'，'+best+' 帶頭':'')+'。','lines')}}
@@ -1058,7 +1061,7 @@ try{ if(typeof DR!=='undefined'&&DR!==VRTDailyReport)Object.assign(DR,VRTDailyRe
   const SHORT={eff:'查換款、工序平衡、SMV、人員',fabric:'追到布日，回寫排單',qc:'查前三大缺點，當天回覆改善',dual:'效率和品質一起查，先找工序',output:'找出掉量的組和原因，今天回覆',wip:'安排裁片上線，避免堆積',ship:'確認裝櫃日，更新出貨表',needle:'檢查機台與換針紀錄',plan:'列出會跨月的 PO，先對交期',reconcile:'對 QC 產出與車縫日報',empty:'有布的單補進空線；無料再提局部停工',nextEmpty:'本週內排完並確認物料',gap:'補排或延伸前後款',attain:'逐 PO／組對帳，轉線寫回排產表',change:'同款同色連排，換款前備好裁片輔料',undated:'補上線日／下線日',smv:'IE 補正式 SMV',conc:'追該客戶到布與補排',noplan:'匯入最新排產表'};
   function todoLines(f,sc){sc=sc||scenarios(f);const ids=sc.map(z=>z.id);
     if(f.kind==='plan')return sc.filter(z=>z.act).slice(0,5).map(z=>({q:(f.x&&f.x.po)?z.tag:cut(z.head.replace(/。.*$/,''),62),who:z.who,act:z.act,one:!!(f.x&&f.x.po)}));
-    const explained=['otHoliday','shortWeek','stopDays','stopGap','dataMiss','afterBreak','lineCut','partial'].some(id=>ids.indexOf(id)>=0);
+    const explained=['otHoliday','shortWeek','stopDays','stopGap','partStop','dataMiss','afterBreak','lineCut','partial'].some(id=>ids.indexOf(id)>=0);
     const an=(f.anomalies||[]).slice().sort((a,b)=>(b.sev||0)-(a.sev||0));const out=[];
     const short=a=>{let t=String(a.zh||'');
       if(a.kind==='eff'){const m=t.match(/L\d+\s*\d+%/g);if(m)return '低效線 '+m.map(z=>z.replace(/\s+/,' ')).join('｜')+'（低於 '+TH.lineLow+'%）'}
@@ -1157,7 +1160,7 @@ try{ if(typeof DR!=='undefined'&&DR!==VRTDailyReport)Object.assign(DR,VRTDailyRe
     const ls=(f.lines||[]).filter(z=>z.eff!=null).slice().sort((a,b)=>lno(a.line)-lno(b.line));if(ls.length<2)return null;
     return {title:md(f.anchor)+' 各組效率 %（綠≥'+TH.lineOk+'　黃≥'+TH.lineLow+'　紅＜'+TH.lineLow+'）',labels:ls.map(z=>LS(z.line)),values:ls.map(z=>Math.round(z.eff*10)/10),tones:ls.map(z=>lineTone(z.eff)),unit:'%'}}
 
-  const CATALOG=['monthClose','recovery','mixPcs','relabel','wipOnly','trimHold','cutSupply','smvNo','smvReview','nodata','partial','otHoliday','shortWeek','stopDays','stopGap','dataMiss','dataMissDay','afterBreak','beforeHoliday','lineCut','lineAdd','absent','manpower','bigSwing','effDown','effUp','effRed','weakLines','allGreen','dayHigh','dayLow','mix','overtime','floorIssue','targetMiss','dualRisk','qcHigh','qcMismatch','qcMissing','needle','wipPile','wipLow','noCut','monthStart','monthEnd','behind','ahead','shipOverdue','shipSoon','fabric','fabricStale','backlogHigh','backlogLow','backlogOk','cmt','noplan','offPlan','emptyLines','nextEmpty','loadLow','loadFull','gap','attainLow','attainHigh','changeover','nextChange','undated','smvMissing','concentration','dataLag','overCap','underCap','slip','idleAfter','dueNoBox','unscheduled','dupStyle','finishedListed','steady'];
+  const CATALOG=['monthClose','recovery','mixPcs','relabel','wipOnly','trimHold','cutSupply','smvNo','smvReview','nodata','partial','otHoliday','shortWeek','stopDays','stopGap','partStop','dataMiss','dataMissDay','afterBreak','beforeHoliday','lineCut','lineAdd','absent','manpower','bigSwing','effDown','effUp','effRed','weakLines','allGreen','dayHigh','dayLow','mix','overtime','floorIssue','targetMiss','dualRisk','qcHigh','qcMismatch','qcMissing','needle','wipPile','wipLow','noCut','monthStart','monthEnd','behind','ahead','shipOverdue','shipSoon','fabric','fabricStale','backlogHigh','backlogLow','backlogOk','cmt','noplan','offPlan','emptyLines','nextEmpty','loadLow','loadFull','gap','attainLow','attainHigh','changeover','nextChange','undated','smvMissing','concentration','dataLag','overCap','underCap','slip','idleAfter','dueNoBox','unscheduled','dupStyle','finishedListed','steady'];
   g.VRTReportScen={version:VERSION,extras,scenarios,render,chart,todoLines,adjLoad,CATALOG,classifyRemark};
 })(typeof window!=='undefined'?window:globalThis);
 /* VRT 週報學習模組 v1.0（2026-12-21，Paul：平台週報要越來越接近 Claude 寫的中英週報，夠接近後才私訊他的 Telegram）
@@ -1367,7 +1370,7 @@ function drRowsMonths_(tool,prefixes,months){ var m=tool in RA_MF_?RA_MF_[tool]:
   var rows=[], keys=prefixes[0]==='all'?Object.keys(m.buckets):[].concat.apply([],months.map(function(mm){ return bucketKeysFor_(prefixes,mm); })).filter(function(k){ return m.buckets[k]; });
   keys.forEach(function(k){ var n=smartBucketName_(tool,m.buckets[k].source,k); if(!(n in RA_BK_)){ var raw=loadFromDrive(n); RA_BK_[n]=raw||'[]'; } JSON.parse(RA_BK_[n]).forEach(function(r){ rows.push(r); }); }); return {rows:rows,manifest:m}; }
 var RA_TOOLS_ = ['sewing','cutting','qc','prodplan'];
-var RA_REV_='r5|';   /* 算法改了就改這個，舊報告會自動重算 */
+var RA_REV_='r6|';   /* 算法改了就改這個，舊報告會自動重算 */
 function raManifestSig_(){ return RA_REV_+RA_TOOLS_.map(function(t){ var m=null; try{ m=readSmartManifest_(t); }catch(e){} if(!m)return t+':-'; var b=m.buckets||{}; var s=JSON.stringify([m.revision||'',Object.keys(b).sort().map(function(k){ var x=b[k]||{}; return [k,x.hash||'',x.count||0,x.source||'']; })]); return t+':'+Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5,s)).slice(0,10); }).join('|'); }
 function raFigSig_(f){ f=f||{}; var pick=function(o){ if(!o||typeof o!=='object')return o==null?null:o; var r={}; Object.keys(o).sort().forEach(function(k){ var v=o[k]; if(typeof v==='number'||typeof v==='string')r[k]=v; }); return r; }; return JSON.stringify({s:pick(f.sewing),c:pick(f.cutting),q:pick(f.qc),p:pick(f.plan),l:f.loading?[pick(f.loading.week),pick(f.loading.next)]:null,o:f.x&&f.x.po&&f.x.po.lines?f.x.po.lines.map(function(z){ return [z.line,z.planEnd,z.rem]; }):null}); }
 function raMissing_(f){ return (f&&f.x&&f.x.missDays||[]).slice(); }
