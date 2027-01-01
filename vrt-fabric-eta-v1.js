@@ -31,7 +31,8 @@
       var rc = (rec[p.purchase_no + '|' + mk] || []).filter(function (x) { return !x.c || sameColor(p.color, x.c) || sameColor(x.c, p.color); }); if (!rc.length && num(p.received) > 0) rc = rec[p.purchase_no + '|' + mk] || [];
       var qty = num(p.qty), open = Math.max(0, num(p.outstanding)), done = qty > 0 && open <= qty * 0.1, last = rc.map(function (x) { return x.d; }).sort().pop() || '';
       var eta = '', st = 'est', late = false;
-      if (done) { st = 'in'; eta = last; } else if (ship) { eta = addD(ship, days); if (eta < today) { late = true; eta = addD(today, 7); } }
+      if (done) { st = 'in'; eta = last; } else if (ship && diff(ship, today) > 60) { st = 'old'; }   /* 出貨日過了兩個月還沒到齊＝多半是短交尾數，不拿來擋排單，列出來請採購結案 */
+      else if (ship) { eta = addD(ship, days); if (eta < today) { late = true; eta = addD(today, 7); } }
       var cons = {}, n = 0; (bomBy[mk] || []).forEach(function (b) { if (n >= 60 || !sameColor(p.color, b.color)) return; var s = String(b.style || '').trim(); if (!s) return; if (cons[s] == null) n++; var c = num(b.cons) || (num(b.order_qty) ? num(b.total_use) / num(b.order_qty) : 0); if (!(cons[s] > c)) cons[s] = Math.round(c * 1000) / 1000; });
       var sk = (stock[mk] || []).filter(function (x) { return sameColor(p.color, x.c) || sameColor(p.color, x.c2); }).reduce(function (a, x) { return a + x.q; }, 0);
       rows.push({ id: id, po: p.purchase_no, orderDate: pd, material: p.material || '', color: p.color || '', qty: qty, unit: p.unit || '', open: Math.round(open), ship: ship, eta: eta, status: st, late: late, lastIn: last, stock: Math.round(sk), cons: cons });
