@@ -130,7 +130,7 @@ function ieWeeklyBuild_(){
   return {model,html:IEWR.render(model,missing),missing};
 }
 function previewIeWeeklyNoSend(){
-  const x=ieWeeklyBuild_();return {period:x.model.w,stats:x.model.stats,missing:x.missing};
+  const x=ieWeeklyBuild_();const out={period:x.model.w,stats:x.model.stats,missingCount:x.missing.length};console.log(JSON.stringify(out));return out;
 }
 function sendIeWeeklyToPaul(){
   const lock=LockService.getScriptLock();if(!lock.tryLock(3000))return 'busy';
