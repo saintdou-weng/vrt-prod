@@ -17,10 +17,13 @@
     return '';
   }
   /* 檔名 → 哪一批（同一批的發票、提單、色卡、驗貨報告放在一起） */
-  function batchKey(fileName) {
+  function batchKey(fileName, receivedAt) {
     const n = String(fileName || '').toUpperCase().replace(/_/g, ' ');
     let m = n.match(/TCVRT[-\s]?(\d{6})/); if (m) return 'TCVRT-' + m[1];
     m = n.match(/ETD\s*([A-Z]{3})[A-Z]*\.?\s*(\d{1,2})\s*(20\d{2}).*MORITO/); if (m && MON[m[1]]) return 'MORITO-ETD-' + m[3] + '-' + pad(MON[m[1]]) + '-' + pad(m[2]);
+    // 檔名沒寫年份：用收件日推（1 月收到 12 月的船＝前一年；12 月收到 1 月的船＝後一年）
+    m = n.match(/ETD\s*([A-Z]{3})[A-Z]*\.?\s*(\d{1,2})(?!\d).*MORITO/); const at = String(receivedAt || '').match(/^(20\d{2})-(\d{2})/);
+    if (m && MON[m[1]] && at) { const gap = MON[m[1]] - Number(at[2]), y = Number(at[1]) + (gap > 2 ? -1 : gap < -9 ? 1 : 0); return 'MORITO-ETD-' + y + '-' + pad(MON[m[1]]) + '-' + pad(m[2]); }
     return '';
   }
   function docType(fileName) {
@@ -97,11 +100,23 @@
     const lockedLines = old.erp && /matched|in-transit/.test(old.erp.status || '');
     for (const k of ['supplier', 'kind', 'invoice', 'invoiceDate', 'etd', 'eta', 'vessel', 'bl', 'container', 'currency', 'totalQty', 'qtyUnit', 'totalAmount', 'rolls', 'month'])
       if ((o[k] == null || o[k] === '') && add[k] != null && add[k] !== '') o[k] = add[k];
-    if (!lockedLines && add.lines && add.lines.length && !(old.lines || []).length) o.lines = add.lines;
-    o.warn = [...new Set([...(old.warn || []), ...(add.warn || [])])];
+    const took = !lockedLines && add.lines && add.lines.length && !(old.lines || []).length;
+    if (took) o.lines = add.lines;
+    o.warn = took ? (add.warn || []).slice() : [...new Set([...(old.warn || []), ...(add.warn || [])])];
+    // 色差表、驗貨報告已經收到，就不再寫「還沒收到」
+    if (old.qc && Array.isArray(old.qc.items) && docs.some(d => d.type === 'color' || d.type === 'inspection')) {
+      const items = old.qc.items.filter(i => !/還沒收到/.test(i)); if (items.length !== old.qc.items.length) o.qc = Object.assign({}, old.qc, { items });
+    }
     return o;
   }
-  const api = { parseTcInvoice, parseMoritoText, batchKey, docType, mergeBatch, day };
+  /* 把一份文件收進資料列（網頁和自動匯入共用）；沒有變化回傳 null */
+  function applyDoc(records, key, add, now) {
+    const o = records.find(r => r.id === 'SD-' + key || (r.docKeys || []).indexOf(key) >= 0);
+    const n = mergeBatch(o, Object.assign({ id: 'SD-' + key, docKeys: [key] }, add));
+    if (o && JSON.stringify(o) === JSON.stringify(Object.assign({}, n, { updatedAt: o.updatedAt }))) return null;
+    n.updatedAt = now; return { old: o || null, record: n, records: records.filter(r => r !== o).concat([n]) };
+  }
+  const api = { applyDoc, parseTcInvoice, parseMoritoText, batchKey, docType, mergeBatch, day };
   if (typeof module === 'object' && module.exports) { module.exports = api; return; }
   root.VRTSupDocsParse = api;
 
@@ -131,13 +146,7 @@
       return !!(r && r.ok === true);
     } catch (e) { console.warn('[supdocs push]', e); return false; }
   }
-  function findByKey(key) { return REC.find(r => r.id === 'SD-' + key || (r.docKeys || []).indexOf(key) >= 0); }
-  function upsert(key, add) {
-    const o = findByKey(key), now = new Date().toISOString();
-    const n = mergeBatch(o, Object.assign({ id: 'SD-' + key, docKeys: [key] }, add));
-    if (o && JSON.stringify(o) === JSON.stringify(Object.assign({}, n, { updatedAt: o.updatedAt }))) return false;
-    n.updatedAt = now; REC = REC.filter(r => r !== o).concat([n]); return true;
-  }
+  function upsert(key, add) { const r = applyDoc(REC, key, add, new Date().toISOString()); if (!r) return false; REC = r.records; return true; }
   async function fileB64(id) { const d = await post({ action: 'inboxFile', id }); if (!d || d.ok === false) throw new Error((d && d.error) || 'inboxFile failed'); return d; }
   function bytes(d) { const bin = atob(d.base64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
   /* 收件匣裡認得的供應商文件：發票拆品項，其他文件只掛原件連結。雲端存好才標已處理；沒讀懂的留在收件匣。 */
@@ -145,10 +154,10 @@
     if (BUSY || !gas()) return; BUSY = true; let n = 0, bad = 0; const done = [];
     try {
       const L = await post({ action: 'inboxList', status: 'all', limit: 400 });
-      const rows = ((L && (L.rows || L.items)) || []).filter(x => (x.status === 'pending' || x.status === 'review') && batchKey(x.fileName));
+      const rows = ((L && (L.rows || L.items)) || []).filter(x => (x.status === 'pending' || x.status === 'review') && batchKey(x.fileName, x.receivedAt));
       for (const x of rows.slice(0, manual ? 40 : 15)) {
         try {
-          const key = batchKey(x.fileName), type = docType(x.fileName);
+          const key = batchKey(x.fileName, x.receivedAt), type = docType(x.fileName);
           MSG = '⏳ ' + x.fileName; paint();
           const doc = { type, fileName: x.fileName, inboxId: x.id, driveId: x.driveId || '', contentHash: x.contentHash || '', receivedAt: x.receivedAt || '' };
           let add = { docs: [doc], kind: /^TCVRT/.test(key) ? '主料' : '輔料' };

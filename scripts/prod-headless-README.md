@@ -67,3 +67,15 @@ stores only validated sheets; date-conflicting or invalid ones remain review,
 with the complete original unchanged. Public workflow stdout exposes status
 codes only; detailed results stay in the existing private GAS ledger. Never
 change the daily output format mapping to treat fabric consumption as pieces.
+
+## Reports, OBD and supplier documents (2027-01-02)
+
+`approvedReports` in `inbox-content-policy.json` opens five more routes, all parsed by the same code as the web pages:
+
+- `orders`: weekly open-order summary. One row per week and customer; older weeks are never changed. Totals must equal the sheet total.
+- `monthship`: add or update only; the previous schedule is kept in `meta.versions`. A missing cloud bucket is restored only from a version with the identical hash and count.
+- `custstats`: whole snapshot; the previous summary goes to `meta.history`. Older snapshots and fewer rows never replace the cloud.
+- `ie`: OBD operation sheets become a new version; old versions stay and pending files are never auto-approved.
+- `supdocs`: supplier shipping documents, reference only. Never purchase, receipt, stock, payable or QC data.
+
+Dry-run against held files before changing any of these rules.

@@ -5,6 +5,7 @@ import zlib from 'node:zlib';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import {snapshotKind,parseSnapshot} from './prod-snapshot-modules.mjs';
+import {reportKind,parseReport} from './prod-report-modules.mjs';
 export const contentPolicy=createRequire(import.meta.url)('../shared/inbox-content-contract.js');
 export const containerCore=createRequire(import.meta.url)('../shared/container-loading.js');
 const root=fileURLToPath(new URL('../',import.meta.url));
@@ -92,11 +93,16 @@ export function businessDate(r){return smart.recordDate(r._vrtValue||r)}
 export async function parseClassifiedFile(bytes,receivedAt,sourceName=''){
  const c=context('sewing');c.contentBytes=Uint8Array.from(bytes);
  const wb=vm.runInContext("XLSX.read(contentBytes,{type:'array',raw:true,cellDates:false})",c);
+ // 客戶統計、月出貨的表裡也有 cutting／sewing 字樣，要先認出來
+ const report=reportKind(wb,c.XLSX),asReport=kind=>({module:kind,kind:'snapshot',...parseReport(kind,bytes,sourceName),dateSource:'content'});
+ if(report==='custstats'||report==='monthship')return asReport(report);
  const classification=contentPolicy.classifyWorkbook(wb,c.XLSX);
+ if(classification.module==='orders')return asReport('orders');
  // 裁剪用布明細（一天一頁）、裝箱、胚布、換針：用各自頁面的讀法，不進裁剪產量
  let dateTabs=null;if(classification.module==='cutting'){const k=context('cutting');k.tabsInput=Uint8Array.from(bytes);dateTabs=vm.runInContext("parseCuttingDateTabs(XLSX.read(tabsInput,{type:'array',raw:true,cellDates:false}))",k);}
  const snap=dateTabs||!classification.module?snapshotKind(wb,c.XLSX,!!dateTabs):null;
  if(snap){const {rows,extra}=parseSnapshot(snap,bytes,sourceName,dateTabs?{held:JSON.parse(JSON.stringify(dateTabs.held||[]))}:null);return {module:snap,kind:'snapshot',rows,extra,dateSource:'content'};}
+ if(!classification.module&&report==='ie')return asReport('ie');
  if(!classification.module)throw Error(classification.reason);
  if(classification.module==='cuttingplan'||classification.module==='sample')return {...classification,...parsePlanFile(classification.module,bytes,sourceName),dateSource:'content'};
  if(classification.module==='prodplan')return {...classification,...parseProdPlan(bytes),dateSource:'content'};

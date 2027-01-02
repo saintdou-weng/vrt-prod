@@ -12,6 +12,11 @@ test('batchKey / docType 認檔名', () => {
   assert.strictEqual(P.batchKey('TCVRT-990001 DATA  COLOR SHEET-1.pdf'), 'TCVRT-990001');
   assert.strictEqual(P.batchKey('ETD Jan.5 2030 MORITO PO NO.1 INVOICE.pdf'), 'MORITO-ETD-2030-01-05');
   assert.strictEqual(P.batchKey('greige inventory 20300101.xlsx'), '');
+  // 檔名沒有年份：用收件日推
+  assert.strictEqual(P.batchKey('ETD Oct.16  MORITO PO NO.1 INVOICE.pdf', '2030-10-20T01:00:00Z'), 'MORITO-ETD-2030-10-16');
+  assert.strictEqual(P.batchKey('ETD Dec. 28  MORITO PO NO.1 INVOICE.pdf', '2030-01-03T01:00:00Z'), 'MORITO-ETD-2029-12-28');
+  assert.strictEqual(P.batchKey('ETD Jan. 2 MORITO PO NO.1 INVOICE.pdf', '2029-12-30T01:00:00Z'), 'MORITO-ETD-2030-01-02');
+  assert.strictEqual(P.batchKey('ETD Oct.16  MORITO PO NO.1 INVOICE.pdf'), '');
   assert.strictEqual(P.docType('TCVRT-990001.XLS'), 'invoice');
   assert.strictEqual(P.docType('TCVRT-990001 BL.pdf'), 'bl');
   assert.strictEqual(P.docType('X PACKING LIST.pdf'), 'packing');

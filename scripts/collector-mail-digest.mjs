@@ -69,6 +69,41 @@ export function patchMailDigest(text){
  }
  return {changed:true,text:crlf?t.replace(/\n/g,'\r\n'):t};
 }
+/* 摘要加一行「這輪匯入」（Paul 2027-01-02「別忘了發下載匯入跟email摘給我」）：讀匯入程式寫的 import-state.json，
+   以前卡住、這次自動補匯的舊檔也看得到；同一輪只報一次。類別改用中文名稱。要先有上面的來信摘要才加。 */
+const IMPORT_MARK='# import-summary v1';
+const IMPORT_STEPS=[
+ {at:"  if ($pendingReport.Count -gt 0) {\n    # Paul 12/25",before:`  ${IMPORT_MARK}
+  $modZh = @{ sewing = '車縫'; cutting = '裁剪'; qc = 'QC'; finalinsp = 'Final 驗貨'; poref = '主輔料 PO'; cuttingplan = '裁剪計畫'; sample = '樣品'; prodplan = '排單'; containers = '上下櫃'; packing = '裝箱'; cutdetail = '裁剪用布明細'; fabricdelivery = '胚布庫存'; spareparts = '換針'; orders = '每週未交訂單'; monthship = '月出貨'; custstats = '客戶統計'; ie = 'OBD 工序'; supdocs = '供應商文件（參考）' }
+  $impText = ''; $impAt = ''
+  try {
+    $impS = Read-Json (Join-Path $DataDir 'import-state.json') $null
+    if ($impS -and $impS.ok -and $impS.mode -eq 'import' -and $impS.summary.modules) {
+      $impAt = [string]$impS.lastRunAt
+      $impSent = if ($State.PSObject.Properties['lastImportReported']) { [string]$State.lastImportReported } else { '' }
+      if ($impAt -and $impAt -ne $impSent) {
+        $impParts = @($impS.summary.modules.PSObject.Properties | Where-Object { ([int]$_.Value.added + [int]$_.Value.overwritten) -gt 0 } | ForEach-Object {
+          $(if ($modZh[$_.Name]) { $modZh[$_.Name] } else { $_.Name }) + ' 新增 ' + [int]$_.Value.added + '、更新 ' + [int]$_.Value.overwritten })
+        if ($impParts.Count -gt 0) { $impText = '🗂️ 這輪匯入（筆）：' + ($impParts -join '；'); [void]$lines.Add($impText) }
+      }
+    }
+  } catch { $impText = '' }
+`},
+ {at:"ForEach-Object { $_.Name + ' ' + $_.Count }) -join '、'",replace:"ForEach-Object { $(if ($modZh[$_.Name]) { $modZh[$_.Name] } else { $_.Name }) + ' ' + $_.Count }) -join '、'"},
+ {at:"  $worth = ",after:"($impText -ne '') -or "},
+ {at:"      Set-State 'lastNotifyError' ''\n",after:"      if ($impText) { Set-State 'lastImportReported' $impAt }\n"},
+];
+export function patchImportSummary(text){
+ if(text.includes(IMPORT_MARK))return {changed:false,reason:'UP_TO_DATE'};
+ if(!text.includes(MARK))return {changed:false,reason:'MAIL_DIGEST_FIRST'};
+ const crlf=text.includes('\r\n');let t=text.replace(/\r\n/g,'\n');
+ for(const [i,s] of IMPORT_STEPS.entries()){
+  if(t.split(s.at).length!==2)return {changed:false,reason:'ANCHOR_'+(i+1)};
+  t=t.replace(s.at,()=>s.replace??((s.before||'')+s.at+(s.after||'')));
+ }
+ return {changed:true,text:crlf?t.replace(/\n/g,'\r\n'):t};
+}
+export const installImportSummary=(dir,check)=>installPatch(dir,patchImportSummary,'.bak-import-20270102',check);
 export function checkPowerShell(file,exe='powershell.exe'){
  const cmd="$e=$null;$t=$null;[void][Management.Automation.Language.Parser]::ParseFile($env:VRT_PS_CHECK,[ref]$t,[ref]$e);if($e.Count){exit 3};exit 0";
  return spawnSync(exe,['-NoProfile','-NonInteractive','-Command',cmd],{env:{...process.env,VRT_PS_CHECK:file},timeout:60000,windowsHide:true}).status===0;

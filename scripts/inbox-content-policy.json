@@ -1,7 +1,7 @@
 {
   "version": 2,
   "status": "daily-modules-only",
-  "statusNote": "Paul 2026-12-21：只開放 daily.modules（車縫、裁剪、QC）正式寫入；2026-12-26 加開 approvedPlans（裁剪計畫、樣品）；2026-12-27 加開 approvedSnapshots（裝箱、裁剪用布明細、胚布庫存、換針）；2026-12-31 加開排單、上下櫃；布料、成品、PO 等其他模組仍只標待確認（MODULE_NOT_ENABLED_YET），等格式與轉接器完成、Paul 同意後才改 accepted。",
+  "statusNote": "Paul 2026-12-21：只開放 daily.modules（車縫、裁剪、QC）正式寫入；2026-12-26 加開 approvedPlans（裁剪計畫、樣品）；2026-12-27 加開 approvedSnapshots（裝箱、裁剪用布明細、胚布庫存、換針）；2026-12-31 加開排單、上下櫃；2027-01-02 加開 approvedReports（每週未交訂單、月出貨、客戶統計、OBD 工序、供應商文件參考）；布料、成品、PO 等其他模組仍只標待確認（MODULE_NOT_ENABLED_YET），等格式與轉接器完成、Paul 同意後才改 accepted。",
   "classificationBasis": "content-only",
   "duplicateIdentity": "sha256",
   "sameFilenameDifferentHash": "new-version",
@@ -12,6 +12,7 @@
   "daily": {"modules":["sewing","cutting","qc"],"writeMode":"row-upsert-new-values-win-no-addition"},
   "approvedPlans": {"modules":["cuttingplan","sample","prodplan","containers"],"writeMode":"add-or-update-never-delete","approvedBy":"Paul 2026-12-26; prodplan 2026-12-31 (要); containers 2026-12-31 (telegram下載後直接匯入)","containers":"cloud-tool-people-kind-cont; manual-edits-and-deletes-on-the-page-win","prodplan":"replace-months-in-file-previous-kept-in-versions-hold-if-total-differs-or-fewer-rows","olderFileNeverOverwritesNewer":true},
   "approvedSnapshots": {"modules":["packing","cutdetail","fabricdelivery","spareparts"],"scope":"packing daily, cutting lay detail, greige inventory, needle change daily; spare-part change files stay review-only","approvedBy":"Paul 2026-12-27 (同意)","fewerRowsNeverReplaceCloud":true},
+  "approvedReports": {"modules":["orders","monthship","custstats","ie","supdocs"],"approvedBy":"Paul 2027-01-02 (有什麼缺口都補上，100%自動化匯入，別覆蓋歷史資料記錄圖片)","orders":"one-row-per-week-and-customer-older-weeks-never-changed","monthship":"add-or-update-previous-kept-in-versions","custstats":"whole-snapshot-previous-summary-kept-in-history","ie":"new-version-old-kept-pending-never-auto-approved","supdocs":"reference-only-never-purchase-stock-payable-qc","fewerRowsNeverReplaceCloud":true},
   "snapshot": {"modules":["cuttingplan","prodplan","orders","fabricstock","fg"],"writeMode":"replace-active-snapshot-preserve-complete-history","sameDay":"latest-version"},
   "po": {"identity":"content-po-number","writeMode":"revision","diffFields":["quantity","delivery-date","unit-price"],"missingIdentity":"review"},
   "unknownSchema": {"status":"new-format-review","notification":"once-per-format-fingerprint","activation":"Paul-approval-required","testSample":"synthetic-or-deidentified"},
